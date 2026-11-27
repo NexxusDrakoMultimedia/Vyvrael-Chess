@@ -33,15 +33,16 @@ pub const MOVES_ASSUMED: u64 = 30;
 /// is the UCI option `Move Overhead`.
 ///
 /// - `movetime` is used as given, less the overhead.
-/// - With a clock, the share is `remaining / moves + 3/4 increment`, where
-///   `moves` is `movestogo` or [`MOVES_ASSUMED`]. It is capped at what is on
-///   the clock less the overhead, so the engine cannot plan to lose on time.
-///   Where the cap allows any time at all, a move gets at least one
-///   millisecond.
-/// - With a clock at or below the overhead the answer is no time at all.
+/// - With a clock, the overhead comes off first: it is a reserve that is
+///   never shared out. The share is `(remaining - overhead) / moves + 3/4
+///   increment`, where `moves` is `movestogo` or [`MOVES_ASSUMED`], capped
+///   at the clock less the overhead, so the engine cannot plan to lose on
+///   time.
+/// - That can come to no time at all: with a clock at or below the
+///   overhead, or so little above it that a share rounds down to nothing.
 ///   The search still searches at least its first root move, and nearly
-///   always its whole first depth, so there is still a move,
-///   found as fast as the engine can; the reserve is not spent a
+///   always its whole first depth, so there is still a move, found as fast
+///   as the engine can, and the reserve is not spent a
 ///   millisecond at a time (known issue KI-12 was that it was).
 /// - A `movetime` at or below the overhead still gets one millisecond.
 #[must_use]
@@ -56,12 +57,10 @@ pub fn time_for_move(params: &GoParams, side: Color, overhead: Duration) -> Opti
         Color::Black => (params.btime?, params.binc.unwrap_or(0)),
     };
     let moves = params.movestogo.map_or(MOVES_ASSUMED, u64::from).max(1);
-    let share = (remaining / moves).saturating_add(increment / 4 * 3);
     let on_the_clock = Duration::from_millis(remaining).saturating_sub(overhead);
-    if on_the_clock.is_zero() {
-        return Some(Duration::ZERO);
-    }
-    Some(Duration::from_millis(share).min(on_the_clock).max(floor))
+    let left = u64::try_from(on_the_clock.as_millis()).unwrap_or(u64::MAX);
+    let share = (left / moves).saturating_add(increment / 4 * 3);
+    Some(Duration::from_millis(share).min(on_the_clock))
 }
 
 /// The search limits for a `go` command received at `now` with `side` to
@@ -163,23 +162,24 @@ mod tests {
             btime: Some(30_000),
             ..GoParams::default()
         };
-        assert_eq!(time_for_move(&go, Color::White), Some(ms(2_000)));
-        assert_eq!(time_for_move(&go, Color::Black), Some(ms(1_000)));
+        // A thirtieth of the clock less the overhead of 30 ms.
+        assert_eq!(time_for_move(&go, Color::White), Some(ms(1_999)));
+        assert_eq!(time_for_move(&go, Color::Black), Some(ms(999)));
         // The increment of the other side is not borrowed.
         let lopsided = GoParams {
             winc: Some(9_000),
             ..go
         };
-        assert_eq!(time_for_move(&lopsided, Color::Black), Some(ms(1_000)));
+        assert_eq!(time_for_move(&lopsided, Color::Black), Some(ms(999)));
     }
 
     #[test]
     fn each_side_uses_its_own_clock() {
         let go = clock(300_000, 60_000, 2_000, 1_000);
-        // 300 s / 30 + 3/4 of 2 s.
-        assert_eq!(time_for_move(&go, Color::White), Some(ms(11_500)));
-        // 60 s / 30 + 3/4 of 1 s.
-        assert_eq!(time_for_move(&go, Color::Black), Some(ms(2_750)));
+        // (300 s - 30 ms) / 30 + 3/4 of 2 s.
+        assert_eq!(time_for_move(&go, Color::White), Some(ms(11_499)));
+        // (60 s - 30 ms) / 30 + 3/4 of 1 s.
+        assert_eq!(time_for_move(&go, Color::Black), Some(ms(2_749)));
     }
 
     #[test]
@@ -188,8 +188,8 @@ mod tests {
             movestogo: Some(movestogo),
             ..clock(60_000, 60_000, 0, 0)
         };
-        assert_eq!(time_for_move(&go(40), Color::White), Some(ms(1_500)));
-        assert_eq!(time_for_move(&go(2), Color::White), Some(ms(30_000)));
+        assert_eq!(time_for_move(&go(40), Color::White), Some(ms(1_499)));
+        assert_eq!(time_for_move(&go(2), Color::White), Some(ms(29_985)));
         // The last move before the control may use all that is left, less
         // the overhead; a GUI that sends 0 is treated the same way.
         assert_eq!(time_for_move(&go(1), Color::White), Some(ms(59_970)));
@@ -209,9 +209,18 @@ mod tests {
             assert_eq!(time_for_move(&go, Color::White), Some(ms(0)), "{go:?}");
             assert_eq!(time_for_move(&go, Color::Black), Some(ms(0)), "{go:?}");
         }
-        // One millisecond more than the overhead: that millisecond.
+        // So little above the overhead that a thirtieth of it is nothing:
+        // no time either, unless an increment claims what there is.
+        for remaining in [31, 59] {
+            let go = clock(remaining, remaining, 0, 0);
+            assert_eq!(time_for_move(&go, Color::White), Some(ms(0)), "{go:?}");
+        }
         assert_eq!(
-            time_for_move(&clock(31, 31, 0, 0), Color::White),
+            time_for_move(&clock(31, 31, 5_000, 5_000), Color::White),
+            Some(ms(1))
+        );
+        assert_eq!(
+            time_for_move(&clock(60, 60, 0, 0), Color::White),
             Some(ms(1))
         );
         // Whatever the numbers, the plan fits the clock.
@@ -225,7 +234,9 @@ mod tests {
                     let time = time_for_move(&go, Color::White).unwrap();
                     let note = format!("{remaining} {increment} {movestogo:?}");
                     assert!(time <= ms(remaining).saturating_sub(OVERHEAD), "{note}");
-                    assert_eq!(time >= ms(1), remaining > 30, "{note}");
+                    if remaining <= 30 {
+                        assert_eq!(time, ms(0), "{note}");
+                    }
                 }
             }
         }
@@ -261,12 +272,13 @@ mod tests {
         assert_eq!(moves_until_the_flag_falls(ms(1_000), ms(0)), None);
         assert_eq!(moves_until_the_flag_falls(ms(100), ms(0)), None);
         // What the plan cannot see still comes off the clock. With half a
-        // millisecond a move unaccounted for the reserve lasts 39 moves
-        // longer than it did (123 and 55 moves before): no plan can make a
-        // game without increment last for ever.
+        // millisecond a move unaccounted for the reserve lasts far longer
+        // than it did (123 and 55 moves at first, 162 and 94 with the
+        // overhead only a cap): no plan can make a game without increment
+        // last for ever.
         let half = Duration::from_micros(500);
-        assert_eq!(moves_until_the_flag_falls(ms(1_000), half), Some(162));
-        assert_eq!(moves_until_the_flag_falls(ms(100), half), Some(94));
+        assert_eq!(moves_until_the_flag_falls(ms(1_000), half), Some(220));
+        assert_eq!(moves_until_the_flag_falls(ms(100), half), Some(142));
     }
 
     /// The overhead is whatever the caller says, not a fixed 30 ms.
@@ -299,13 +311,12 @@ mod tests {
                 "{overhead}"
             );
         }
-        // An ordinary share is not reduced by the overhead: it is only a
-        // cap on what may be taken from the clock.
+        // An ordinary share is a share of the clock less the overhead.
         let go = clock(60_000, 60_000, 0, 0);
-        for overhead in [0, 30, 5_000] {
+        for (overhead, share) in [(0, 2_000), (30, 1_999), (5_000, 1_833)] {
             assert_eq!(
                 super::time_for_move(&go, Color::White, ms(overhead)),
-                Some(ms(2_000))
+                Some(ms(share))
             );
         }
         // The deadline moves with it.
@@ -334,7 +345,7 @@ mod tests {
             Limits {
                 depth: Some(7),
                 nodes: Some(1_000),
-                deadline: Some(now + ms(1_000)),
+                deadline: Some(now + ms(999)),
                 mate: None,
             }
         );

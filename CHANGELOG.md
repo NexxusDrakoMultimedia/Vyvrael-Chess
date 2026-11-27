@@ -8,6 +8,16 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ## [Unreleased]
 
+### Changed
+
+- **`Move Overhead` comes off the clock before the time is shared out.**
+  It was only a cap on a single move. A move's share is now `(remaining -
+  overhead) / moves + 3/4 increment`: a millisecond less than before at
+  the default overhead, and the reserve stays whole to the end of the
+  game. A clock so little above the overhead that a share rounds down to
+  nothing now plans no time, where it got a millisecond (the second half
+  of known issue KI-12).
+
 ## [0.2.0] - 2026-11-29
 
 The search heuristics of milestone 7: a transposition table, move

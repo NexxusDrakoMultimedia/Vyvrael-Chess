@@ -106,7 +106,7 @@ Not offered: `debug`, `register`, `ponderhit`. They are answered with
 
 | Parameter | Status | Behaviour |
 | --- | --- | --- |
-| `wtime`, `btime`, `winc`, `binc` | implemented | The clocks and increments in milliseconds. The move gets `remaining / moves + 3/4 increment`, where `moves` is `movestogo` or 30, and never more than is on the clock less the `Move Overhead` (30 ms by default). A clock at or below the overhead gets no time: the move comes from the first search depth alone. A negative clock counts as zero. |
+| `wtime`, `btime`, `winc`, `binc` | implemented | The clocks and increments in milliseconds. The `Move Overhead` (30 ms by default) comes off the clock first. The move gets `(remaining - overhead) / moves + 3/4 increment`, where `moves` is `movestogo` or 30, and never more than is on the clock less the overhead. A clock at or barely above the overhead gets no time: the move comes from the first search depth alone. A negative clock counts as zero. |
 | `movestogo` | implemented | Moves to the next time control. |
 | `movetime` | implemented | Think this long, less the `Move Overhead`. Takes precedence over the clocks. |
 | `depth` | implemented | Search this many plies and no deeper. Reproducible. |
@@ -298,14 +298,16 @@ scheduling the process, and for an online game the network. `Move Overhead`
 is the number of milliseconds kept back for that.
 
 - `movetime` is used less the overhead.
-- With a clock, the overhead caps what one move may take: never more than
-  what is on the clock less the overhead. An ordinary share of the time is
-  far below that cap and is not shortened, so the option matters when the
+- With a clock, the overhead is a reserve: it comes off the clock before
+  the rest is shared out, and no move may take more than the clock less
+  the overhead. An ordinary share is shortened only by a thirtieth of the
+  overhead (a millisecond at the default), so the option matters when the
   clock is nearly empty and on the last move before a time control.
-- Once the clock is at or below the overhead no time is planned at all:
-  the search completes its first depth (see "The first depth" above)
-  and plays from that. The overhead is a reserve that the plan does not spend. (Up
-  to 0.1.0 a move always got at least a millisecond, which spent it; see
+- Once the clock is at or below the overhead, or so little above it that
+  a share rounds down to nothing, no time is planned at all: the search
+  completes its first depth (see "The first depth" above) and plays from
+  that. The plan never spends the reserve. (Up to 0.1.0 the overhead was
+  only a cap and a move always got at least a millisecond, which spent it; see
   known issue KI-12 in [ROADMAP.md](ROADMAP.md).) A `movetime` at or
   below the overhead still gets one millisecond.
 - It does not change which move is chosen at a fixed depth or node count,

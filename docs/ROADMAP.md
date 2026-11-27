@@ -1237,7 +1237,7 @@ deleted only on the maintainer's word.
 - [x] This plan
 - [x] Docs: fix the drift found on `main` while planning
 - **KI-12** (the maintainer runs the matches on the Windows workstation):
-  - [ ] `Move Overhead` is taken off the clock before it is shared out:
+  - [x] `Move Overhead` is taken off the clock before it is shared out:
     `d764163` carried over to `main`
   - [ ] Its non-regression SPRT: bounds `[-10, 0]` (the maintainer,
     2026-11-29; the change moves a budget at 10+0.1 by about a
