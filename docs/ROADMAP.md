@@ -20,6 +20,7 @@ them.
 | 7 | Search heuristics (move ordering, transposition table, null move, late move reductions), each accepted by SPRT | `milestone/7-search-heuristics` | done, merged into `main` on 2026-11-28; items 4, 7, 8, 11, 12 and 14 to 16 of its checklist are deferred beyond it. Its strength was measured in Ladder Baseline 3 ([results-0.2.0.md](testing/results-0.2.0.md)) and `UCI_Elo` calibrated again on that ladder's scale |
 | - | Extra features with and after milestone 7 (the [B] items) | within milestone 7, or a branch each | in progress: `Clear Hash`, `hashfull`, `go mate`, `searchmoves` and reverse futility pruning done in milestone 7; the other search features deferred beyond it (see its checklist); pondering and the `tune` tool not started |
 | - | Larger extra features (the [C] items), asked about first | a branch each | not started |
+| - | After 0.2.0: the second half of KI-12 and the rest of KI-10 | `task/ki12-ki10` | in progress |
 | 8 | Open data tooling | `milestone/8-data` | not started |
 | 9 | Neural evaluation (NNUE) | `milestone/9-nnue` | not started |
 | 10 | Endgame tablebases (optional, needs approval) | `milestone/10-tablebases` | not started |
@@ -42,10 +43,31 @@ work is actually done is this:
    that need no SPRT, so that milestone 7 has diagnostics and a quick test
    runner to work with.
 5. **Milestone 7:** search heuristics. Done on 2026-11-28.
-6. **Queued task 2:** benchmark and speed up.
-7. **The rest of the extra features**, each on its own branch, in the order
-   the maintainer confirms.
-8. **Milestone 8 onwards**, in numerical order.
+
+What follows 0.2.0 was confirmed by the maintainer on 2026-11-29:
+
+6. **The leftovers from 0.2.0** (`task/ki12-ki10`): the second half of
+   KI-12 and the rest of KI-10. See "After 0.2.0: KI-12 and KI-10".
+7. **Queued task 2:** benchmark and speed up.
+8. **A pass over the deferred small search items** of milestone 7 (items
+   4, 7, 8, 11, 12, 14, 15 and 16). How to test them cheaply is proposed
+   first and decided by the maintainer before anything is built.
+9. **Pondering**, on a branch of its own.
+10. **Milestone 8:** open data tooling, KI-2 first, with a reproducible
+    builder of a Polyglot opening book from the Lichess database.
+11. **The opening book for the Lichess bot**: documentation and
+    configuration only, on a small branch of its own.
+12. **The `tune` tool**, after the data tooling of milestone 8; terms it
+    is to tune that do not exist yet (king attack, king safety, mobility)
+    are added first, each with its SPRT.
+13. **Chess960**, asked about first.
+14. **Milestone 9:** NNUE.
+15. **Milestone 10:** tablebases, optional; the maintainer is asked first.
+
+An in-engine book reader is not scheduled: only if the maintainer asks.
+KI-14 is proposed for after items 7 and 8, with the strength measured
+again; KI-11, KI-13 and KI-15 on a small tooling branch if the maintainer
+says yes.
 
 **Where things run** (the maintainer, 2026-11-21): strength is measured on
 the Windows workstation, where Ladder Baselines 1 and 2 and the results of
@@ -1194,6 +1216,48 @@ Pondering and the `tune` tool of the [B] list are not in this milestone:
 pondering touches time management and the search thread and gets a
 branch of its own, and the tuner waits for the maintainer's word on
 where it fits.
+
+## After 0.2.0: KI-12 and KI-10
+
+Branch `task/ki12-ki10`, started 2026-11-29 from `main`; the checklist
+was confirmed by the maintainer the same day. The two belong together:
+once the overhead comes off first, a clock barely above it plans no time
+at all, and the move then comes from the first depth, whose first root
+move is the part of KI-10 that cannot be interrupted.
+
+The side branch `task/pre-7-ki12-overhead` was written before milestone
+7 and cannot be measured against the search of 0.2.0, so its one commit
+(`d764163`) is carried over to this branch, and the side branch is
+deleted only on the maintainer's word.
+
+**Nothing here changes what a fixed-depth search finds: the bench counts
+28,175 nodes after every commit.**
+
+- [x] This plan
+- [ ] Docs: fix the drift found on `main` while planning
+- **KI-12** (the maintainer runs the matches on the Windows workstation):
+  - [ ] `Move Overhead` is taken off the clock before it is shared out:
+    `d764163` carried over to `main`
+  - [ ] Its non-regression SPRT: bounds `[-10, 0]` (the maintainer,
+    2026-11-29; the change moves a budget at 10+0.1 by about a
+    millisecond, and `[-5, 0]` would need about 22,000 games), `alpha`
+    and `beta` 0.05, 10+0.1, Hash 64, a cap of 5,000 rounds, both builds
+    `avx2`. Recorded in `testing/sprt-history.md`; the change is dropped
+    if the SPRT does not accept it
+  - [ ] Matches of 200 rounds at 1+0 and at 0.1+0 between the builds
+    before and after, losses on time counted for each; recorded in
+    TESTING.md; KI-12 removed
+- **KI-10:**
+  - [ ] The weakened search's first pass gets the ordinary search's
+    rule: once its first root move is scored, `stop` and the clock are
+    looked at every 65,536 nodes, and a pass cut short chooses among the
+    moves already scored
+  - [ ] The first root move of the first depth is looked at every 65,536
+    nodes too, with the first move in the ordering as the move to play if
+    it is cut short; KI-10 removed. No SPRT proposed, as for item 5 of
+    milestone 7, which changed the same rule; the maintainer decides
+- [ ] End-of-branch doc drift pass, an independent review, the merge into
+  `main`
 
 ## Decisions for milestones 4 to 6
 
