@@ -1243,8 +1243,11 @@ deleted only on the maintainer's word.
     2026-11-29; the change moves a budget at 10+0.1 by about a
     millisecond, and `[-5, 0]` would need about 22,000 games), `alpha`
     and `beta` 0.05, 10+0.1, Hash 64, a cap of 5,000 rounds, both builds
-    `avx2`. Recorded in `testing/sprt-history.md`; the change is dropped
-    if the SPRT does not accept it
+    `avx2`. It tests the branch's tip after the two KI-10 commits
+    (`d696056`) against `main` (`2412d5f`), so that one test covers what
+    is merged (the maintainer, 2026-11-29). Recorded in
+    `testing/sprt-history.md`; the overhead change is dropped if the SPRT
+    does not accept it
   - [ ] Matches of 200 rounds at 1+0 and at 0.1+0 between the builds
     before and after, losses on time counted for each; recorded in
     TESTING.md; KI-12 removed
