@@ -140,10 +140,11 @@ because the quiescence search plays them out: in an artificial position
 with nine queens a side it takes about five seconds, and its first move
 about 0.3 seconds; with `go movetime 50` the answer now comes after
 about 35 milliseconds. Up to 0.1.0 the whole first depth was always
-completed, and in 0.2.0 at least its first root move. What is left is
-known issue KI-10 in [ROADMAP.md](ROADMAP.md): the weakened search
-(`UCI_LimitStrength`), whose first pass over all the moves still always
-completes.
+completed, and in 0.2.0 at least its first root move (known issue
+KI-10). The weakened search (`UCI_LimitStrength`) follows the same rule
+in its first pass over all the moves (see "Limited strength" below),
+which in 0.2.0 always completed: over two minutes in that position, and
+about 35 milliseconds now.
 
 ### Output
 
@@ -333,8 +334,10 @@ this means for a GUI:
   `movetime`, the clocks and `stop` end the work early as usual. The moves
   are scored in passes of increasing depth and the choice is made from the
   last pass that finished, so short of time the engine looks less far, but
-  it has always looked at every move. The first pass (one ply) always
-  completes, whatever the clock says (known issue KI-10).
+  it has looked at every move. The first pass (one ply) follows the rule
+  of the first depth above: in a very long one (very many captures)
+  `stop` and the clock are obeyed after 65,536 positions, the choice is
+  made among the moves scored so far, and the `info` line says depth 0.
 - The moves are random, so two games differ unless `Seed` is fixed.
   `ucinewgame` starts the random sequence again, from the chosen seed or
   from a new logged entropy seed, so each game can be replayed by itself,

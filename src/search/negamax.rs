@@ -232,7 +232,7 @@ enum Shield {
 /// milliseconds, in a position with very many captures, can be cut short,
 /// and only a first root move as long as that can be cut short itself
 /// (known issue KI-10 was that it could not).
-const FIRST_DEPTH_CHECK_INTERVAL: u64 = 1 << 16;
+pub(super) const FIRST_DEPTH_CHECK_INTERVAL: u64 = 1 << 16;
 
 /// From this many half-moves without a capture or a pawn move, a result in
 /// the table is not taken on trust: it was found with another count, and
@@ -315,6 +315,17 @@ impl<'a> Search<'a> {
     #[must_use]
     pub fn with_table(mut self, table: &'a mut TranspositionTable) -> Search<'a> {
         self.table = Some(table);
+        self
+    }
+
+    /// Makes the search obey the rule of a first depth: the node limit
+    /// does not apply, and the stop flag and the clock are looked at only
+    /// once per 65,536 nodes, never before the first. For the first pass
+    /// of a search that scores the root moves one at a time with
+    /// [`Search::reply_value`], as the weakened search does.
+    #[must_use]
+    pub(super) fn with_first_depth_rule(mut self) -> Search<'a> {
+        self.shield = Shield::NodeLimit;
         self
     }
 

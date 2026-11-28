@@ -26,8 +26,14 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   side) the first root move took about 0.3 s that nothing could interrupt;
   with `go movetime 50` the answer now comes after about 35 ms. If that
   move is cut short it is played unfinished, as the first move the search
-  tries. Searches to a fixed depth or node count are unchanged (part of
-  known issue KI-10).
+  tries. Searches to a fixed depth or node count are unchanged.
+- **The same for the first pass of the weakened search**
+  (`UCI_LimitStrength`), which always completed: over two minutes in that
+  position, about 35 ms now. If it is cut short the move is chosen among
+  those it scored, or is the move the ordinary search tries first, and
+  the `info` line says depth 0. Ordinary weakened play is unchanged, and
+  so is its calibration. With the entry above this fixes known issue
+  KI-10.
 
 ## [0.2.0] - 2026-11-29
 

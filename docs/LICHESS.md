@@ -229,19 +229,21 @@ Two settings keep time back, and they add up:
   there is. Its default is 2000.
 
 Why err on the large side: a bot that loses on time is worse than one that
-thinks a little less, and Vyvræl always finishes the first move of its first search depth
-before it looks at the clock (known issue KI-10 in
-[ROADMAP.md](ROADMAP.md)), which in rare positions takes far longer than
-usual. If the bot still loses on time, raise the values; lower them only
-after many games without a time loss.
+thinks a little less, and in rare positions, with very many captures,
+Vyvræl's first search depth takes far longer than usual. If the bot still
+loses on time, raise the values; lower them only after many games without
+a time loss.
 
-Milestone 7 narrows that known issue but does not remove it. A build from
-before milestone 7 (0.1.0 and the alphas) always completes its whole first
-search depth, so in a position with very many captures it can overrun its
-time for the move by seconds. From milestone 7 on the clock applies once
-the first root move of that depth is done; with `UCI_LimitStrength` on,
-the first pass over all the moves still always completes. Either way
-`Move Overhead` and watching for losses on time are the whole mitigation.
+How long that first depth can run depends on the build (known issue
+KI-10, fixed after 0.2.0). A build from before milestone 7 (0.1.0 and the
+alphas) always completes its whole first search depth, so in such a
+position it can overrun its time for the move by seconds. 0.2.0 obeys the
+clock once the first root move of that depth is done, which can still take
+about 0.3 s, and with `UCI_LimitStrength` on its first pass over all the
+moves always completes. From the release after 0.2.0 the clock is looked at
+every 65,536 positions from the start of the first depth, in both
+searches. Either way `Move Overhead` and watching for losses on time are
+the whole mitigation.
 
 ## Anti-abuse
 

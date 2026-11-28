@@ -148,8 +148,8 @@ What milestone 1 leaves open is recorded under "Known issues" below.
 Limitations in the code as it stands, each with what it affects and when it
 is due to be fixed. An entry is removed in the commit that fixes it. Where
 the design behind an issue is explained elsewhere, it is in
-[ARCHITECTURE.md](ARCHITECTURE.md) (KI-2, KI-8), [UCI.md](UCI.md) (KI-10,
-KI-14) or [TESTING.md](TESTING.md) (KI-8, KI-11, KI-12, KI-13, KI-14).
+[ARCHITECTURE.md](ARCHITECTURE.md) (KI-2, KI-8), [UCI.md](UCI.md)
+(KI-14) or [TESTING.md](TESTING.md) (KI-8, KI-11, KI-12, KI-13, KI-14).
 
 **Left for after 0.2.0** (the maintainer, 2026-11-29): KI-2, KI-10,
 KI-11, KI-12 and KI-13 are not fixed before the release, because a
@@ -163,7 +163,6 @@ release was prepared and wait likewise.
 | # | Issue | Effect today | Fix planned |
 | --- | --- | --- | --- |
 | KI-2 | **FEN parsing rejects inconsistent positions and has no repair mode.** A castling right without its king and rook at home, or an en passant square that does not match a double push, is an error. | Sloppy FENs from other tools (stale castling rights are the usual case) fail to load instead of being corrected. | Later, milestone not fixed yet: an opt-in "repair and warn" mode that drops the bad right or square and reports what it changed. Strict parsing stays the default. To be revisited by milestone 8 at the latest, when third-party data is first read. |
-| KI-10 | **The weakened search's first pass cannot be interrupted.** With `UCI_LimitStrength` on, the first pass over all the root moves always completes, whatever the clock or `stop` say: in an artificial position with nine queens a side, where every move ends in a long quiescence search, that takes over two minutes. (The ordinary search's first depth, its first root move included, is looked at every 65,536 nodes since `task/ki12-ki10`.) | With limited strength, in such positions the engine overruns a short time budget and does not obey `stop` or `quit`, or answer anything else, meanwhile. In ordinary positions the first pass takes well under a millisecond. | On `task/ki12-ki10`: the weakened search's first pass gets the ordinary search's rule. |
 | KI-8 | **The evaluation is untuned, and its strength is measured for the builds named here only.** The hand-crafted evaluation is tested for correctness (symmetry, material, phase arithmetic); its values and tables are reasoned, not tuned. Milestone 6 measured 0.1.0-alpha.2 on Ladder Baseline 2 (full-strength play did not change from then until milestone 7 began: the bench counted 16,611,416 nodes throughout): between Stockfish 19-1800 and Rodent IV-2000, level with 0.1.0-alpha.1 within the noise ([results-0.1.0-alpha.2.md](testing/results-0.1.0-alpha.2.md)). The same search was measured again for the 0.1.0 release, as an `avx2` build with other openings: level with Rodent IV-2000 and 0.1.0-alpha.2, 56 points lower on the scale, which is the spread between such runs ([results-0.1.0.md](testing/results-0.1.0.md)). After milestone 7 the build of 0.2.0 was measured in Ladder Baseline 3, a round robin of 44 engines with the three earlier builds in it: 19th, level with Tantabus 1.0.2 and Stockfish 19-2400, and it won all twelve games against the earlier builds, which finished level with one another and with Rodent IV-2000 ([results-0.2.0.md](testing/results-0.2.0.md)). That rests on 172 games, four against each opponent, on another ladder's scale than the earlier two measurements. | A measurement holds for its build only: any change to search or evaluation makes it out of date. `UCI_Elo` was calibrated again for the build of 0.2.0, on Ladder Baseline 3's scale (720 to 1670); that too is provisional. | Measured again after queued task 2. Tuning the terms by SPRT follows from milestone 7 on. |
 | KI-11 | **The installer does not repair a half-made virtual environment for lichess-bot.** If the first run fails while creating it (seen on the Linux machine when Python's `venv` package was missing), the folder is left without `pip`, and later runs reuse it and fail with "No module named pip". | Installing lichess-bot fails again and again until the folder is removed by hand: delete `venv` inside the lichess-bot folder under the install prefix and run the installer again. Nothing else is lost; `config.yml` is kept elsewhere. | Not scheduled: the maintainer declined a fix for now (2026-11-21). The fix would be to check that `pip` works in an existing environment and recreate it if not. |
 | KI-12 | **A long game without an increment can run the clock out.** The time for a move is `remaining / 30 + 3/4 increment`, capped at the clock less `Move Overhead`, with a floor of one millisecond. With no increment the engine kept spending at least a millisecond a move however little was left, so a long enough game at a tiny time control lost on time. **Narrowed on the preparation branch:** a clock within `Move Overhead` now gets no time, so the plan no longer spends the reserve; what the plan cannot see (the first depth, the GUI) still comes off the clock. | Seen once in the soak test (TESTING.md): 1 of 204 games at 1+0 seconds, a 124-move game. None at 3+2 or 60+0 seconds, and none in games with an increment. The Lichess bot's games all have an increment of at least two seconds. | The preparation branch before milestone 7: next, the overhead is taken off the clock before it is shared out; the entry goes once runs at 1+0 and 0.1+0 on the Windows workstation show the effect. |
@@ -336,7 +335,8 @@ that milestone starts, and must include the known issues due in it:
 
 - Milestone 6: calibration of `UCI_Elo` (KI-8 was measured for
   0.1.0-alpha.2).
-- Milestone 7: KI-9 (fixed), KI-10 (narrowed); KI-8 measured again.
+- Milestone 7: KI-9 (fixed), KI-10 (narrowed, fixed after 0.2.0); KI-8
+  measured again.
 - The preparation branch before milestone 7: KI-12 (narrowed).
 - After 0.2.0, `task/ki12-ki10`: the rest of KI-12 and KI-10.
 - Not yet scheduled: KI-2, KI-11, KI-13, KI-15.
@@ -1249,7 +1249,7 @@ deleted only on the maintainer's word.
     before and after, losses on time counted for each; recorded in
     TESTING.md; KI-12 removed
 - **KI-10:**
-  - [ ] The weakened search's first pass gets the ordinary search's
+  - [x] The weakened search's first pass gets the ordinary search's
     rule: once its first root move is scored, `stop` and the clock are
     looked at every 65,536 nodes, and a pass cut short chooses among the
     moves already scored; KI-10 removed
@@ -1413,11 +1413,12 @@ plan of a private test first and a public bot only after milestone 7:
 What the bot has played with each build is recorded in
 [lichess-history.md](lichess-history.md).
 
-**KI-10 applies to the casual bot**: milestone 7 narrowed it, and the rest
-is fixed on `task/ki12-ki10`. The first root move of the first search
-depth cannot be interrupted, so in a position with very many captures the
-engine can overrun its time for the move. The mitigation until then is
-`Move Overhead` and watching the bot's games for losses on time (see
+**KI-10 applies to the casual bot while it runs 0.2.0**: milestone 7
+narrowed it, and the rest is fixed on `task/ki12-ki10`, for the next
+release. In 0.2.0 the first root move of the first search depth cannot be
+interrupted, so in a position with very many captures the engine can
+overrun its time for the move. The mitigation until then is `Move
+Overhead` and watching the bot's games for losses on time (see
 [LICHESS.md](LICHESS.md)).
 
 Still open for the maintainer, before rated play: the rest of the branding

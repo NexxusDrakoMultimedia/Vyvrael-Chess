@@ -779,10 +779,17 @@ A weakened engine should make plausible mistakes, not random moves.
    shallow depth (a weaker player sees less far), which gives every move an
    exact score, not only the best one. This is done in passes, like
    iterative deepening: all moves one ply deep, then all moves two plies
-   deep, up to the depth of the setting. The first pass always completes;
-   the clock, a node limit or `stop` can only cut a later pass short, and a
-   pass cut short is thrown away. So the choice is always made from scores
-   that all look equally far ahead, however little time there is;
+   deep, up to the depth of the setting. The first pass follows the rule
+   of the ordinary search's first depth (`Search::with_first_depth_rule`): a
+   node limit does not apply to it, and the clock and `stop` are looked
+   at only once per 65,536 nodes, within each move's search and between
+   moves, so an ordinary first pass always completes. A very long one (very
+   many captures) is cut short, and the choice is then made among the
+   moves it scored, or is the move the ordinary search tries first if it
+   scored none. The clock, a node limit or `stop` cut a later pass short,
+   and a pass cut short is thrown away. So the choice is made from scores
+   that all look equally far ahead, however little time there is, except
+   where even one ply is too long;
 2. adds to each score a random error between minus and plus `noise`
    centipawns, the sum of two uniform draws, so small errors are common and
    large ones rare;
