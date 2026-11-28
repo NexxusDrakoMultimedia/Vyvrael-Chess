@@ -642,15 +642,17 @@ time, each accepted by an SPRT.
     also feed move ordering, through the transposition table's move
     (since milestone 7).
   - The first iteration is shielded from the limits, so there is always a
-    move to play (`Shield` in `negamax.rs`). No limit applies until its
-    first legal root move has been searched. For the rest of it the node
-    limit still does not apply, and the stop flag and the clock are
-    looked at only once per 65,536 nodes (`FIRST_DEPTH_CHECK_INTERVAL`):
-    an ordinary first iteration, of some thousands of nodes at most, is
-    over before the first look and so always completes, while one that
-    takes tens of milliseconds or more (very many captures, all played
-    out by quiescence) is cut short. Its outcome is then the best of the
-    root moves that were finished, and it is not reported.
+    move to play (`Shield` in `negamax.rs`). The node limit does not
+    apply to it, and the stop flag and the clock are looked at only once
+    per 65,536 nodes (`FIRST_DEPTH_CHECK_INTERVAL`), never before its
+    first node: an ordinary first iteration, of some thousands of nodes
+    at most, is over before the first look and so always completes, while
+    one that takes tens of milliseconds or more (very many captures, all
+    played out by quiescence) is cut short. Its outcome is then the best
+    of the root moves that were finished; if the first root move itself
+    was cut short, it is that move (the first in the ordering: the
+    table's move or the best capture) with the static evaluation as its
+    score. An interrupted first iteration is not reported.
   - An interrupted later iteration is discarded.
   - It ends early when the root has no legal move, and when a forced mate
     has been found within the depth searched, since a deeper search cannot

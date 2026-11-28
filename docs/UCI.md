@@ -125,25 +125,25 @@ there is always a move to play, unless it is a very long one. Normally it
 takes well under a millisecond and a few thousand positions at most. The
 rules:
 
-- Nothing ends the search before the **first root move** of the first
-  depth has been searched: until then `stop`, `quit` and the clock are
-  not obeyed and, because the engine waits for the search to end before
-  it reads on, nothing else is answered either.
-- After that first move `stop` and the clock are looked at once every
-  65,536 positions (some tens of milliseconds) for the rest of the first
-  depth. An ordinary first depth is over long before the first look. A
-  long one is cut short there: the move played is the best of the root
-  moves searched so far, and no `info depth 1` line is printed for it.
+- During the first depth `stop`, `quit` and the clock are looked at once
+  every 65,536 positions (some tens of milliseconds). An ordinary first
+  depth is over long before the first look. A long one is cut short
+  there: the move played is the best of the root moves searched so far,
+  or, if not even the first was finished, that first move (the one the
+  search tries first: the move it remembered, or the best capture), and
+  no `info depth 1` line is printed for it.
 - A node limit never cuts the first depth short, so `go nodes` stays
   reproducible.
 
 A first depth is long only where very many captures are available,
 because the quiescence search plays them out: in an artificial position
 with nine queens a side it takes about five seconds, and its first move
-about 0.3 seconds. Up to 0.1.0 the whole first depth was always
-completed. What is left is known issue KI-10 in [ROADMAP.md](ROADMAP.md):
-the first root move, and the weakened search (`UCI_LimitStrength`), whose
-first pass over all the moves still always completes.
+about 0.3 seconds; with `go movetime 50` the answer now comes after
+about 35 milliseconds. Up to 0.1.0 the whole first depth was always
+completed, and in 0.2.0 at least its first root move. What is left is
+known issue KI-10 in [ROADMAP.md](ROADMAP.md): the weakened search
+(`UCI_LimitStrength`), whose first pass over all the moves still always
+completes.
 
 ### Output
 

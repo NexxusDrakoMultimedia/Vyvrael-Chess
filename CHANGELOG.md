@@ -18,6 +18,17 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   nothing now plans no time, where it got a millisecond (the second half
   of known issue KI-12).
 
+### Fixed
+
+- **`stop`, `quit` and the clock now reach the first root move of the
+  first search depth** too, once every 65,536 positions, as they reach the
+  rest of that depth. In a position with very many captures (nine queens a
+  side) the first root move took about 0.3 s that nothing could interrupt;
+  with `go movetime 50` the answer now comes after about 35 ms. If that
+  move is cut short it is played unfinished, as the first move the search
+  tries. Searches to a fixed depth or node count are unchanged (part of
+  known issue KI-10).
+
 ## [0.2.0] - 2026-11-29
 
 The search heuristics of milestone 7: a transposition table, move

@@ -209,31 +209,29 @@ fn pieces_of_mover(pos: &Position) -> u32 {
 }
 
 /// Which limits the search does not look at for the moment. The first
-/// iteration of [`Search::iterate`] must leave a move to play, so nothing
-/// may end it before one root move has been searched to the end; after
-/// that the clock and the stop flag may, and the answer is then the best
-/// of the root moves that were finished.
+/// iteration of [`Search::iterate`] must leave a move to play, so the
+/// clock and the stop flag are looked at only rarely during it, and a node
+/// limit not at all; if they end it, the answer is the best of the root
+/// moves that were finished, or the first root move if none was.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Shield {
     /// Every limit applies: every search but the first iteration.
     Nothing,
-    /// No limit applies: the first iteration, until its first legal root
-    /// move has been searched.
-    Everything,
     /// The node limit does not apply, and the stop flag and the clock are
     /// looked at only once per [`FIRST_DEPTH_CHECK_INTERVAL`] nodes: the
-    /// rest of the first iteration. A node limit asks for a reproducible
-    /// search, and what one gives stays as it was: the whole first depth.
+    /// first iteration. A node limit asks for a reproducible search, and
+    /// what one gives stays as it was: the whole first depth.
     NodeLimit,
 }
 
 /// How often the stop flag and the clock are looked at during the first
-/// iteration, once its first root move is done. A first depth is nearly
-/// always far shorter than this (tens to a few thousand nodes) and then
-/// completes whatever the clock says, as it always has, so that a move
-/// played with no time left is still the best of all the moves at one
-/// ply. Only a first depth that takes tens of milliseconds, in a position
-/// with very many captures, can be cut short.
+/// iteration. A first depth is nearly always far shorter than this (tens
+/// to a few thousand nodes) and then completes whatever the clock says, as
+/// it always has, so that a move played with no time left is still the
+/// best of all the moves at one ply. Only a first depth that takes tens of
+/// milliseconds, in a position with very many captures, can be cut short,
+/// and only a first root move as long as that can be cut short itself
+/// (known issue KI-10 was that it could not).
 const FIRST_DEPTH_CHECK_INTERVAL: u64 = 1 << 16;
 
 /// From this many half-moves without a capture or a pawn move, a result in
@@ -340,9 +338,6 @@ impl<'a> Search<'a> {
         if self.stopped {
             return true;
         }
-        if self.shield == Shield::Everything {
-            return false;
-        }
         let first_depth = self.shield == Shield::NodeLimit;
         let counted_out =
             !first_depth && self.limits.nodes.is_some_and(|limit| self.nodes >= limit);
@@ -353,7 +348,9 @@ impl<'a> Search<'a> {
         };
         if counted_out {
             self.stopped = true;
-        } else if self.nodes.is_multiple_of(interval) {
+        } else if self.nodes.is_multiple_of(interval) && !(first_depth && self.nodes == 0) {
+            // In the first iteration not before its first node: a clock
+            // that has run out must still leave a move that was searched.
             let flagged = self
                 .stop_flag
                 .is_some_and(|flag| flag.load(Ordering::Relaxed));
@@ -384,13 +381,13 @@ impl<'a> Search<'a> {
     /// complete answer from the previous depth, which is what playing to a
     /// clock requires.
     ///
-    /// The outcome always names a move if one exists: no limit ends the
-    /// first iteration before its first legal root move has been searched,
-    /// and a node limit never ends it at all. The stop flag and the clock
-    /// may end it after that first move, where it is a long one (they are
-    /// looked at rarely during it); the outcome is then the best of
-    /// the root moves that were finished, [`Search::was_stopped`] is true
-    /// and nothing is reported. A later iteration that a limit interrupts
+    /// The outcome always names a move if one exists: a node limit never
+    /// ends the first iteration, and the stop flag and the clock are looked
+    /// at only once per 65,536 nodes during it, so they end only a long one.
+    /// The outcome is then the best of the root moves that were finished,
+    /// or, if the first root move itself was cut short, that move with the
+    /// static evaluation as its score; [`Search::was_stopped`] is true and
+    /// nothing is reported. A later iteration that a limit interrupts
     /// is thrown away. The search also ends early once it has found a
     /// forced mate that fits inside the depth just searched, because
     /// searching deeper cannot find a shorter one.
@@ -407,14 +404,14 @@ impl<'a> Search<'a> {
         let mut best: Option<Outcome> = None;
         for depth in 1..=deepest {
             self.shield = if depth == 1 {
-                Shield::Everything
+                Shield::NodeLimit
             } else {
                 Shield::Nothing
             };
             let outcome = self.search_root(pos, depth);
             if self.stopped {
                 // Only the first iteration can be cut short with nothing
-                // before it, and then it has finished at least one move.
+                // before it, and then it still names a move.
                 best = best.or(Some(outcome));
                 break;
             }
@@ -443,7 +440,7 @@ impl<'a> Search<'a> {
             }
         }
         self.shield = Shield::Nothing;
-        best.expect("the first iteration is not interrupted before its first move")
+        best.expect("the first iteration names a move or has none to search")
     }
 
     /// Whether `pos` is drawn by rule, so that searching it is pointless:
@@ -577,6 +574,9 @@ impl<'a> Search<'a> {
         // No killer moves at the root: nothing cuts off there.
         let moves = table_move_first(pos, &pseudo_legal_moves(pos), table_move, Killers::NONE);
         let restricted = !self.root_moves.is_empty();
+        // The move to play if the first iteration is cut short before any
+        // move is searched to the end.
+        let mut first_legal = None;
         for &mv in &moves {
             if restricted && !self.root_moves.contains(&mv) {
                 continue;
@@ -589,17 +589,13 @@ impl<'a> Search<'a> {
                 continue;
             }
             any_legal = true;
+            first_legal = first_legal.or(Some(mv));
             let score = -self.negamax(&next, depth - 1, 1, -INFINITY, -alpha);
             self.keys.pop();
             if self.stopped {
                 // This move was not searched to the end; its score means
                 // nothing.
                 break;
-            }
-            if self.shield == Shield::Everything {
-                // There is a move to play now: the stop flag and the clock
-                // may end the first iteration from here on.
-                self.shield = Shield::NodeLimit;
             }
             // The first legal move is always taken, so a best move exists
             // whenever any legal move does.
@@ -622,6 +618,14 @@ impl<'a> Search<'a> {
                 score: alpha,
                 best_move,
                 pv: self.pv[0].clone(),
+            },
+            // The first iteration was cut short in its first root move: that
+            // move, first in the ordering (the table's move, or the best
+            // capture), is played unfinished, with the only value there is.
+            None if self.shield == Shield::NodeLimit && first_legal.is_some() => Outcome {
+                score: self.evaluator.evaluate(pos),
+                best_move: first_legal,
+                pv: first_legal.into_iter().collect(),
             },
             // Stopped before any move was searched completely.
             None if any_legal => Outcome {
@@ -1816,6 +1820,49 @@ mod tests {
         let whole = by_flag.iterate(&fen(ROOK_ENDGAME), &mut |_| count += 1);
         assert_eq!((count, whole), (1, search(ROOK_ENDGAME, 1)));
         assert!(!by_flag.was_stopped());
+    }
+
+    /// Nine queens a side: the first root move alone takes far more than
+    /// [`FIRST_DEPTH_CHECK_INTERVAL`] positions.
+    const NINE_QUEENS: &str = "qqqqkqqq/qq6/8/8/8/8/QQ6/QQQQKQQQ w - - 0 1";
+
+    /// Where even the first root move is long, the stop flag and the clock
+    /// end it at their first look: the answer is that move, unfinished,
+    /// with the static evaluation as its score (known issue KI-10 was that
+    /// they could not end it, and a stop waited about 0.3 s here).
+    #[test]
+    fn a_long_first_root_move_can_be_stopped() {
+        let pos = fen(NINE_QUEENS);
+        let first = table_move_first(&pos, &pseudo_legal_moves(&pos), None, Killers::NONE)
+            .iter()
+            .copied()
+            .find(|&mv| legal_moves(&pos).contains(&mv))
+            .unwrap();
+        let mut next = pos.clone();
+        let _undo = next.make_move(first);
+        let mut child = Search::new(&HandCrafted);
+        child.keys.push(pos.hash());
+        let _ = child.negamax(&next, 0, 1, -INFINITY, INFINITY);
+        assert!(child.nodes() > 2 * FIRST_DEPTH_CHECK_INTERVAL);
+
+        let flag = AtomicBool::new(true);
+        let mut by_flag = Search::new(&HandCrafted).with_stop_flag(&flag);
+        let late = Limits::until(Instant::now());
+        let mut by_clock = Search::new(&HandCrafted).with_limits(late);
+        for searcher in [&mut by_flag, &mut by_clock] {
+            let mut count = 0;
+            let outcome = searcher.iterate(&pos, &mut |_| count += 1);
+            assert!(searcher.was_stopped());
+            assert_eq!(count, 0, "an interrupted iteration is not reported");
+            assert_eq!(searcher.nodes(), FIRST_DEPTH_CHECK_INTERVAL);
+            let expected = Outcome {
+                score: HandCrafted.evaluate(&pos),
+                best_move: Some(first),
+                pv: vec![first],
+            };
+            assert_eq!(outcome, expected);
+            assert_eq!(searcher.keys, [], "the path was unwound");
+        }
     }
 
     /// A node limit asks for a reproducible search: it does not end the
