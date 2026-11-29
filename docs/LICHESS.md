@@ -222,7 +222,8 @@ Two settings keep time back, and they work differently:
 - `engine: uci_options: Move Overhead` is Vyvræl's own option (see
   [UCI.md](UCI.md)). It caps a move at what is on the clock less the
   overhead, so at the bot's clocks it matters only when the clock is
-  nearly empty; it does not shorten an ordinary move. **Start at 100**, which is also lichess-bot's default. The engine's
+  nearly empty; it does not shorten an ordinary move.
+  **Start at 100**, which is also lichess-bot's default. The engine's
   default of 30 suits a match tool on the same machine; a bot's moves cross
   the network twice.
 - `move_overhead` at the top level of `config.yml` is lichess-bot's: it
@@ -237,15 +238,11 @@ loses on time, raise the values; lower them only after many games without
 a time loss.
 
 How long that first depth can run depends on the build (known issue
-KI-10, fixed after 0.2.0). A build from before milestone 7 (0.1.0 and the
-alphas) always completes its whole first search depth, so in such a
-position it can overrun its time for the move by seconds. 0.2.0 obeys the
-clock once the first root move of that depth is done, which can still take
-about 0.3 s, and with `UCI_LimitStrength` on its first pass over all the
-moves always completes. From the release after 0.2.0 the clock is looked at
-every 65,536 positions from the start of the first depth, in both
-searches. Either way the two overheads and watching for losses on time are
-the whole mitigation.
+KI-10, fixed after 0.2.0): by seconds up to 0.1.0, by about 0.3 s in
+0.2.0 (with `UCI_LimitStrength` on, its first pass always completes),
+and by some tens of milliseconds from the release after 0.2.0. "The
+first depth" in [UCI.md](UCI.md) has the details. Either way the two
+overheads and watching for losses on time are the whole mitigation.
 
 ## Anti-abuse
 

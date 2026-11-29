@@ -85,7 +85,7 @@ pub fn bench(depth: u32) -> BenchResult {
     bench_with_hash(depth, HASH_DEFAULT).expect("memory for the bench's table")
 }
 
-/// [`bench`] with tables of `hash_mb` MiB, or `None` if there is no memory
+/// [`bench()`] with tables of `hash_mb` MiB, or `None` if there is no memory
 /// for one. The node count can differ from one table size to another: a
 /// smaller table forgets more.
 ///

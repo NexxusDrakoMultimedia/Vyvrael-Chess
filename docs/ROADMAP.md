@@ -1438,11 +1438,10 @@ What the bot has played with each build is recorded in
 
 **KI-10 applies to the casual bot while it runs 0.2.0**: milestone 7
 narrowed it, and the rest is fixed on `task/ki12-ki10`, for the next
-release. In 0.2.0 the first root move of the first search depth cannot be
-interrupted, so in a position with very many captures the engine can
-overrun its time for the move. The mitigation until then is `Move
-Overhead` and watching the bot's games for losses on time (see
-[LICHESS.md](LICHESS.md)).
+release. Until then, in a position with very many captures, the engine
+can overrun its time for the move ("The first depth" in
+[UCI.md](UCI.md)); the mitigation is in [LICHESS.md](LICHESS.md), "Move
+overhead".
 
 Still open for the maintainer, before rated play: the rest of the branding
 (see above), which time controls and variants to accept, and whether to

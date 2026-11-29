@@ -142,10 +142,11 @@ with nine queens a side it takes about five seconds, and its first move
 about 0.3 seconds; with `go movetime 50` the answer now comes after
 about 35 milliseconds. Up to 0.1.0 the whole first depth was always
 completed, and in 0.2.0 at least its first root move (known issue
-KI-10, fixed after 0.2.0). The weakened search (`UCI_LimitStrength`) follows the same rule
-in its first pass over all the moves (see "Limited strength" below),
-which in 0.2.0 always completed: over two minutes in that position, and
-about 35 milliseconds now.
+KI-10, fixed after 0.2.0). The weakened search (`UCI_LimitStrength`)
+follows the same rule in its first pass over all the moves (see "Limited
+strength" below), which in 0.2.0 always completed: over two minutes in
+that position, and about 35 milliseconds now. The timings are in "A very
+long first depth, before and after" in [TESTING.md](TESTING.md).
 
 ### Output
 
@@ -307,7 +308,8 @@ is the number of milliseconds kept back for that.
 - Once the clock is at or below the overhead no time is planned at all:
   the search completes its first depth, unless it is a very long one
   (see "The first depth" above), and plays from that. The overhead is a
-  reserve that the plan does not spend. (Up to 0.1.0 a move always got at least a millisecond, which spent it.) A
+  reserve that the plan does not spend.
+  (Up to 0.1.0 a move always got at least a millisecond, which spent it.) A
   `movetime` at or below the overhead still gets one millisecond.
 - Without an increment, the time the plan cannot see (the first depth,
   the GUI) still comes off the clock, so a long enough game at a clock of

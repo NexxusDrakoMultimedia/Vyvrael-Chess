@@ -320,7 +320,8 @@ impl<'a> Search<'a> {
 
     /// Makes the search obey the rule of a first depth: the node limit
     /// does not apply, and the stop flag and the clock are looked at only
-    /// once per 65,536 nodes, never before the first. For the first pass
+    /// once per [`FIRST_DEPTH_CHECK_INTERVAL`] nodes, never before the
+    /// first. For the first pass
     /// of a search that scores the root moves one at a time with
     /// [`Search::reply_value`], as the weakened search does.
     #[must_use]
