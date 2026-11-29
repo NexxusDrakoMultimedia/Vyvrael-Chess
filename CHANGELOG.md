@@ -21,34 +21,32 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 - **`MoveList::retain` and `MoveList::as_mut_slice`:** drop moves from a
   list in place, keeping the order of the rest, and reorder its moves in
   place.
+- **`bench::quick_bench`, `bench::QUICK_POSITIONS`, `bench::QUICK_DEPTH`
+  and `bench::bench_positions`:** the seven positions of the old bench at
+  depth 4 (28,175 nodes), and the bench's workload over any list of
+  positions.
 
 ### Changed
 
 - **`vyvrael bench` searches forty positions at depth 9** (ten each of
   openings, middlegames, endgames and tactical positions), where it
-  searched seven at depth 4: about three seconds instead of 9 ms, long
+  searched seven at depth 4: about two seconds on the Windows
+  workstation instead of 9 ms, long
   enough to time a speed change. It counts 9,129,069 nodes. The seven old
   positions stay in the library as the quick bench, whose count, 28,175,
   is still pinned.
-- **Faster quiescence search:** out of check it sorts only the captures
-  and queen promotions it will try, not every move. The bench runs about
-  15% faster on the Windows workstation; the search is unchanged (the
-  same nodes everywhere).
+- **Faster quiescence search:** out of check it generates only the
+  captures and promotions (unless the test for stalemate has already
+  generated every move), and hands out the captures and queen promotions
+  it tries one at a time in their order, instead of sorting every move.
+  The bench runs about 40% faster on the Windows workstation (15%, 12%
+  and 8% in three steps); the search is unchanged (the same nodes
+  everywhere).
 - **Faster main search, with a staged move picker:** after the table's
   move it generates and sorts only the captures and promotions, then
   tries the killers, and generates the quiet moves only if none of those
   cuts off. The bench runs about 5% faster on the Windows workstation;
   the search is unchanged (the same nodes everywhere).
-- **Faster quiescence search, again:** out of check it generates only
-  the captures and promotions, not every move, unless it has already
-  generated them all to test for stalemate. The bench runs about 12%
-  faster on the Windows workstation; the search is unchanged (the same
-  nodes everywhere).
-- **Faster quiescence search, a third time:** out of check it drops the
-  quiet moves from its list in place and picks the captures and
-  promotions one at a time in their order, instead of copying them into a
-  sorted list first. The bench runs about 8% faster on the Windows
-  workstation; the search is unchanged (the same nodes everywhere).
 - **Faster moves after a double pawn push:** the position keeps the en
   passant file its hash includes, so a move made from it no longer works
   out again whether the en passant capture is legal. Perft runs 6 to 9%

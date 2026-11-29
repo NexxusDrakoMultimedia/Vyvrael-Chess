@@ -291,7 +291,8 @@ the default size (16 MiB), and prints one line:
 9129069 nodes 3154872 nps
 ```
 
-It takes about three seconds on the Windows workstation. No position takes
+It takes about two seconds on the Windows workstation (about three
+before the speed-ups of queued task 2). No position takes
 more than about a tenth of the nodes (the largest, the Queen's Gambit
 Declined Exchange middlegame, 10.7% at depth 9); the endgames take 2.5%
 between them.
@@ -305,9 +306,8 @@ between them.
   count of the quick bench below.
 - **The speed varies** with the machine and with what else it is doing.
   Compare speeds only on one machine, idle, over several runs, with one
-  kind of build: the method is at the top of
-  [`testing/bench-history.md`](testing/bench-history.md).
-- The figures for each measured build, with perft speeds, are kept in
+  kind of build. The method, and the figures for each measured build
+  with perft speeds, are in
   [`testing/bench-history.md`](testing/bench-history.md).
 
 - **`bench <depth> <threads> <hash>`** is the form several other engines
@@ -336,7 +336,8 @@ positions above (2026-11-29). The seven stay in `src/bench.rs` as the
 quick bench (`QUICK_POSITIONS`, `QUICK_DEPTH`): `tests/bench.rs` pins its
 count, **28,175**, so that it can still be checked. Every bench count
 quoted in these docs from before 2026-11-29 (28,175 and the counts of
-milestone 7) is a count of these seven positions at depth 4.
+milestone 7) is a count of these seven positions, at depth 4 unless
+another depth is named (`bench 6`, `bench 7`, `bench 8`).
 
 ## Profiling
 
@@ -350,7 +351,7 @@ The `profiling` profile in `Cargo.toml` is the release profile with line
 tables (`debug = "line-tables-only"`), so a profiler can name functions
 and lines. It searches exactly what the release build searches (the
 bench counts the same 9,129,069 nodes); on the Windows workstation it ran
-about 9% slower than the plain release build (2,964,933 against
+about 11% slower than the plain release build (2,964,933 against
 3,321,445 nodes/s), so its speed is not a release figure: compare speeds
 only by the method in [`testing/bench-history.md`](testing/bench-history.md).
 Profiles are taken on the Linux machine, where `perf` is available.
@@ -418,7 +419,7 @@ stat`: 23.1 billion instructions, from 34.1 (-32%), in 11.7 billion
 cycles, from 15.0 (-22%), 1.98 instructions a cycle, and 36% fewer
 mispredicted branches. The profiling build ran about 12% faster than
 the plain release build on this machine this time (2,502,403 against
-2,230,993 nodes/s), where it ran 9% slower on the Windows workstation:
+2,230,993 nodes/s), where it ran 11% slower on the Windows workstation:
 code placement moves speeds by that much, one more reason to compare
 only builds of one kind.
 
@@ -507,6 +508,12 @@ but generate and make moves; search adds evaluation, hashing and ordering,
 which dilute the difference, and later per-position state (for example NNUE
 accumulators) changes the cost of copying. So the decision was deferred to a measurement
 inside the real search, made in milestone 4.
+
+Queued task 2 measured the two again (2026-11-29) on every reference
+position, with the plain, `avx2` and `pext` builds on both machines: see
+the perft table in [`testing/bench-history.md`](testing/bench-history.md).
+On the Windows workstation's plain build they are level within the
+spread; everywhere else copy-make is 8 to 26% faster.
 
 Measured on 2026-11-20 on the same machine, by building the search both ways
 and running `search` to a fixed depth, three runs each, median shown. The
@@ -1653,8 +1660,9 @@ of its own: every weakening it uses was measured.
 
 ### Calibration of `UCI_Elo` (0.2.0, 2026-11-28)
 
-**Provisional:** it holds for the build measured and is measured again
-after queued task 2.
+**Provisional:** it holds for the build measured. After queued task 2
+its top setting was checked and rated 2 points from its number (see
+"`UCI_Elo` checked after queued task 2" below).
 
 Milestone 7 changed the search the weakened engine uses, and the
 reference ladder is now Ladder Baseline 3, so the seven weakenings of the

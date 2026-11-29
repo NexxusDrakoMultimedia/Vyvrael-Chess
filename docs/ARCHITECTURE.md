@@ -37,7 +37,7 @@ dependencies, so the engine binary stays small and builds fast.
 | `attacks` | implemented | Attack tables: knight, king and pawn tables, slider attacks by ray scanning, and magic bitboards for bishops, rooks and queens. |
 | `movegen` | implemented | Move generation: `MoveList`, `pseudo_legal_moves` (all pieces, pawns and castling), its two parts `noisy_moves` (captures, en passant included, and promotions) and `quiet_moves` (the rest), each in the full list's order, `is_pseudo_legal` (whether one move is among them, its kind included, without generating the rest) and `legal_moves`. `find_legal_move` and `find_san_move` turn outside text (UCI notation, standard algebraic notation) into a legal move or nothing. |
 | `cli` | implemented | Command line of the binary: engine identification, `perft`, `eval`, `search`, `bench`, `suite`, `help`. |
-| `bench` | implemented | `bench(depth)`, `BenchResult`, `BENCH_POSITIONS`, `BENCH_DEPTH`: a fixed full-strength search workload whose node count is pinned. |
+| `bench` | implemented | `bench(depth)`, `bench_with_hash`, `bench_positions`, `BenchResult`, `BENCH_POSITIONS`, `BENCH_DEPTH`, and the quick bench (`quick_bench`, `QUICK_POSITIONS`, `QUICK_DEPTH`): fixed full-strength search workloads whose node counts are pinned. |
 | `epd` | implemented | `EpdRecord::parse` reads one line of an EPD file (a position and its operations, such as `bm`, `am` and `id`), for test suites. The position is checked as strictly as a FEN. |
 | `suite` | implemented | `suite::run` searches every record of an EPD test suite for a depth, a node count or a time (`SuiteLimit`) and reports whether the move played is a `bm` move and not an `am` move; `suite::solve` does one line. A quick check of the search, not a measure of strength. |
 | `perft` | implemented | `perft`, `divide` and `perft_copy_make`: node counting for testing move generation. |
@@ -170,7 +170,8 @@ from `board`.
   back and restores the position exactly, including counters and hash. The
   `Undo` holds only what a move destroys and cannot be recomputed: the
   captured piece, the previous castling rights, en passant square and
-  halfmove clock, and the previous hash. Returning it to the caller (rather
+  halfmove clock, the previous hash, and the en passant file that hash
+  included (`hashed_en_passant`). Returning it to the caller (rather
   than keeping a history stack inside `Position`) keeps `Position` a plain
   value with no heap allocation; a caller that unmakes moves keeps its own
   stack. `Undo` is
@@ -503,31 +504,34 @@ time, each accepted by an SPRT.
   so once a move reaches `beta` the rest are not examined.
   - The search is **fail-soft**: a result outside the window is a bound on the
     true value. The root searches with the full window, so its score is exact.
-  - Moves are taken straight from `pseudo_legal_moves`, played on a copy of
-    the position, and skipped if they leave the king capturable. The search
+  - Moves are the pseudo-legal ones (at the root from
+    `pseudo_legal_moves`, below it in stages from `MovePicker`, see
+    below), played on a copy of the position, and skipped if they leave
+    the king capturable. The search
     never modifies the position it is given ("copy-make"); see the
     make/unmake discussion under "Board representation" for why.
   - A node with no legal move scores `mated_in(ply)` if in check and `DRAW`
     otherwise, so stalemate is never mistaken for a win.
   - At depth 0 the quiescence search takes over (below), so positions are
     not judged in the middle of an exchange.
-  - The transposition table's move for the position is searched first,
-    if it has one: the move that was best in an earlier, usually
-    shallower, search (at the root, the best move of the iteration
-    before). Below the root it is tried before the other moves are
-    generated (`MovePicker` in `search/ordering.rs`), once
-    `is_pseudo_legal` has shown the position has it, so a cutoff by it
-    costs no generation or sort. The picker then generates and sorts only
-    the captures and promotions (`noisy_moves`), tries the killers, each
-    once `is_pseudo_legal` shows it is a quiet move of the position, and
-    generates the quiet moves (`quiet_moves`) only after both; a cutoff
-    at any stage saves the later ones. The root generates and orders
-    every move first. The order is the same either way. Then captures and promotions, most valuable victim first and
-    by the cheapest attacker among equals (`ordering.rs`, the order
-    quiescence has used from the start); then the quiet moves, the two **killer moves** of the ply first and
-    the rest in generation order; and last come the captures and promotions that lose material
-    by the static exchange evaluation, such as queen takes defended pawn.
-    Ordering does not change the value alpha-beta
+  - The transposition table's move for the position is searched first, if it
+    has one: the move that was best in an earlier, usually shallower, search
+    (at the root, the best move of the iteration before). Then captures and
+    promotions, most valuable victim first and by the cheapest attacker
+    among equals (`ordering.rs`, the order quiescence has used from the
+    start); then the quiet moves, the two **killer moves** of the ply first
+    and the rest in generation order; and last come the captures and
+    promotions that lose material by the static exchange evaluation, such as
+    queen takes defended pawn. Below the root the moves are handed out in
+    stages (`MovePicker` in `search/ordering.rs`): the table's move is tried
+    before the other moves are generated, once `is_pseudo_legal` has shown
+    the position has it, so a cutoff by it costs no generation or sort. The
+    picker then generates and sorts only the captures and promotions
+    (`noisy_moves`), tries the killers, each once `is_pseudo_legal` shows it
+    is a quiet move of the position, and generates the quiet moves
+    (`quiet_moves`) only after both; a cutoff at any stage saves the later
+    ones. The root generates and orders every move first. The order is the
+    same either way. Ordering does not change the value alpha-beta
     returns, only how much of the tree it has to look at. The history
     heuristic was tried in milestone 7 and deferred (see
     [ROADMAP.md](ROADMAP.md)): quiet moves after the killers stay in
@@ -606,8 +610,8 @@ time, each accepted by an SPRT.
     positions that are less clear, and like it is not exact. `bench 8`
     counts 406,707 nodes with it, from 689,789. The two share the
     position's static evaluation: whichever needs it first works it out
-    and the other reads it (`Search::static_eval`, a cache that lives for
-    one node), so a position is evaluated at most once for both.
+    and the other reads it (a local `Option<Score>` that lives for one
+    node, filled by `Search::static_eval`), so a position is evaluated at most once for both.
   - **Correctness is tested against plain minimax**, which has no pruning to
     get wrong: on nine positions, two or three plies deep, the two must return
     the same score, and the move alpha-beta names must lead to that score.
@@ -1009,10 +1013,14 @@ and option is listed in [UCI.md](UCI.md).
 
 - **Bench** (`bench.rs`): `bench(depth)` searches the fixed positions of
   `BENCH_POSITIONS` to `depth` at full strength, each as a new search with
-  iterative deepening and no time limit, and returns the nodes visited and
-  the time taken. Nothing random is involved, so the node count is a
-  function of the search alone; `tests/bench.rs` pins it at
-  `BENCH_DEPTH`.
+  iterative deepening, no time limit and a new transposition table of the
+  default size (`bench_with_hash` takes another size), and returns the
+  nodes visited and the time taken. Nothing random is involved, so the
+  node count is a function of the search alone; `tests/bench.rs` pins it
+  at `BENCH_DEPTH` (9, over forty positions), and also pins the count of
+  `quick_bench`: `QUICK_POSITIONS`, the seven positions of the bench
+  before queued task 2, at `QUICK_DEPTH` (4). `bench_positions` runs the
+  same workload over any list of positions.
 
 ## How search, evaluation and UCI fit together
 

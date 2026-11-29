@@ -396,10 +396,12 @@ Constraints that already apply:
 **The calibration is re-measured.** `UCI_Elo` and the engine's Ordo rating
 are measured again after milestone 7 (done on 2026-11-28, on Ladder
 Baseline 3's scale: 720 to 1670, default 1080, through thirteen measured
-settings of two to six plies) and after queued task 2,
+settings of two to six plies) and after queued task 2 (done on
+2026-11-29: `UCI_Elo` 1670 rated where it was calibrated, so the table
+stands; [results-dev-9087760.md](testing/results-dev-9087760.md)),
 because both change the engine's strength. The calibration of 0.1.0 was
 provisional, and the release notes of 0.2.0 say so; that of 0.2.0 is
-provisional until queued task 2.
+provisional too: it holds for the builds measured.
 
 **What scale `UCI_Elo` is on.** The calibration maps `UCI_Elo` to the scale
 of the reference ladder (Ladder Baseline 2 for the calibration of
@@ -427,7 +429,7 @@ annotated, `vX.Y.Z`, and made by the maintainer only.
 | 0.1.0-alpha.1 | after milestone 5 | UCI conformance tests; complete games in `cutechess-cli` at 10+0.1 with no illegal move, crash, stall or time loss; KI-3 and KI-7 fixed; `Move Overhead`; `docs/LICHESS.md`. Strength unmeasured. **Released 2026-11-21.** |
 | 0.1.0-alpha.2 | after queued task 1 | The options `Seed` and `Variety` and the `bench` command, with their tests and docs; the three gates green; complete games in `cutechess-cli` as for alpha.1. Still an alpha: `UCI_Elo` is not calibrated, and the only measurement is the snapshot of alpha.1, which its notes may cite as such because full-strength play is unchanged. Plain builds made by hand. **Released 2026-11-22.** |
 | 0.1.0 | after milestone 6 | The scripts documented and smoke-tested; `UCI_Elo` calibrated; KI-8 measured for the build released; a measured Ordo rating against the ladder in the release notes. The calibration and the rating are provisional: they are for the build measured. The first release with binaries built by a workflow, in the `avx2` primary build and the plain build (see "Release artifacts" and [RELEASING.md](RELEASING.md)). **Released 2026-11-23**, built by the release workflow ([results-0.1.0.md](testing/results-0.1.0.md)). |
-| 0.2.0 | after milestone 7 | The search heuristics, each accepted by SPRT. The first release with the optional `pext` build beside `avx2` and plain (see "Release artifacts"). `UCI_Elo` and the Ordo rating measured again, and release notes that say the 0.1.0 calibration was provisional. They are measured once more after queued task 2. **Released 2026-11-29**, built by the release workflow from the tag `v0.2.0` (six binaries; [results-0.2.0.md](testing/results-0.2.0.md)). |
+| 0.2.0 | after milestone 7 | The search heuristics, each accepted by SPRT. The first release with the optional `pext` build beside `avx2` and plain (see "Release artifacts"). `UCI_Elo` and the Ordo rating measured again, and release notes that say the 0.1.0 calibration was provisional. They were measured once more after queued task 2 ([results-dev-9087760.md](testing/results-dev-9087760.md)). **Released 2026-11-29**, built by the release workflow from the tag `v0.2.0` (six binaries; [results-0.2.0.md](testing/results-0.2.0.md)). |
 
 Later minor versions follow milestones 8, 9 and 10. When 1.0.0 comes, and
 whether there are further alphas, is the maintainer's call.
@@ -488,8 +490,10 @@ What the builds depend on:
   [`proposals/release-workflow.md`](proposals/release-workflow.md));
   that change ran for the first time with the tag of 0.2.0, on
   2026-11-28 (UTC), and built the two `pext` files of that release.
-- The benchmark of queued task 2 measures the three builds against each
-  other on both of the maintainer's machines.
+- The benchmark of queued task 2 measured the three builds on both of the
+  maintainer's machines ([testing/bench-history.md](testing/bench-history.md)):
+  `pext` is the fastest on both, 7% above plain on the Windows workstation
+  and 3% on the Linux machine.
 
 ## Testing tooling (before milestone 6)
 
@@ -726,7 +730,7 @@ ordering, the transposition table and the other search heuristics exist and
 have each passed an SPRT, so this task measures and speeds up the search as
 it will really be, not one that is slow mainly for lack of them.
 
-- [ ] **Baseline, reported before any change:** perft speed on the
+- [x] **Baseline, reported before any change:** perft speed on the
   reference positions; `bench` over 30 to 50 positions (opening,
   middlegame, endgame, tactical); the build settings in use (wanted:
   opt-level 3, `lto = "fat"`, one codegen unit, `panic = "abort"`; never
@@ -734,21 +738,22 @@ it will really be, not one that is slow mainly for lack of them.
   of "Release artifacts" compared, with how to make each described in the
   docs); a profile of `bench` on Linux
   with the ten hottest functions.
-- [ ] **The usual causes, in this order, as the profile points:**
+- [x] **The usual causes, in this order, as the profile points:**
   allocation or cloning in the hot path; copy-make on a large position;
   move generation; evaluation recomputed at every node instead of updated;
   the transposition table (its size, its replacement rule, how it is
   probed); how often the clock is read;
   quiescence search; debug assertions or bounds checks left in release.
-- [ ] **One change per commit, with bench nodes and speed before and
+- [x] **One change per commit, with bench nodes and speed before and
   after** in the message. A pure speed change keeps the bench node count
   identical; if the count changes it is a search change: stop and explain.
-- [ ] **Search changes** (move ordering, pruning, reductions, evaluation)
+- [x] **Search changes** (none were made in this task: every commit kept
+  the node counts; move ordering, pruning, reductions, evaluation)
   go in separate, clearly labelled commits and are not called stronger.
   The heuristics of milestone 7 are done by then; anything further found
   here follows the same rule, one feature per commit, each accepted only by
   an SPRT.
-- [ ] `docs/testing/bench-history.md`: a row per commit (commit, change,
+- [x] `docs/testing/bench-history.md`: a row per commit (commit, change,
   nodes, speed, perft speed). Bench and perft stay fast enough for CI.
 - [ ] Report: speed before and after, the hotspots and what changed for
   each, which commits are pure speed and which change the search, and what
@@ -866,7 +871,7 @@ change of move order also gets a test that pins the order.
     null move share one evaluation.
 13. [x] Smaller items only if the profile shows them: bounds checks in the
     attack tables and Zobrist keys, the way the clock is counted, the size
-    of a position (208 bytes, copied at every node). Done for the one the
+    of a position (208 bytes before this item, copied at every node). Done for the one the
     profile showed, `hashed_en_passant_file` (2.2%): the position keeps the
     en passant file its hash includes, so moves made after a double push
     do not decide its legality again; perft 6 to 9% faster, the bench

@@ -25,7 +25,9 @@ games.
   `vyvrael-dev-9087760-avx2.exe`, SHA-256
   `a18a8cf7f636ce2d881b35fb16439986fdb8cf1ccca974ea373706847eb5a5af`.
   The bench counts 9,129,069 nodes, as for 0.2.0's source. Its `id name`
-  still reads `Vyvræl 0.2.0`: the version was not raised.
+  still reads `Vyvræl 0.2.0`: the version was not raised. Besides task 2
+  it carries only the fix of KI-10, merged after 0.2.0 (a very long first
+  depth can be cut short), which leaves ordinary searches unchanged.
 - **Base:** `Vyvrael 0.2.0`, the build measured in Ladder Baseline 3
   (`vyvrael-0.2.0-avx2.exe`, SHA-256
   `347a54f1fde36398a9d7d35181970963bf80fa3b7cbb2268cb131686567e095c`;
@@ -165,7 +167,8 @@ compare with.
   one engine at two speeds is a direct comparison; the ladder numbers
   around it carry Baseline 3's ±190.
 - **Speed is all it measures.** The evaluation and the search decisions
-  are those of 0.2.0; the gain is what more nodes in the same time are
+  are those of 0.2.0 (the fix of KI-10 only lets a very long first depth
+  be cut short); the gain is what more nodes in the same time are
   worth at 10+0.1. At longer time controls it is usually smaller.
 - **Not an SPRT.** Task 2's changes kept every node count and need none;
   this is a fixed number of games, read with its error bar.
