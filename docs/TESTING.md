@@ -1939,7 +1939,8 @@ between two measured ones of the same depth; nothing is extrapolated.
   plies, and the lookup gives the numbers to the next depth with an
   interpolated misjudgement.
 - **The six-ply settings are measured at 10+0.1,** where they reached
-  six plies in about 97% of their moves. At slower time controls they
+  six plies in about 97% of their moves (99.6% for D6N5 after queued
+  task 2, rating the same: see the check below). At slower time controls they
   always reach six plies and play a little stronger than their number;
   at faster ones they play weaker.
 - **The merged run is not Baseline 3's table.** The games against the
@@ -1973,6 +1974,29 @@ between two measured ones of the same depth; nothing is extrapolated.
   | `2026-11-29-h2h-Vyvrael-0.2.0-D5N40` (against D5N5) | 40 | `b82b073eaf9936c944d9c60d7f2ae20261c49dd98a5d28e7c829da827d974df5` |
   | `2026-11-29-h2h-Vyvrael-0.2.0-D5N5` (against D6N30) | 40 | `ef9fb4ef3fc0f3a3c6c89ad8b8f79bb2d9b0f90202c9dce1f9aa8ba7ec4ba681` |
   | `2026-11-29-h2h-Vyvrael-0.2.0-D6N30` (against D6N5) | 40 | `4a12ccf9939dca74f5de769cde2eca0401085b72ce2ab7a93d8465353596dea0` |
+
+### `UCI_Elo` checked after queued task 2 (Windows workstation, 2026-11-29)
+
+Queued task 2 made the search about 55% faster without changing a node
+count, so a weakened setting plays the same moves as before, only sooner
+or one pass deeper when its last pass did not fit in the time. The top
+setting, 1670 (six plies, 5 centipawns), is the one that could gain: it
+was the only one that missed its depth in a few percent of moves. An
+`avx2` build of `9087760` played it in the gauntlet of 0.2.0's D6N5, with
+the same openings (`-Seed 20261204`) and opponents, 320 games, rated with
+Baseline 3's games:
+
+| Build | Score /320 | Rating | On the scale | Six plies reached |
+| --- | --: | --: | --: | --- |
+| `Vyvrael 0.2.0-D6N5` (the calibration) | 130.0 | -1,830.1 | 1,670 | 96.8% of moves |
+| `Vyvrael dev-9087760-D6N5` | 135.5 | -1,827.8 | 1,672 | 99.6% of moves |
+
+The setting rates where it was calibrated, well within the noise, so the
+table is left unchanged. The lower settings were not played again: they
+reached their depth in nearly every move already. Full detail, and the
+full-strength measurement of the same build (59.1% against 0.2.0 in 400
+games), in
+[`results-dev-9087760.md`](testing/results-dev-9087760.md).
 
 ### Soak test (Windows workstation, 2026-11-22)
 

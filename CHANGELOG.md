@@ -58,6 +58,11 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   the position instead of evaluating it each. About 1% faster on the
   bench, at the edge of what the timing method can tell; the search is
   unchanged (the same nodes everywhere).
+- **Measured:** together, the speed-ups above scored 59.1% against 0.2.0
+  in 400 games at 10+0.1 (+64 ± 28 Elo), with the same moves at any fixed
+  depth. `UCI_Elo` 1670 rated where it was calibrated, so the table is
+  unchanged
+  ([docs/testing/results-dev-9087760.md](docs/testing/results-dev-9087760.md)).
 
 ### Fixed
 
