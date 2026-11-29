@@ -828,8 +828,17 @@ change of move order also gets a test that pins the order.
 8b. [ ] The main search's `MovePicker` and quiescence in check
     (`sorted_counting`) without the fixed-size buffer they fill and copy,
     if the next profile shows that copying. Added 2026-11-29 after item 8.
-9. [ ] "Is this square attacked by that side?" answered for one side,
-   stopping at the first attacker, instead of building every attacker.
+9. [x] ~~"Is this square attacked by that side?" answered for one side,
+   stopping at the first attacker, instead of building every attacker.~~
+   Measured and dropped (2026-11-29): `is_attacked_by` looking at one
+   side's pieces, leapers first and stopping at the first attacker, and
+   `in_check` through it, gave the same answers (tested against the full
+   attacker set on every square in over 4,000 positions) and no gain:
+   -0.4% and -0.1% (five runs alternating with `135028c`, twice). After
+   a legal move the king is usually not attacked, so every check runs to
+   the end and the sliders, the costly part, are looked up anyway. The
+   change that would save them is not asking: legality from pins and
+   checkers, medium risk, to be asked about first.
 10. [ ] Whether the side to move is in check worked out once per node and
     passed down, instead of two or three times.
 11. [x] ~~The evaluation in one pass over the pieces instead of three,
