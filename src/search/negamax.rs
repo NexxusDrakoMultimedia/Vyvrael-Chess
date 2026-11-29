@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 #[cfg(test)]
 use super::ordering::is_tactical;
 use super::ordering::{
-    Killers, MovePicker, captures_first, is_quiet, loses_material, table_move_first, tactical_first,
+    Killers, MovePicker, QuiescencePicker, is_quiet, loses_material, table_move_first,
 };
 use super::{
     Bound, DRAW, INFINITY, Limits, MATE, MATE_BOUND, MAX_PLY, SearchStats, TranspositionTable,
@@ -1019,20 +1019,21 @@ impl Search<'_> {
 
         let mut any_legal = false;
         // Most valuable victim first: see `ordering.rs` for why this is not
-        // optional here. Out of check, only captures and queen promotions
-        // are tried, so only they are sorted, and only the captures and
+        // optional here. Out of check only captures and queen promotions
+        // are tried, and `QuiescencePicker` hands them out in that order
+        // one at a time without sorting them all; only the captures and
         // promotions are generated unless the moves are there already from
         // the test for stalemate (the order is the same either way); of
         // those, only the ones that do not lose material on their square: a
         // capture that loses is not a way to show that the position is
         // better than it stands. In check every move is generated and
         // tried, since one of them has to be played.
-        let ordered = if in_check {
-            captures_first(pos, &pseudo_legal_moves(pos))
+        let moves = if in_check {
+            pseudo_legal_moves(pos)
         } else {
-            tactical_first(pos, &generated.unwrap_or_else(|| noisy_moves(pos)))
+            generated.unwrap_or_else(|| noisy_moves(pos))
         };
-        for &mv in &ordered {
+        for mv in QuiescencePicker::new(pos, moves, in_check) {
             if !in_check && loses_material(pos, mv) {
                 continue;
             }

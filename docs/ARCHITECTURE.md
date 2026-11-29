@@ -311,7 +311,10 @@ on this square attack?".
   `can_capture_king` are built on it.
 
 - **`MoveList`** (`movegen/list.rs`): a fixed array of 256 moves on the
-  stack with a length, dereferencing to a slice. Generation runs millions of
+  stack with a length, dereferencing to a slice. `as_mut_slice` lends the
+  moves for reordering in place and `retain` drops moves in place,
+  keeping the order of the rest, so a caller can filter or reorder a list
+  without copying it into another. Generation runs millions of
   times per second in search, so it must not allocate. The largest known
   number of legal moves in any position with material a game can produce is
   218; 256 leaves room for pseudo-legal extras. FEN validation rejects
@@ -779,7 +782,13 @@ time, each accepted by an SPRT.
     resolve, against 3,067 with this ordering, for the same value wherever
     both finished. So unlike the move ordering of the main search, which
     milestone 7 added by SPRT, this ordering is part of the core: without
-    it the search does not finish.
+    it the search does not finish. Out of check the moves that are not
+    captures or queen promotions are dropped from the list in place, and
+    `QuiescencePicker` hands the rest out one at a time: each time the
+    first of those left with the highest key, moved to the front of the
+    others. That is exactly the order of a stable sort, without filling a
+    sort buffer, and a node that cuts off on its first move orders nothing
+    more. In check every move is sorted once.
   - **Captures that lose material are left out** when the side to move is
     not in check (since milestone 7): those whose static exchange
     evaluation is below 0. Standing pat already says the position may be

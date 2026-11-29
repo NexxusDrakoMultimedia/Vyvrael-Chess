@@ -18,6 +18,9 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 - **`movegen::noisy_moves` and `movegen::quiet_moves`:** the captures (en
   passant included) and promotions, and the other pseudo-legal moves, each
   exactly its part of `pseudo_legal_moves` in that list's order.
+- **`MoveList::retain` and `MoveList::as_mut_slice`:** drop moves from a
+  list in place, keeping the order of the rest, and reorder its moves in
+  place.
 
 ### Changed
 
@@ -41,6 +44,11 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   generated them all to test for stalemate. The bench runs about 12%
   faster on the Windows workstation; the search is unchanged (the same
   nodes everywhere).
+- **Faster quiescence search, a third time:** out of check it drops the
+  quiet moves from its list in place and picks the captures and
+  promotions one at a time in their order, instead of copying them into a
+  sorted list first. The bench runs about 8% faster on the Windows
+  workstation; the search is unchanged (the same nodes everywhere).
 
 ### Fixed
 

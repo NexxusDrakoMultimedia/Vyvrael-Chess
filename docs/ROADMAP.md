@@ -819,8 +819,15 @@ change of move order also gets a test that pins the order.
     promotions (`noisy_moves`) where it has not generated every move
     already for the stalemate test; the order of the moves it tries is
     unchanged, pinned by a test. Added 2026-11-29 after item 7b.
-8. [ ] Move ordering without the extra fixed-size lists it fills and
-   copies at each node, if the profile shows that copying.
+8. [x] Quiescence out of check without the extra fixed-size lists: the
+   quiet moves are dropped from its list in place and `QuiescencePicker`
+   hands out the captures and promotions one at a time in exactly the
+   order of the stable sort, pinned by the order test; the node counts
+   stay identical. (`tactical_first`'s 16.7% in the profile was mostly
+   filling those lists.)
+8b. [ ] The main search's `MovePicker` and quiescence in check
+    (`sorted_counting`) without the fixed-size buffer they fill and copy,
+    if the next profile shows that copying. Added 2026-11-29 after item 8.
 9. [ ] "Is this square attacked by that side?" answered for one side,
    stopping at the first attacker, instead of building every attacker.
 10. [ ] Whether the side to move is in check worked out once per node and

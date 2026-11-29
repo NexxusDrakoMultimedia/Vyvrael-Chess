@@ -172,11 +172,12 @@ pub(super) fn is_tactical(mv: Move) -> bool {
 }
 
 /// The tactical moves of `moves` ([`is_tactical`]) in the order of
-/// [`captures_first`], without the others: the moves the quiescence
-/// search tries out of check. Leaving the quiet moves out before sorting
-/// saves sorting them at the many quiescence nodes that only look at
-/// captures; since the sort is stable, the order is exactly that of
-/// [`captures_first`] with the other moves taken out.
+/// [`captures_first`], without the others, by a stable sort: the order in
+/// which [`QuiescencePicker`] hands out the moves the quiescence search
+/// tries out of check, kept for the tests that pin that order. Since the
+/// sort is stable, the order is exactly that of [`captures_first`] with
+/// the other moves taken out.
+#[cfg(test)]
 pub(super) fn tactical_first(pos: &Position, moves: &MoveList) -> MoveList {
     sorted_by(moves.iter().copied().filter(|&mv| is_tactical(mv)), |mv| {
         priority(pos, mv)
@@ -276,6 +277,72 @@ pub(super) fn table_move_first(
         ordered.push(mv);
     }
     ordered
+}
+
+/// The moves the quiescence search tries, handed out one at a time: in
+/// check every move, in the order of [`captures_first`]; out of check the
+/// tactical moves alone ([`is_tactical`]), in the order of
+/// `tactical_first` (a stable sort, kept for the tests).
+///
+/// Out of check the other moves are dropped from the list in place, and
+/// each move handed out is the first of those left with the highest
+/// [`priority`], moved to the front of the rest so that the others keep
+/// their order. That is exactly the order of the stable sort, without its
+/// buffer of [`MoveList::CAPACITY`] entries, and a search that stops after
+/// the first move or two, as it usually does, never orders the rest. The
+/// keys are worked out again at each pick: they are two board lookups,
+/// and the lists are short. In check, where every pseudo-legal move is
+/// generated, they are sorted once with [`captures_first`], as before.
+pub(super) struct QuiescencePicker<'a> {
+    pos: &'a Position,
+    moves: MoveList,
+    /// How many moves have been handed out: they are the first ones.
+    next: usize,
+    /// Whether `moves` is sorted already (in check).
+    sorted: bool,
+}
+
+impl<'a> QuiescencePicker<'a> {
+    /// A picker for `moves`, the moves of `pos` (all of them, or out of
+    /// check at least its tactical ones, in generation order).
+    pub(super) fn new(pos: &'a Position, mut moves: MoveList, in_check: bool) -> Self {
+        if in_check {
+            moves = captures_first(pos, &moves);
+        } else {
+            moves.retain(is_tactical);
+        }
+        QuiescencePicker {
+            pos,
+            moves,
+            next: 0,
+            sorted: in_check,
+        }
+    }
+}
+
+impl Iterator for QuiescencePicker<'_> {
+    type Item = Move;
+
+    fn next(&mut self) -> Option<Move> {
+        let pos = self.pos;
+        let rest = self.moves.as_mut_slice().get_mut(self.next..)?;
+        let (&first, others) = rest.split_first()?;
+        if !self.sorted {
+            let mut best = 0;
+            let mut best_key = priority(pos, first);
+            for (index, &mv) in others.iter().enumerate() {
+                let key = priority(pos, mv);
+                // Strictly higher: among equals the first one wins.
+                if key > best_key {
+                    (best, best_key) = (index + 1, key);
+                }
+            }
+            rest[..=best].rotate_right(1);
+        }
+        let mv = rest[0];
+        self.next += 1;
+        Some(mv)
+    }
 }
 
 /// The moves of a position in exactly the order of [`table_move_first`],
@@ -674,8 +741,11 @@ mod tests {
 
     /// The quiescence search's order out of check is exactly that of
     /// `captures_first` with the moves that are not tactical left out,
-    /// whether it starts from every move or from `noisy_moves` alone, so
-    /// it visits the same positions in the same order.
+    /// whether it starts from every move or from `noisy_moves` alone, and
+    /// `QuiescencePicker` hands the moves out in that order (in check, in
+    /// that of `captures_first`), so the search visits the same positions
+    /// in the same order. The picker is collected with a bound, so that
+    /// one that never ends fails here instead of hanging.
     #[test]
     fn the_tactical_order_is_the_capture_order_without_the_rest() {
         for fen in [
@@ -686,6 +756,10 @@ mod tests {
             "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10",
             // Promotions with and without a capture, and en passant.
             "1n2k3/2P5/8/3pP3/8/8/8/4K3 w - d6 0 1",
+            // Many captures of equal key, which must keep their order: the
+            // queens of both sides facing each other, and pawn chains.
+            "k7/pp6/8/3QQ3/3qq3/8/PP6/K7 w - - 0 1",
+            "rnbqkbnr/8/8/pppppppp/PPPPPPPP/8/8/RNBQKBNR w KQkq - 0 1",
         ] {
             let pos = Position::from_fen(fen).unwrap();
             let moves = pseudo_legal_moves(&pos);
@@ -706,6 +780,18 @@ mod tests {
                 &expected[..],
                 "{fen}"
             );
+            // And the quiescence search's picker gives that order from
+            // either list, and in check that of `captures_first`.
+            for list in [moves.clone(), noisy_moves(&pos)] {
+                let picked: Vec<Move> = QuiescencePicker::new(&pos, list, false)
+                    .take(MoveList::CAPACITY + 1)
+                    .collect();
+                assert_eq!(picked, expected, "{fen}");
+            }
+            let all: Vec<Move> = QuiescencePicker::new(&pos, moves.clone(), true)
+                .take(MoveList::CAPACITY + 1)
+                .collect();
+            assert_eq!(all[..], captures_first(&pos, &moves)[..], "{fen}");
         }
     }
 
