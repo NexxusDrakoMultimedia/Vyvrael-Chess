@@ -338,6 +338,25 @@ count, **28,175**, so that it can still be checked. Every bench count
 quoted in these docs from before 2026-11-29 (28,175 and the counts of
 milestone 7) is a count of these seven positions at depth 4.
 
+## Profiling
+
+```sh
+cargo build --profile profiling
+perf record --call-graph dwarf target/profiling/vyvrael bench
+perf report
+```
+
+The `profiling` profile in `Cargo.toml` is the release profile with line
+tables (`debug = "line-tables-only"`), so a profiler can name functions
+and lines. It searches exactly what the release build searches (the
+bench counts the same 9,129,069 nodes); on the Windows workstation it ran
+about 9% slower than the plain release build (2,964,933 against
+3,321,445 nodes/s), so its speed is not a release figure: compare speeds
+only by the method in [`testing/bench-history.md`](testing/bench-history.md).
+Profiles are taken on the Linux machine, where `perf` is available.
+Whole-program optimisation folds most small functions into the search,
+so a profile shows the search's own functions with most of the time.
+
 ## Integration tests
 
 Integration tests live in `tests/` and use only the public API. The table
