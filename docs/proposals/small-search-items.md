@@ -1,7 +1,11 @@
 # Proposal: testing the small search items cheaply
 
-Status: **proposed, waiting for the maintainer's decision** (2026-11-30).
-Nothing here is built yet. This is step 8 of "Order of work" in
+Status: **accepted by the maintainer on 2026-11-30**, as recommended:
+fixed nodes at 100,000 a move with up to 14 games at once, bounds
+[0, 5] with a cap of 30,000 games (undecided counts as dropped), the
+order below with item 4 first, one confirmation at 10+0.1 at the end,
+the tooling branch first, and the Linux machine not used. The checklist
+is in [ROADMAP.md](../ROADMAP.md), "Small search items (after task 2)". This is step 8 of "Order of work" in
 [ROADMAP.md](../ROADMAP.md): the pass over the eight items of milestone 7
 that were deferred because each is worth only a few Elo.
 
