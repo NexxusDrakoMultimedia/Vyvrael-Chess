@@ -16,7 +16,8 @@ are single runs of a bench that took a few milliseconds, which is noise.
   `x86_64-pc-windows-gnu`; the release workflow builds with MSVC). The row
   names the kind and the `rustc` version.
 - **An idle machine:** no match and no build running (`tasklist` shows no
-  `cutechess-cli` on the Windows workstation).
+  `cutechess-cli` on the Windows workstation; on the Linux machine, no
+  game of the bot in progress).
 - **Long enough to time:** a run of a second or more. A shorter workload
   is given a larger depth until it takes that long.
 - **Five runs,** reported as the median, with the slowest and fastest in
@@ -50,6 +51,9 @@ How each row before that was measured, unless its notes say otherwise:
 | 2026-11-29 | `8091e2b` | The baseline of queued task 2, by the method above | 9,129,069 | 3,321,445 | 29,683,188 (4,011 ms) | Plain build, GNU toolchain, rustc 1.100.0; no match running (`tasklist`). Bench slowest 3,206,133, fastest 3,369,186. Perft on all the reference positions below. |
 | 2026-11-29 | `8091e2b` | The same, `avx2` build | 9,129,069 | 3,486,136 | 30,174,951 (3,945 ms) | `-C target-cpu=x86-64-v3`, GNU toolchain. Bench slowest 3,420,713, fastest 3,538,635: 5% faster than plain. |
 | 2026-11-29 | `8091e2b` | The same, `pext` build | 9,129,069 | 3,553,376 | 28,515,313 (4,175 ms) | `avx2` with the feature `pext`, GNU toolchain. Bench slowest 3,505,688, fastest 3,594,852: 7% faster than plain, 2% faster than `avx2`. |
+| 2026-11-29 | `a2ca075` | The baseline of queued task 2 on the Linux machine (Ubuntu, Core i7-6700T), plain build | 9,129,069 | 1,752,964 | 16,152,533 (7,371 ms) | Same engine code as `8091e2b`. rustc 1.100.0, `x86_64-unknown-linux-gnu`; lichess-bot running but idle throughout. Bench slowest 1,736,951, fastest 1,756,348. About half the speed of the Windows workstation, as expected from a 2.8 GHz low-power chip. |
+| 2026-11-29 | `a2ca075` | The same, `avx2` build, Linux machine | 9,129,069 | 1,795,592 | 16,844,981 (7,068 ms) | Bench slowest 1,780,194, fastest 1,814,128: 2% faster than plain. |
+| 2026-11-29 | `a2ca075` | The same, `pext` build, Linux machine | 9,129,069 | 1,812,872 | 17,285,181 (6,888 ms) | Bench slowest 1,809,890, fastest 1,814,833: 3% faster than plain, 1% faster than `avx2`. PEXT is fast on this Intel chip, so `pext` is the best build on both machines. |
 
 ## Perft on the reference positions
 
@@ -77,8 +81,28 @@ take half a minute.
 | 2026-11-29 | `8091e2b` | `pext`, GNU | Position 3, 7 | 178,633,661 | 25,022,940 (24,632,946 to 25,889,630) | 30,307,932 (29,683,938 to 30,502,063) |
 | 2026-11-29 | `8091e2b` | `pext`, GNU | Position 4, 5 (about 0.5 s) | 15,833,292 | 27,746,478 (26,963,690 to 28,321,538) | 33,579,771 (32,204,187 to 34,344,582) |
 | 2026-11-29 | `8091e2b` | `pext`, GNU | Position 5, 5 | 89,941,194 | 28,506,163 (27,386,476 to 28,891,389) | 32,371,575 (28,486,716 to 33,450,367) |
+| 2026-11-29 | `a2ca075` | plain, Linux | Start position, 6 | 119,060,324 | 16,152,533 (16,009,187 to 16,249,532) | 19,135,378 (19,077,123 to 19,274,781) |
+| 2026-11-29 | `a2ca075` | plain, Linux | Kiwipete, 5 | 193,690,690 | 17,284,552 (17,044,235 to 17,413,530) | 20,211,905 (19,869,788 to 20,279,624) |
+| 2026-11-29 | `a2ca075` | plain, Linux | Position 3, 7 | 178,633,661 | 15,396,799 (15,330,730 to 15,463,440) | 17,470,285 (16,612,449 to 17,501,093) |
+| 2026-11-29 | `a2ca075` | plain, Linux | Position 4, 5 (about 1 s) | 15,833,292 | 16,107,113 (15,785,934 to 16,156,420) | 18,849,157 (18,715,475 to 18,871,623) |
+| 2026-11-29 | `a2ca075` | plain, Linux | Position 5, 5 | 89,941,194 | 16,418,619 (16,261,290 to 16,430,616) | 19,067,457 (19,007,015 to 19,164,968) |
+| 2026-11-29 | `a2ca075` | `avx2`, Linux | Start position, 6 | 119,060,324 | 16,844,981 (16,603,029 to 16,880,806) | 21,207,753 (21,083,819 to 21,336,976) |
+| 2026-11-29 | `a2ca075` | `avx2`, Linux | Kiwipete, 5 | 193,690,690 | 17,959,267 (17,878,040 to 18,026,123) | 21,967,868 (21,540,335 to 22,108,286) |
+| 2026-11-29 | `a2ca075` | `avx2`, Linux | Position 3, 7 | 178,633,661 | 16,049,745 (16,019,519 to 16,056,958) | 19,068,495 (18,967,261 to 19,152,317) |
+| 2026-11-29 | `a2ca075` | `avx2`, Linux | Position 4, 5 (about 1 s) | 15,833,292 | 16,772,555 (16,719,421 to 16,808,166) | 20,456,450 (20,195,526 to 20,589,456) |
+| 2026-11-29 | `a2ca075` | `avx2`, Linux | Position 5, 5 | 89,941,194 | 17,089,340 (17,044,001 to 17,112,099) | 20,950,662 (20,839,016 to 20,989,777) |
+| 2026-11-29 | `a2ca075` | `pext`, Linux | Start position, 6 | 119,060,324 | 17,285,181 (17,242,625 to 17,297,737) | 21,789,957 (21,514,334 to 21,849,940) |
+| 2026-11-29 | `a2ca075` | `pext`, Linux | Kiwipete, 5 | 193,690,690 | 18,265,814 (18,253,764 to 18,274,431) | 22,454,288 (22,420,499 to 22,524,792) |
+| 2026-11-29 | `a2ca075` | `pext`, Linux | Position 3, 7 | 178,633,661 | 16,388,409 (16,279,382 to 16,404,965) | 19,450,529 (19,345,209 to 19,495,107) |
+| 2026-11-29 | `a2ca075` | `pext`, Linux | Position 4, 5 (about 1 s) | 15,833,292 | 17,043,371 (16,684,185 to 17,080,142) | 20,999,061 (20,915,841 to 21,082,945) |
+| 2026-11-29 | `a2ca075` | `pext`, Linux | Position 5, 5 | 89,941,194 | 17,366,517 (17,269,815 to 17,403,482) | 21,358,631 (21,343,425 to 21,475,930) |
 
-On the plain build copy-make is as fast as make/unmake, within the
-spread. With `avx2` and `pext`, copy-make, the search's path, is 7 to 20%
-faster than make/unmake, and make/unmake no faster than on the plain
-build. Every build counts the same nodes everywhere.
+On the Windows workstation's plain build copy-make is as fast as
+make/unmake, within the spread. With `avx2` and `pext`, copy-make, the
+search's path, is 7 to 20% faster than make/unmake there, and
+make/unmake no faster than on the plain build. On the Linux machine
+copy-make is faster on every build: by 13 to 18% on the plain build and
+19 to 26% on `avx2` and `pext`. The bench gains less from the newer
+instructions than perft does (2 to 7% against up to 20%), since most of
+its time is spent outside move generation. Every build counts the same
+nodes everywhere.

@@ -778,7 +778,7 @@ change is treated as a search change.
 3. [x] Perft speed on the reference positions (the start position,
    Kiwipete and positions 3 to 5), both with make/unmake and with
    `--copy-make`, which is what the search uses.
-4. [ ] The three release builds (plain, `avx2`, `pext`) compared on both
+4. [x] The three release builds (plain, `avx2`, `pext`) compared on both
    machines, bench and perft, with identical node counts; how to make each
    is written down. Never `target-cpu=native` in committed configuration.
 5. [ ] A profile of the new bench on the Linux machine (`perf`), with the
