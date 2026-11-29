@@ -635,10 +635,11 @@ mod tests {
 
     /// Where the first pass is very long (nine queens a side, every move
     /// ending in a long quiescence search: over two minutes in all), `stop`
-    /// and a passed deadline end it at the first look, after at most
-    /// 65,536 positions and one more move: the choice is a legal move made
-    /// from what was scored, with no depth to report (known issue KI-10 was
-    /// that the first pass always completed).
+    /// and a passed deadline end it at the first look, 65,536 positions
+    /// in, inside its first move: nothing was scored, so the move is the
+    /// one the ordinary search tries first, with the static evaluation and
+    /// no depth to report (known issue KI-10 was that the first pass always
+    /// completed).
     #[test]
     fn a_very_long_first_pass_can_be_stopped() {
         let queens = "qqqqkqqq/qq6/8/8/8/8/QQ6/QQQQKQQQ w - - 0 1";
@@ -671,6 +672,83 @@ mod tests {
             assert_eq!(cut.outcome.score, HandCrafted.evaluate(&pos));
             assert_ne!(best, legal_moves(&pos)[0]);
         }
+    }
+
+    /// Five queens a side: 73 moves, each scored one ply deep in under
+    /// 65,536 positions, over 100,000 in all.
+    const FIVE_QUEENS: &str = "qq2k1qq/q7/8/8/8/8/Q7/QQ2K1QQ w - - 0 1";
+
+    /// Where the first pass is long but each of its moves is short, `stop`
+    /// and a passed deadline end it between moves, after the move that
+    /// takes the count past 65,536 positions: the choice is the one the
+    /// noise makes among the moves scored so far, with that move's score,
+    /// and no depth is reported.
+    #[test]
+    fn a_long_first_pass_of_short_moves_is_cut_between_moves() {
+        let pos = fen(FIVE_QUEENS);
+        let moves = legal_moves(&pos);
+        let keys = [pos.hash()];
+        // The moves the first pass scores before its first look, as each
+        // move's own search finds them.
+        let mut scores = Vec::new();
+        let mut spent = 0;
+        for &mv in &moves {
+            let mut next = pos.clone();
+            let _undo = next.make_move(mv);
+            let mut search = Search::new(&HandCrafted).with_history(&keys);
+            scores.push(-search.reply_value(&next, 0));
+            assert!(search.nodes() < FIRST_DEPTH_CHECK_INTERVAL);
+            spent += search.nodes();
+            if spent >= FIRST_DEPTH_CHECK_INTERVAL {
+                break;
+            }
+        }
+        assert!(spent >= FIRST_DEPTH_CHECK_INTERVAL, "the pass is long");
+        assert!(scores.len() > 1 && scores.len() < moves.len());
+
+        let weakening = Weakening {
+            depth: 3,
+            noise: 100,
+        };
+        let mut choices = Vec::new();
+        for seed in 0..8 {
+            // The same errors as the engine draws: one per root move, in
+            // move order, before any searching.
+            let mut rng = crate::rng::test_stream(u64::from(seed));
+            let errors: Vec<Score> = moves
+                .iter()
+                .map(|_| error(weakening.noise, &mut rng))
+                .collect();
+            let seen = |index: usize| {
+                if is_mate_score(scores[index]) {
+                    scores[index]
+                } else {
+                    scores[index] + errors[index]
+                }
+            };
+            let expected = (1..scores.len()).fold(0, |best, index| {
+                if seen(index) > seen(best) {
+                    index
+                } else {
+                    best
+                }
+            });
+            choices.push(expected);
+
+            let by_flag = limited(FIVE_QUEENS, weakening, Limits::NONE, true, seed);
+            let late = Limits::until(Instant::now());
+            let by_clock = limited(FIVE_QUEENS, weakening, late, false, seed);
+            for cut in [by_flag, by_clock] {
+                assert_eq!(cut.depth, 0, "{cut:?}");
+                assert_eq!(cut.nodes, spent, "cut right after the look");
+                assert_eq!(cut.outcome.best_move, Some(moves[expected]), "{seed}");
+                assert_eq!(cut.outcome.pv, [moves[expected]]);
+                assert_eq!(cut.outcome.score, scores[expected], "a searched score");
+            }
+        }
+        // The noise matters: not every seed picks the same move.
+        choices.dedup();
+        assert!(choices.len() > 1, "{choices:?}");
     }
 
     /// However little time there is, every move has been looked at: with

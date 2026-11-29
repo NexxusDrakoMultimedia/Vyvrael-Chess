@@ -1780,10 +1780,11 @@ mod tests {
     /// millions, and seconds: that was known issue KI-10.)
     const MANY_QUEENS: &str = "qqqqkqqq/q7/8/8/8/8/Q7/QQQQKQQQ w - - 0 1";
 
-    /// Where the first iteration is long, the stop flag and the clock end
-    /// it once the first root move has been searched: the answer is then
-    /// that move with its exact value, or the best of the first few, and
-    /// no report is made.
+    /// Where the first iteration is long but its first root move is not,
+    /// the stop flag and the clock end it at their first look, 65,536
+    /// positions in, which here comes after the first root move: the
+    /// answer is then that move with its exact value, or the best of the
+    /// first few, and no report is made.
     #[test]
     fn a_long_first_iteration_can_be_stopped_after_its_first_move() {
         let pos = fen(MANY_QUEENS);
@@ -1799,6 +1800,7 @@ mod tests {
         child.keys.push(pos.hash());
         let first_score = -child.negamax(&next, 0, 1, -INFINITY, INFINITY);
         let first_nodes = child.nodes() + 1;
+        assert!(first_nodes < FIRST_DEPTH_CHECK_INTERVAL);
         let mut direct = Search::new(&HandCrafted);
         direct.fixed_depth(&pos, 1);
         assert!(direct.nodes() > first_nodes + 2 * FIRST_DEPTH_CHECK_INTERVAL);
