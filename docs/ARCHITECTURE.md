@@ -782,8 +782,9 @@ A weakened engine should make plausible mistakes, not random moves.
    deep, up to the depth of the setting. The first pass follows the rule
    of the ordinary search's first depth (`Search::with_first_depth_rule`): a
    node limit does not apply to it, and the clock and `stop` are looked
-   at only once per 65,536 nodes, within each move's search and between
-   moves, so an ordinary first pass always completes. A very long one (very
+   at only once per 65,536 nodes, within each move's search (by that
+   move's own count) and between moves (by the pass's count), so an
+   ordinary first pass always completes. A very long one (very
    many captures) is cut short, and the choice is then made among the
    moves it scored, or is the move the ordinary search tries first if it
    scored none. The clock, a node limit or `stop` cut a later pass short,
@@ -793,7 +794,10 @@ A weakened engine should make plausible mistakes, not random moves.
 2. adds to each score a random error between minus and plus `noise`
    centipawns, the sum of two uniform draws, so small errors are common and
    large ones rare;
-3. plays the move with the best misjudged score, and reports its true score.
+3. plays the move with the best misjudged score, and reports its true score
+   and the depth of the pass the choice was made from. A first pass cut
+   short reports depth 0, and if it scored no move, the static evaluation
+   of the position as the score.
 
 The error is bounded, so a blunder larger than twice the noise cannot
 happen: the engine may prefer the second-best quiet move, but it does not
@@ -821,8 +825,8 @@ provisional:** measured for one build, and measured again after queued
 task 2 (benchmark and speed-up; see
 [ROADMAP.md](ROADMAP.md)).
 
-The generator is handed in by the caller and advanced once per root move
-before any searching, so the errors are a function of the position and the
+The generator is handed in by the caller, and one error is drawn from it
+per root move before any searching, so the errors are a function of the position and the
 seed alone. Which pass they are applied to depends on the limits: with a
 node limit, or time that is never used up, a weakened game is reproducible
 with a fixed `Seed`; with a clock that cuts passes short it is not.

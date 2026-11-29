@@ -333,15 +333,19 @@ this means for a GUI:
 
 - There is one `info` line, sent when the move is chosen. Its `depth` is how
   far the scores the choice was made from look ahead, its `score` the true
-  score of the move played, and its `pv` that one move.
+  score of the move played (or, if the first pass was cut short before it
+  scored any move, the static evaluation of the position), and its `pv`
+  that one move.
 - `go depth` is ignored: the depth belongs to the strength setting. `nodes`,
   `movetime`, the clocks and `stop` end the work early as usual. The moves
   are scored in passes of increasing depth and the choice is made from the
   last pass that finished, so short of time the engine looks less far, but
   it has looked at every move. The first pass (one ply) follows the rule
-  of the first depth above: in a very long one (very many captures)
-  `stop` and the clock are obeyed after 65,536 positions, the choice is
-  made among the moves scored so far, and the `info` line says depth 0.
+  of the first depth above: `stop` and the clock are looked at every
+  65,536 positions, so only a very long one (very many captures) is cut
+  short. The choice is then made among the moves scored so far, or, if
+  none was, is the move the ordinary search tries first, and the `info`
+  line says depth 0.
 - The moves are random, so two games differ unless `Seed` is fixed.
   `ucinewgame` starts the random sequence again, from the chosen seed or
   from a new logged entropy seed, so each game can be replayed by itself,

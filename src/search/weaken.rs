@@ -8,7 +8,8 @@
 //! position to a shallow depth, as a weaker player sees less far, then
 //! misjudges each move's value by a random amount and plays the one that
 //! looks best to it. Every move is scored to the same depth, in passes of
-//! increasing depth, so this holds however little time there is. A small
+//! increasing depth, so this holds however little time there is, unless
+//! even the first pass is too long to finish (see [`weakened_move`]). A small
 //! misjudgement picks the second-best move now and then; it never prefers a
 //! move that loses a queen to one that does not, unless twice the noise is
 //! as large as a queen.
@@ -206,7 +207,9 @@ impl Weakening {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Weakened {
     /// The move chosen, its true (not misjudged) score, and a one-move
-    /// line. `best_move` is `None` only when there is no legal move.
+    /// line. `best_move` is `None` only when there is no legal move. If the
+    /// first pass was cut short before it scored any move, the score is the
+    /// static evaluation of the position.
     pub outcome: Outcome,
     /// Positions visited, over all the root moves and all the passes.
     pub nodes: u64,
@@ -226,19 +229,20 @@ pub struct Weakened {
 /// finished**, so every move has been looked at to the same depth whatever
 /// the clock did. The first pass follows the rule of the ordinary search's
 /// first depth: the node limit does not apply to it, and `stop` and the
-/// deadline are looked at only once per 65,536 nodes, so an ordinary first
-/// pass always completes and only a very long one is cut short. The choice
-/// is then made among the moves the first pass scored, or, if it scored
+/// deadline are looked at only once per 65,536 nodes
+/// (`FIRST_DEPTH_CHECK_INTERVAL`), within each move's search and between
+/// moves, so an ordinary first pass always completes and only a very long
+/// one is cut short. When it is, the choice is made among the moves it scored, or, if it scored
 /// none, is the move the ordinary search tries first (the best capture),
-/// with the static evaluation as its score;
-/// either way `depth` is 0, since not every move was looked at. `limits` (node limit and deadline, shared by all
-/// moves and passes; the depth limit is ignored) and `stop` apply in full
-/// to the later passes.
+/// with the static evaluation of the position as its score; either way
+/// `depth` is 0, since not every move was looked at. `limits` (node limit
+/// and deadline, shared by all moves and passes; the depth limit is
+/// ignored) and `stop` apply in full to the later passes.
 ///
-/// The generator is advanced once per root move before any searching, in
-/// move order, so the random errors are a function of the position and the
-/// generator's state alone. Which pass they are applied to depends on the
-/// limits; with a depth or node limit that is reproducible, with a clock it
+/// One error is drawn per root move before any searching, in move order,
+/// so the random errors are a function of the position and the generator's
+/// state alone. Which pass they are applied to depends on the limits;
+/// with a depth or node limit that is reproducible, with a clock it
 /// is not.
 pub fn weakened_move(
     pos: &Position,
