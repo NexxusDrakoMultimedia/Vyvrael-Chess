@@ -48,6 +48,8 @@ How each row before that was measured, unless its notes say otherwise:
 | 2026-11-28 | `d36ea97` | The verification of a null move searches real moves: no reverse futility pruning at the verified position, and at least one ply | 28,175 | 3,310,888 | not measured again | Search change in endgames with one piece left only, so the default bench is unchanged; `bench 6` counts 126,953 nodes, from 126,942, and `bench 8` 406,707, from 406,666. One pinned count changes (the rook endgame: 2,844 from 2,559), no score or line. Tested together with reverse futility pruning, in that item's SPRT. |
 | 2026-11-29 | `8091e2b` | The bench widened to forty positions at depth 9 (queued task 2); the seven old positions kept as the quick bench | 9,129,069 | 3,154,872 | not measured again | A new workload, not a search change: the quick bench still counts 28,175. Plain build, GNU toolchain, rustc 1.100.0, one run of about 2.9 s; the baseline of task 2, timed by the method above, follows in its own row. |
 | 2026-11-29 | `8091e2b` | The baseline of queued task 2, by the method above | 9,129,069 | 3,321,445 | 29,683,188 (4,011 ms) | Plain build, GNU toolchain, rustc 1.100.0; no match running (`tasklist`). Bench slowest 3,206,133, fastest 3,369,186. Perft on all the reference positions below. |
+| 2026-11-29 | `8091e2b` | The same, `avx2` build | 9,129,069 | 3,486,136 | 30,174,951 (3,945 ms) | `-C target-cpu=x86-64-v3`, GNU toolchain. Bench slowest 3,420,713, fastest 3,538,635: 5% faster than plain. |
+| 2026-11-29 | `8091e2b` | The same, `pext` build | 9,129,069 | 3,553,376 | 28,515,313 (4,175 ms) | `avx2` with the feature `pext`, GNU toolchain. Bench slowest 3,505,688, fastest 3,594,852: 7% faster than plain, 2% faster than `avx2`. |
 
 ## Perft on the reference positions
 
@@ -65,5 +67,18 @@ take half a minute.
 | 2026-11-29 | `8091e2b` | plain, GNU | Position 4, 5 (about 0.5 s) | 15,833,292 | 29,346,382 (29,198,019 to 29,617,951) | 29,849,676 (29,151,486 to 30,157,060) |
 | 2026-11-29 | `8091e2b` | plain, GNU | Position 5, 5 | 89,941,194 | 29,684,987 (29,572,787 to 29,855,674) | 30,808,131 (29,936,918 to 31,154,820) |
 
-Copy-make is as fast as make/unmake, within the spread: copying the
-position costs about what undoing a move does.
+| 2026-11-29 | `8091e2b` | `avx2`, GNU | Start position, 6 | 119,060,324 | 30,174,951 (30,070,984 to 30,904,778) | 32,601,396 (31,549,959 to 33,240,198) |
+| 2026-11-29 | `8091e2b` | `avx2`, GNU | Kiwipete, 5 | 193,690,690 | 30,508,692 (29,628,832 to 30,904,132) | 35,079,628 (34,618,648 to 36,215,871) |
+| 2026-11-29 | `8091e2b` | `avx2`, GNU | Position 3, 7 | 178,633,661 | 27,211,290 (26,226,142 to 27,441,947) | 30,120,488 (27,037,769 to 31,260,763) |
+| 2026-11-29 | `8091e2b` | `avx2`, GNU | Position 4, 5 (about 0.5 s) | 15,833,292 | 27,887,430 (27,493,857 to 29,241,444) | 33,369,763 (33,045,458 to 33,951,834) |
+| 2026-11-29 | `8091e2b` | `avx2`, GNU | Position 5, 5 | 89,941,194 | 29,301,703 (28,787,038 to 29,752,241) | 34,339,367 (28,485,940 to 34,491,831) |
+| 2026-11-29 | `8091e2b` | `pext`, GNU | Start position, 6 | 119,060,324 | 28,515,313 (28,029,269 to 29,751,452) | 33,811,301 (33,665,147 to 34,050,260) |
+| 2026-11-29 | `8091e2b` | `pext`, GNU | Kiwipete, 5 | 193,690,690 | 30,395,512 (29,551,848 to 30,951,059) | 33,376,020 (32,627,638 to 34,423,730) |
+| 2026-11-29 | `8091e2b` | `pext`, GNU | Position 3, 7 | 178,633,661 | 25,022,940 (24,632,946 to 25,889,630) | 30,307,932 (29,683,938 to 30,502,063) |
+| 2026-11-29 | `8091e2b` | `pext`, GNU | Position 4, 5 (about 0.5 s) | 15,833,292 | 27,746,478 (26,963,690 to 28,321,538) | 33,579,771 (32,204,187 to 34,344,582) |
+| 2026-11-29 | `8091e2b` | `pext`, GNU | Position 5, 5 | 89,941,194 | 28,506,163 (27,386,476 to 28,891,389) | 32,371,575 (28,486,716 to 33,450,367) |
+
+On the plain build copy-make is as fast as make/unmake, within the
+spread. With `avx2` and `pext`, copy-make, the search's path, is 7 to 20%
+faster than make/unmake, and make/unmake no faster than on the plain
+build. Every build counts the same nodes everywhere.
