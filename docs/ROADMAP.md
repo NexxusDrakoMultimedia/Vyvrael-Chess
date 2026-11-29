@@ -781,7 +781,7 @@ change is treated as a search change.
 4. [x] The three release builds (plain, `avx2`, `pext`) compared on both
    machines, bench and perft, with identical node counts; how to make each
    is written down. Never `target-cpu=native` in committed configuration.
-5. [ ] A profile of the new bench on the Linux machine (`perf`), with the
+5. [x] A profile of the new bench on the Linux machine (`perf`), with the
    ten hottest functions, and the counts that decide the order of part B:
    quiescence nodes as a share of all nodes, evaluations and check tests
    per node, how often the table's move cuts. Taken from a build with line
@@ -789,7 +789,11 @@ change is treated as a search change.
    maintainer agrees), checked to give the same node counts.
 
 **B. Pure speed changes**, in the order the profile points to. The order
-below is what the survey of the code expects, not a measurement. Each
+below is what the survey of the code expected; the profile (TESTING.md,
+"Profiling") confirms items 6 and 7 first (move ordering is 46% of the
+time, `captures_first` alone 34%), then the evaluation (12%, items 11
+and 12) and the attack test (6%, item 9). Evaluations and check tests
+per node were not counted: the time shares settle the order instead. Each
 keeps every node count (the new bench, the old 28,175 and perft); a
 change of move order also gets a test that pins the order.
 

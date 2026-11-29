@@ -356,6 +356,38 @@ only by the method in [`testing/bench-history.md`](testing/bench-history.md).
 Profiles are taken on the Linux machine, where `perf` is available.
 Whole-program optimisation folds most small functions into the search,
 so a profile shows the search's own functions with most of the time.
+`--call-graph dwarf` names the functions but did not recover who called
+them; for a caller tree, try `--call-graph lbr` (the Linux machine's
+Skylake has it).
+
+**The bench's profile at the start of queued task 2** (2026-11-29,
+`a2ca075`, the Linux machine, about 23,000 samples; the profiled bench
+counted the same 9,129,069 nodes). Self time, every function above 0.5%:
+
+| Function | Share | What is in it |
+| --- | --: | --- |
+| `search::ordering::captures_first` | 33.8% | The sort itself and, inlined, the key of each move (the piece on each square and its worth) |
+| `movegen::pseudo::pseudo_legal_moves` | 12.3% | Sliders 4.2%, pawns 3.3%, bit scanning about 2% |
+| `HandCrafted::breakdown` | 11.7% | Piece-square tables 8.1%, material 2.2% |
+| `search::ordering::table_move_first` | 8.3% | The main search's order, killers included |
+| `Position::attackers_to` | 6.0% | |
+| `Search::quiesce` | 5.6% | |
+| `Search::negamax` | 5.5% | |
+| `Position::make_move` | 5.0% | |
+| `search::ordering::loses_material` | 3.8% | Static exchange evaluation |
+| `TranspositionTable::new` | 1.7% | A new 16 MiB table for each of the forty positions: a cost of the bench, not of a game |
+| `Position::hashed_en_passant_file` | 1.5% | |
+
+`perf stat` on the plain build: about 34.1 billion instructions in 15.0
+billion cycles (2.27 instructions a cycle) and few cache misses, so the
+time goes on work done, not on waiting for memory. The search's own
+counts over the forty positions (`vyvrael search 9 --stats` on each,
+which adds up to the same nodes): 77.3% of the nodes are quiescence
+nodes, and 58.9% of those stand pat. That leaves about 2.9 million
+quiescence nodes that sort every move, quiet ones included, to search
+only the captures and promotions: hence `captures_first`. In the main
+search the first move gives 88.9% of the cutoffs, and 9.7% of the
+table's probes settle the position.
 
 ## Integration tests
 
