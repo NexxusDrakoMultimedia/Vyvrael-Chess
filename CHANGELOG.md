@@ -12,7 +12,8 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 - **`stop`, `quit` and the clock now reach the first root move of the
   first search depth** too, once every 65,536 positions, as they reach the
-  rest of that depth. In a position with very many captures (nine queens a
+  rest of that depth. So do `position`, `go` and `ucinewgame`, which end a
+  running search the same way. In a position with very many captures (nine queens a
   side) the first root move took about 0.3 s that nothing could interrupt;
   with `go movetime 50` the answer now comes after about 35 ms. If that
   move is cut short it is played unfinished, as the first move the search

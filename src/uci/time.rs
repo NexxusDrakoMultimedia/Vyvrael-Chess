@@ -41,9 +41,9 @@ pub const MOVES_ASSUMED: u64 = 30;
 ///   Where the cap allows any time at all, a move gets at least one
 ///   millisecond.
 /// - With a clock at or below the overhead the answer is no time at all.
-///   The search still searches at least its first root move, and nearly
-///   always its whole first depth, so there is still a move,
-///   found as fast as the engine can; the reserve is not spent a
+///   The search still nearly always completes its first depth (only a
+///   very long one is cut short), so there is still a move, found as fast
+///   as the engine can; the reserve is not spent a
 ///   millisecond at a time (known issue KI-12 was that it was).
 /// - A `movetime` at or below the overhead still gets one millisecond.
 #[must_use]

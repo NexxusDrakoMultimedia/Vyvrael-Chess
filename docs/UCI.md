@@ -126,7 +126,8 @@ takes well under a millisecond and a few thousand positions at most. The
 rules:
 
 - During the first depth `stop`, `quit` and the clock are looked at once
-  every 65,536 positions (some tens of milliseconds). An ordinary first
+  every 65,536 positions (as are `position`, `go` and `ucinewgame`, which
+  end a running search the same way as `stop`) (some tens of milliseconds). An ordinary first
   depth is over long before the first look. A long one is cut short
   there: the move played is the best of the root moves searched so far,
   or, if not even the first was finished, that first move (the one the
@@ -304,9 +305,9 @@ is the number of milliseconds kept back for that.
   far below that cap and is not shortened, so the option matters when the
   clock is nearly empty and on the last move before a time control.
 - Once the clock is at or below the overhead no time is planned at all:
-  the search completes its first depth (see "The first depth" above)
-  and plays from that. The overhead is a reserve that the plan does not spend. (Up
-  to 0.1.0 a move always got at least a millisecond, which spent it.) A
+  the search completes its first depth, unless it is a very long one
+  (see "The first depth" above), and plays from that. The overhead is a
+  reserve that the plan does not spend. (Up to 0.1.0 a move always got at least a millisecond, which spent it.) A
   `movetime` at or below the overhead still gets one millisecond.
 - Without an increment, the time the plan cannot see (the first depth,
   the GUI) still comes off the clock, so a long enough game at a clock of

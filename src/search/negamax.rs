@@ -208,7 +208,7 @@ fn pieces_of_mover(pos: &Position) -> u32 {
     .sum()
 }
 
-/// Which limits the search does not look at for the moment. The first
+/// Which limits the search relaxes for the moment. The first
 /// iteration of [`Search::iterate`] must leave a move to play, so the
 /// clock and the stop flag are looked at only rarely during it, and a node
 /// limit not at all; if they end it, the answer is the best of the root
@@ -397,7 +397,7 @@ impl<'a> Search<'a> {
     /// at only once per 65,536 nodes during it, so they end only a long one.
     /// The outcome is then the best of the root moves that were finished,
     /// or, if the first root move itself was cut short, that move with the
-    /// static evaluation as its score; [`Search::was_stopped`] is true and
+    /// static evaluation of the root position as its score; [`Search::was_stopped`] is true and
     /// nothing is reported. A later iteration that a limit interrupts
     /// is thrown away. The search also ends early once it has found a
     /// forced mate that fits inside the depth just searched, because

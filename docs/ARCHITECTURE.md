@@ -888,8 +888,10 @@ and option is listed in [UCI.md](UCI.md).
   quarters of the increment, capped at what is on the clock less the
   overhead, which is the UCI option `Move Overhead` (30 ms by default). A
   clock at or below the overhead gets no time, so the move comes from the
-  first depth, which the search completes unless it is a very long one. `limits_for` combines it with `depth`, `nodes`, `mate` and `infinite`
-  into the search's `Limits`. The scheme is deliberately plain: schemes that
+  first depth, which the search completes unless it is a very long one
+  (see "Search" above, on the first iteration). `limits_for` combines
+  it with `depth`, `nodes`, `mate` and `infinite` into the search's
+  `Limits`. The scheme is deliberately plain: schemes that
   react to the search change playing strength, so each needs an SPRT.
   Milestone 7 added none; see "Ideas for later" in
   [ROADMAP.md](ROADMAP.md).
