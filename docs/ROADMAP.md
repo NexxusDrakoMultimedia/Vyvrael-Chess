@@ -20,7 +20,7 @@ them.
 | 7 | Search heuristics (move ordering, transposition table, null move, late move reductions), each accepted by SPRT | `milestone/7-search-heuristics` | done, merged into `main` on 2026-11-28; items 4, 7, 8, 11, 12 and 14 to 16 of its checklist are deferred beyond it. Its strength was measured in Ladder Baseline 3 ([results-0.2.0.md](testing/results-0.2.0.md)) and `UCI_Elo` calibrated again on that ladder's scale |
 | - | Extra features with and after milestone 7 (the [B] items) | within milestone 7, or a branch each | in progress: `Clear Hash`, `hashfull`, `go mate`, `searchmoves` and reverse futility pruning done in milestone 7; the other search features deferred beyond it (see its checklist); pondering and the `tune` tool not started |
 | - | Larger extra features (the [C] items), asked about first | a branch each | not started |
-| - | Queued task 2: benchmark and speed up | `task/2-benchmark` | in progress |
+| - | Queued task 2: benchmark and speed up | `task/2-benchmark` | done, merged into `main` on 2026-11-30: the bench about 55% faster with every node count unchanged; 59.1% against 0.2.0 in 400 games at 10+0.1 ([results-dev-9087760.md](testing/results-dev-9087760.md)) |
 | - | After 0.2.0: the second half of KI-12 and the rest of KI-10 | `task/ki12-ki10` | done, merged into `main`: KI-10 fixed; the overhead change measured and dropped, KI-12 kept as an accepted limit |
 | 8 | Open data tooling | `milestone/8-data` | not started |
 | 9 | Neural evaluation (NNUE) | `milestone/9-nnue` | not started |
@@ -51,7 +51,7 @@ What follows 0.2.0 was confirmed by the maintainer on 2026-11-29:
    KI-12 and the rest of KI-10. See "After 0.2.0: KI-12 and KI-10". Done
    on 2026-11-29.
 7. **Queued task 2:** benchmark and speed up. Planned 2026-11-29: see
-   "Queued work", section 2.
+   "Queued work", section 2. Done on 2026-11-30.
 8. **A pass over the deferred small search items** of milestone 7 (items
    4, 7, 8, 11, 12, 14, 15 and 16). How to test them cheaply is proposed
    first and decided by the maintainer before anything is built.
@@ -755,7 +755,7 @@ it will really be, not one that is slow mainly for lack of them.
   an SPRT.
 - [x] `docs/testing/bench-history.md`: a row per commit (commit, change,
   nodes, speed, perft speed). Bench and perft stay fast enough for CI.
-- [ ] Report: speed before and after, the hotspots and what changed for
+- [x] Report: speed before and after, the hotspots and what changed for
   each, which commits are pure speed and which change the search, and what
   to SPRT next.
 
@@ -897,8 +897,10 @@ nodes at a fixed depth, but another depth reached in a timed game).
     2026-11-29 ([results-dev-9087760.md](testing/results-dev-9087760.md)):
     59.1% against 0.2.0 in 400 games, +64 ± 28 Elo; `UCI_Elo` 1670 rated
     where it was calibrated, so the table stays.
-15. [ ] Docs drift pass, an independent review, the merge into `main`,
-    and the report above.
+15. [x] Docs drift pass, an independent review, the merge into `main`,
+    and the report above. Done 2026-11-30: the review of the whole
+    branch (six areas, each finding checked by three skeptics) found one
+    gap in TESTING.md and nothing in the code.
 
 ### 3. Extra features and QoL (requested 2026-11-27)
 
