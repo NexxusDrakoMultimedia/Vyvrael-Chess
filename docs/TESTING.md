@@ -297,7 +297,9 @@ transposition table of the default size (16 MiB), and prints one line:
   A pure speed change must leave it unchanged; a change that alters it is a
   search change and needs its SPRT. `tests/bench.rs` pins it.
 - **The speed varies** with the machine and with what else it is doing.
-  Compare speeds only on one machine, idle, over several runs.
+  Compare speeds only on one machine, idle, over several runs, with one
+  kind of build: the method is at the top of
+  [`testing/bench-history.md`](testing/bench-history.md).
 - The figures for each measured build, with perft speeds, are kept in
   [`testing/bench-history.md`](testing/bench-history.md).
 

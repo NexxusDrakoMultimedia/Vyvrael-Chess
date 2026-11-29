@@ -6,7 +6,23 @@ does and must be the same on every run of a build; a change of it is a
 search change. Speeds are for comparing builds measured the same way on the
 same machine, nothing else. See "Bench" in [TESTING.md](../TESTING.md).
 
-How each row is measured, unless its notes say otherwise:
+**From queued task 2 on** (2026-11-29), every timed row follows this
+method, so that a speed change can be told from noise. Most earlier rows
+are single runs of a bench that took a few milliseconds, which is noise.
+
+- **One kind of build per comparison:** plain, `avx2` (`-C
+  target-cpu=x86-64-v3`) or `pext` (`avx2` with the feature `pext`), all
+  from the same toolchain (on the Windows workstation the GNU target,
+  `x86_64-pc-windows-gnu`; the release workflow builds with MSVC). The row
+  names the kind and the `rustc` version.
+- **An idle machine:** no match and no build running (`tasklist` shows no
+  `cutechess-cli` on the Windows workstation).
+- **Long enough to time:** a run of a second or more. A shorter workload
+  is given a larger depth until it takes that long.
+- **Five runs,** reported as the median, with the slowest and fastest in
+  the notes. The node count must be the same in all five.
+
+How each row before that was measured, unless its notes say otherwise:
 
 - **Machine:** the Windows workstation (Windows 11, Ryzen 7 5700X), idle (no
   match or build running), as the maintainer confirmed for each row.
