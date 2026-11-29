@@ -20,6 +20,7 @@ them.
 | 7 | Search heuristics (move ordering, transposition table, null move, late move reductions), each accepted by SPRT | `milestone/7-search-heuristics` | done, merged into `main` on 2026-11-28; items 4, 7, 8, 11, 12 and 14 to 16 of its checklist are deferred beyond it. Its strength was measured in Ladder Baseline 3 ([results-0.2.0.md](testing/results-0.2.0.md)) and `UCI_Elo` calibrated again on that ladder's scale |
 | - | Extra features with and after milestone 7 (the [B] items) | within milestone 7, or a branch each | in progress: `Clear Hash`, `hashfull`, `go mate`, `searchmoves` and reverse futility pruning done in milestone 7; the other search features deferred beyond it (see its checklist); pondering and the `tune` tool not started |
 | - | Larger extra features (the [C] items), asked about first | a branch each | not started |
+| - | Queued task 2: benchmark and speed up | `task/2-benchmark` | planned: checklist under "Queued work", waiting for the maintainer's OK |
 | - | After 0.2.0: the second half of KI-12 and the rest of KI-10 | `task/ki12-ki10` | done, merged into `main`: KI-10 fixed; the overhead change measured and dropped, KI-12 kept as an accepted limit |
 | 8 | Open data tooling | `milestone/8-data` | not started |
 | 9 | Neural evaluation (NNUE) | `milestone/9-nnue` | not started |
@@ -49,7 +50,8 @@ What follows 0.2.0 was confirmed by the maintainer on 2026-11-29:
 6. **The leftovers from 0.2.0** (`task/ki12-ki10`): the second half of
    KI-12 and the rest of KI-10. See "After 0.2.0: KI-12 and KI-10". Done
    on 2026-11-29.
-7. **Queued task 2:** benchmark and speed up.
+7. **Queued task 2:** benchmark and speed up. Planned 2026-11-29: see
+   "Queued work", section 2.
 8. **A pass over the deferred small search items** of milestone 7 (items
    4, 7, 8, 11, 12, 14, 15 and 16). How to test them cheaply is proposed
    first and decided by the maintainer before anything is built.
@@ -746,6 +748,83 @@ it will really be, not one that is slow mainly for lack of them.
 - [ ] Report: speed before and after, the hotspots and what changed for
   each, which commits are pure speed and which change the search, and what
   to SPRT next.
+
+Chunk order (branch `task/2-benchmark`, planned 2026-11-29 from a
+read-only survey of the code; waiting for the maintainer's OK). One
+commit each, with its tests and docs. Every speed commit gives the bench
+nodes and speed before and after in its message and adds a row to
+`testing/bench-history.md`; if a node count moves, the work stops and the
+change is treated as a search change.
+
+**A. Baseline, before any change to the engine:**
+
+1. [ ] TESTING.md: the timing method for every row from now on. One build
+   kind per comparison (plain, `avx2` or `pext`, and the same toolchain),
+   an idle machine (no match running), runs of a second or more, five runs
+   with the median and the spread. Most rows so far are single runs of a
+   bench that takes about 9 ms, which is noise.
+2. [ ] A larger bench: 30 to 50 positions (opening, middlegame, endgame,
+   tactical), none taking more than about a fifth of the nodes, at a depth
+   that takes one to five seconds. It is a new workload, not a search
+   change, so it needs no SPRT, but it gives a new pinned node count: the
+   commit names the old count (28,175) and the new one, and the docs that
+   use the count as the "nothing changed" check say which set they mean.
+   The pinned tests stay fast enough for CI.
+3. [ ] Perft speed on the reference positions (the start position,
+   Kiwipete and positions 3 to 5), both with make/unmake and with
+   `--copy-make`, which is what the search uses.
+4. [ ] The three release builds (plain, `avx2`, `pext`) compared on both
+   machines, bench and perft, with identical node counts; how to make each
+   is written down. Never `target-cpu=native` in committed configuration.
+5. [ ] A profile of the new bench on the Linux machine (`perf`), with the
+   ten hottest functions, and the counts that decide the order of part B:
+   quiescence nodes as a share of all nodes, evaluations and check tests
+   per node, how often the table's move cuts. Taken from a build with line
+   tables (a `profiling` profile that inherits `release`, if the
+   maintainer agrees), checked to give the same node counts.
+
+**B. Pure speed changes**, in the order the profile points to. The order
+below is what the survey of the code expects, not a measurement. Each
+keeps every node count (the new bench, the old 28,175 and perft); a
+change of move order also gets a test that pins the order.
+
+6. [ ] Quiescence sorts only the captures and promotions it will search,
+   not every move (`captures_first`, outside check).
+7. [ ] The table's move tried before the other moves are generated and
+   sorted, once checked to be a move the position allows; the order of
+   all moves pinned by a test.
+8. [ ] Move ordering without the extra fixed-size lists it fills and
+   copies at each node, if the profile shows that copying.
+9. [ ] "Is this square attacked by that side?" answered for one side,
+   stopping at the first attacker, instead of building every attacker.
+10. [ ] Whether the side to move is in check worked out once per node and
+    passed down, instead of two or three times.
+11. [ ] The evaluation in one pass over the pieces instead of three, with
+    exactly the same result.
+12. [ ] Evaluated at most once per node: reverse futility pruning and the
+    null move share one evaluation.
+13. [ ] Smaller items only if the profile shows them: bounds checks in the
+    attack tables and Zobrist keys, the way the clock is counted, the size
+    of a position (208 bytes, copied at every node).
+
+Medium-risk items wait until the profile shows they are needed, each
+asked about first: legality by pins and checkers before making a move, and
+an evaluation updated move by move. `unsafe`, profile-guided optimisation
+and a change to the CI workflow are asked about first too.
+
+**C. Search changes found on the way**, not made here: each later on its
+own, accepted only by an SPRT. Candidates so far: buckets of slots in the
+transposition table with depth- and age-based replacement; the table
+probed in quiescence; another interval for reading the clock (the same
+nodes at a fixed depth, but another depth reached in a timed game).
+
+**D. End of the branch:**
+
+14. [ ] `UCI_Elo` and the strength measured again, as KI-8 and the
+    calibration say (after queued task 2): the matches are the
+    maintainer's, the commands given with `-DryRun` first.
+15. [ ] Docs drift pass, an independent review, the merge into `main`,
+    and the report above.
 
 ### 3. Extra features and QoL (requested 2026-11-27)
 
