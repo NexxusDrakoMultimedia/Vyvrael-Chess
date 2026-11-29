@@ -389,6 +389,39 @@ only the captures and promotions: hence `captures_first`. In the main
 search the first move gives 88.9% of the cutoffs, and 9.7% of the
 table's probes settle the position.
 
+**The profile again after items 6 to 7c** (2026-11-29, `12ef4a8`, the
+Linux machine, about 15,000 samples, the same 9,129,069 nodes). Self
+time, every function above 0.5%:
+
+| Function | Share | Before |
+| --- | --: | --: |
+| `HandCrafted::breakdown` | 16.9% | 11.7% |
+| `search::ordering::tactical_first` | 16.7% | (new; `captures_first` was 33.8%) |
+| `movegen::pseudo::generate` | 9.1% | 12.3% |
+| `Search::negamax` | 8.0% | 5.5% |
+| `Position::attackers_to` | 8.0% | 6.0% |
+| `Position::make_move` | 7.4% | 5.0% |
+| `MovePicker::next` | 6.3% | (new; `table_move_first` was 8.3%) |
+| `Search::quiesce` | 5.4% | 5.6% |
+| `search::ordering::loses_material` | 5.0% | 3.8% |
+| `search::ordering::captures_first` | 4.4% | 33.8% |
+| `TranspositionTable::new` | 2.4% | 1.7% |
+| `Position::hashed_en_passant_file` | 2.2% | 1.5% |
+
+The shares are of a shorter run, so a function that did not change
+takes a larger share. Move ordering is about 32% of the time, from 46%;
+of `tactical_first`'s 16.7%, 13.9% is the function itself (filling the
+sort's fixed-size buffer and the list it returns) and under 1% the sort.
+In the evaluation the counts of material and phase (`count_ones` over
+every piece kind) take 3.1%, the piece-square lookups about 5%. `perf
+stat`: 23.1 billion instructions, from 34.1 (-32%), in 11.7 billion
+cycles, from 15.0 (-22%), 1.98 instructions a cycle, and 36% fewer
+mispredicted branches. The profiling build ran about 12% faster than
+the plain release build on this machine this time (2,502,403 against
+2,230,993 nodes/s), where it ran 9% slower on the Windows workstation:
+code placement moves speeds by that much, one more reason to compare
+only builds of one kind.
+
 ## Integration tests
 
 Integration tests live in `tests/` and use only the public API. The table

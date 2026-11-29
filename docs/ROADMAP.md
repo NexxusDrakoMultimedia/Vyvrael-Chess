@@ -793,7 +793,12 @@ below is what the survey of the code expected; the profile (TESTING.md,
 "Profiling") confirms items 6 and 7 first (move ordering is 46% of the
 time, `captures_first` alone 34%), then the evaluation (12%, items 11
 and 12) and the attack test (6%, item 9). Evaluations and check tests
-per node were not counted: the time shares settle the order instead. Each
+per node were not counted: the time shares settle the order instead.
+The profile taken again after items 6 to 7c sets the order of the rest:
+item 8 first (most of `tactical_first`'s 16.7% is filling fixed-size
+buffers, not sorting), then the evaluation (16.9%, items 11 and 12, with
+the material and phase counts kept rather than recounted as a candidate),
+then the attack test (8.0%, item 9). Each
 keeps every node count (the new bench, the old 28,175 and perft); a
 change of move order also gets a test that pins the order.
 
