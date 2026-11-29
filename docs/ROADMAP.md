@@ -1403,8 +1403,15 @@ before any item is built):
   processors.
 - [x] `record_sprt.py` writes the node limit in the time-control column.
 - [x] Script tests and docs (TESTING.md, AGENTS.md).
-- [ ] A short trial run by the maintainer to measure the real speed
-  before the first SPRT.
+- [x] A short trial run by the maintainer to measure the real speed
+  before the first SPRT. Done 2026-11-30: the build of `9087760` against
+  itself, `-Nodes 100000 -Concurrency 14`, 200 games in 53 seconds
+  (about 225 games a minute, fifteen times the rate at 10+0.1), a median
+  depth of 9 and 0.03 s a move, no failures. So 20,000 games take about
+  an hour and a half, the cap of 30,000 about two and a quarter. With
+  `-Deterministic` the two games of each opening were move for move the
+  same with colours swapped (all 100 pairs), so self-play scores exactly
+  50% by construction: such a run checks the setup, not the engine.
 
 **The items** (branch `task/small-search-items`), in this order:
 
