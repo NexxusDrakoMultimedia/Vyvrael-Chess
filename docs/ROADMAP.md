@@ -810,6 +810,10 @@ change of move order also gets a test that pins the order.
     list in the same piece order merge back into it), pinned by the same
     test, and the node counts stay identical. Added 2026-11-29 after item
     7 measured no gain on its own.
+7c. [x] Quiescence out of check generates only the captures and
+    promotions (`noisy_moves`) where it has not generated every move
+    already for the stalemate test; the order of the moves it tries is
+    unchanged, pinned by a test. Added 2026-11-29 after item 7b.
 8. [ ] Move ordering without the extra fixed-size lists it fills and
    copies at each node, if the profile shows that copying.
 9. [ ] "Is this square attacked by that side?" answered for one side,

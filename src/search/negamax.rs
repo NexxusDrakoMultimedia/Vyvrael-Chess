@@ -26,7 +26,7 @@ use super::{
 use crate::attacks::knight_attacks;
 use crate::board::{Color, Move, MoveKind, PieceKind, Position, Square};
 use crate::eval::{Evaluator, Score};
-use crate::movegen::{MoveList, legal_moves, pseudo_legal_moves};
+use crate::movegen::{MoveList, legal_moves, noisy_moves, pseudo_legal_moves};
 
 /// What a search found.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1018,17 +1018,19 @@ impl Search<'_> {
         }
 
         let mut any_legal = false;
-        let moves = generated.unwrap_or_else(|| pseudo_legal_moves(pos));
         // Most valuable victim first: see `ordering.rs` for why this is not
         // optional here. Out of check, only captures and queen promotions
-        // are tried, so only they are sorted; of those, only the ones that
-        // do not lose material on their square: a capture that loses is not
-        // a way to show that the position is better than it stands. In
-        // check every move is tried, since one of them has to be played.
+        // are tried, so only they are sorted, and only the captures and
+        // promotions are generated unless the moves are there already from
+        // the test for stalemate (the order is the same either way); of
+        // those, only the ones that do not lose material on their square: a
+        // capture that loses is not a way to show that the position is
+        // better than it stands. In check every move is generated and
+        // tried, since one of them has to be played.
         let ordered = if in_check {
-            captures_first(pos, &moves)
+            captures_first(pos, &pseudo_legal_moves(pos))
         } else {
-            tactical_first(pos, &moves)
+            tactical_first(pos, &generated.unwrap_or_else(|| noisy_moves(pos)))
         };
         for &mv in &ordered {
             if !in_check && loses_material(pos, mv) {

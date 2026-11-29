@@ -760,7 +760,12 @@ time, each accepted by an SPRT.
     bitboards comes first: when the king is not in check, a pawn or knight
     that shares no rank, file or diagonal with its own king cannot be pinned,
     so one with a square to go to proves there is a legal move. Moves are
-    generated for the test only when no such piece exists.
+    generated for the test only when no such piece exists. Otherwise, out
+    of check, only the captures and promotions are generated
+    (`noisy_moves`), since only they can be tried; the moves already
+    generated for the stalemate test are used as they are. Either way the
+    captures and queen promotions come out in the same order, so the
+    positions visited are the same.
   - Of the draw rules only insufficient material is checked here, because a
     capture can leave bare kings. Captures cannot repeat a position and they
     restart the fifty-move clock. The quiet moves that get out of a check can

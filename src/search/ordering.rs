@@ -673,7 +673,8 @@ mod tests {
     }
 
     /// The quiescence search's order out of check is exactly that of
-    /// `captures_first` with the moves that are not tactical left out, so
+    /// `captures_first` with the moves that are not tactical left out,
+    /// whether it starts from every move or from `noisy_moves` alone, so
     /// it visits the same positions in the same order.
     #[test]
     fn the_tactical_order_is_the_capture_order_without_the_rest() {
@@ -695,6 +696,13 @@ mod tests {
                 .collect();
             assert_eq!(
                 tactical_first(&pos, &moves).as_slice(),
+                &expected[..],
+                "{fen}"
+            );
+            // The same from the captures and promotions alone, as the
+            // quiescence search generates them when it can.
+            assert_eq!(
+                tactical_first(&pos, &noisy_moves(&pos)).as_slice(),
                 &expected[..],
                 "{fen}"
             );

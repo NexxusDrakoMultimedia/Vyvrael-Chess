@@ -36,6 +36,11 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   tries the killers, and generates the quiet moves only if none of those
   cuts off. The bench runs about 5% faster on the Windows workstation;
   the search is unchanged (the same nodes everywhere).
+- **Faster quiescence search, again:** out of check it generates only
+  the captures and promotions, not every move, unless it has already
+  generated them all to test for stalemate. The bench runs about 12%
+  faster on the Windows workstation; the search is unchanged (the same
+  nodes everywhere).
 
 ### Fixed
 
