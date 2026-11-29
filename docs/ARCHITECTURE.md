@@ -884,10 +884,10 @@ and option is listed in [UCI.md](UCI.md).
   uses only additions, multiplications and divisions, so the figures are
   the same on every platform.
 - **Time management** (`uci/time.rs`): `time_for_move` gives a move an equal
-  share of the remaining time less the overhead (over `movestogo`, or 30
-  moves) plus three quarters of the increment, capped at what is on the
-  clock less the overhead, which is the UCI option `Move Overhead` (30 ms
-  by default). A clock at or barely above the overhead gets no time, so the move comes from the
+  share of the remaining time (over `movestogo`, or 30 moves) plus three
+  quarters of the increment, capped at what is on the clock less the
+  overhead, which is the UCI option `Move Overhead` (30 ms by default). A
+  clock at or below the overhead gets no time, so the move comes from the
   first depth, which the search completes unless it is a very long one. `limits_for` combines it with `depth`, `nodes`, `mate` and `infinite`
   into the search's `Limits`. The scheme is deliberately plain: schemes that
   react to the search change playing strength, so each needs an SPRT.

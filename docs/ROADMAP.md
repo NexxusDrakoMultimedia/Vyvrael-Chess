@@ -16,7 +16,7 @@ them.
 | 4 | Search core (negamax, alpha-beta, iterative deepening, quiescence) | `milestone/4-search` | done, merged into `main` |
 | 5 | UCI | `milestone/5-uci` | done, merged into `main` |
 | 6 | Strength testing | `milestone/6-strength-testing` | done, merged into `main` |
-| - | Preparation before milestone 7: diagnostics, a suite runner and small UCI features (the [A] items of "Extra features and QoL") | `task/pre-7-tooling-and-qol` | done, merged into `main`, but for the second half of KI-12, which waits on its side branch for the maintainer's matches |
+| - | Preparation before milestone 7: diagnostics, a suite runner and small UCI features (the [A] items of "Extra features and QoL") | `task/pre-7-tooling-and-qol` | done, merged into `main`; the second half of KI-12 was measured after 0.2.0 and dropped |
 | 7 | Search heuristics (move ordering, transposition table, null move, late move reductions), each accepted by SPRT | `milestone/7-search-heuristics` | done, merged into `main` on 2026-11-28; items 4, 7, 8, 11, 12 and 14 to 16 of its checklist are deferred beyond it. Its strength was measured in Ladder Baseline 3 ([results-0.2.0.md](testing/results-0.2.0.md)) and `UCI_Elo` calibrated again on that ladder's scale |
 | - | Extra features with and after milestone 7 (the [B] items) | within milestone 7, or a branch each | in progress: `Clear Hash`, `hashfull`, `go mate`, `searchmoves` and reverse futility pruning done in milestone 7; the other search features deferred beyond it (see its checklist); pondering and the `tune` tool not started |
 | - | Larger extra features (the [C] items), asked about first | a branch each | not started |
@@ -38,8 +38,8 @@ work is actually done is this:
    command. See "Queued work". Done on 2026-11-22.
 3. **Milestone 6:** strength testing. Done on 2026-11-23.
 4. **The preparation branch** (`task/pre-7-tooling-and-qol`, added by the
-   maintainer on 2026-11-27; done on 2026-11-27 but for KI-12's second
-   half): the small items of "Extra features and QoL"
+   maintainer on 2026-11-27; done on 2026-11-27, and KI-12's second half
+   was measured after 0.2.0 and dropped): the small items of "Extra features and QoL"
    that need no SPRT, so that milestone 7 has diagnostics and a quick test
    runner to work with.
 5. **Milestone 7:** search heuristics. Done on 2026-11-28.
@@ -149,7 +149,7 @@ Limitations in the code as it stands, each with what it affects and when it
 is due to be fixed. An entry is removed in the commit that fixes it. Where
 the design behind an issue is explained elsewhere, it is in
 [ARCHITECTURE.md](ARCHITECTURE.md) (KI-2, KI-8), [UCI.md](UCI.md)
-(KI-14) or [TESTING.md](TESTING.md) (KI-8, KI-11, KI-12, KI-13, KI-14).
+(KI-14) or [TESTING.md](TESTING.md) (KI-8, KI-11, KI-13, KI-14).
 
 **Left for after 0.2.0** (the maintainer, 2026-11-29): KI-2, KI-10,
 KI-11, KI-12 and KI-13 are not fixed before the release, because a
@@ -165,7 +165,6 @@ release was prepared and wait likewise.
 | KI-2 | **FEN parsing rejects inconsistent positions and has no repair mode.** A castling right without its king and rook at home, or an en passant square that does not match a double push, is an error. | Sloppy FENs from other tools (stale castling rights are the usual case) fail to load instead of being corrected. | Later, milestone not fixed yet: an opt-in "repair and warn" mode that drops the bad right or square and reports what it changed. Strict parsing stays the default. To be revisited by milestone 8 at the latest, when third-party data is first read. |
 | KI-8 | **The evaluation is untuned, and its strength is measured for the builds named here only.** The hand-crafted evaluation is tested for correctness (symmetry, material, phase arithmetic); its values and tables are reasoned, not tuned. Milestone 6 measured 0.1.0-alpha.2 on Ladder Baseline 2 (full-strength play did not change from then until milestone 7 began: the bench counted 16,611,416 nodes throughout): between Stockfish 19-1800 and Rodent IV-2000, level with 0.1.0-alpha.1 within the noise ([results-0.1.0-alpha.2.md](testing/results-0.1.0-alpha.2.md)). The same search was measured again for the 0.1.0 release, as an `avx2` build with other openings: level with Rodent IV-2000 and 0.1.0-alpha.2, 56 points lower on the scale, which is the spread between such runs ([results-0.1.0.md](testing/results-0.1.0.md)). After milestone 7 the build of 0.2.0 was measured in Ladder Baseline 3, a round robin of 44 engines with the three earlier builds in it: 19th, level with Tantabus 1.0.2 and Stockfish 19-2400, and it won all twelve games against the earlier builds, which finished level with one another and with Rodent IV-2000 ([results-0.2.0.md](testing/results-0.2.0.md)). That rests on 172 games, four against each opponent, on another ladder's scale than the earlier two measurements. | A measurement holds for its build only: any change to search or evaluation makes it out of date. `UCI_Elo` was calibrated again for the build of 0.2.0, on Ladder Baseline 3's scale (720 to 1670); that too is provisional. | Measured again after queued task 2. Tuning the terms by SPRT follows from milestone 7 on. |
 | KI-11 | **The installer does not repair a half-made virtual environment for lichess-bot.** If the first run fails while creating it (seen on the Linux machine when Python's `venv` package was missing), the folder is left without `pip`, and later runs reuse it and fail with "No module named pip". | Installing lichess-bot fails again and again until the folder is removed by hand: delete `venv` inside the lichess-bot folder under the install prefix and run the installer again. Nothing else is lost; `config.yml` is kept elsewhere. | Not scheduled: the maintainer declined a fix for now (2026-11-21). The fix would be to check that `pip` works in an existing environment and recreate it if not. |
-| KI-12 | **A long game without an increment can run the clock out.** The time for a move is `remaining / 30 + 3/4 increment`, capped at the clock less `Move Overhead`, with a floor of one millisecond. With no increment the engine kept spending at least a millisecond a move however little was left, so a long enough game at a tiny time control lost on time. **Narrowed on the preparation branch:** a clock within `Move Overhead` now gets no time, so the plan no longer spends the reserve; what the plan cannot see (the first depth, the GUI) still comes off the clock. | Seen once in the soak test (TESTING.md): 1 of 204 games at 1+0 seconds, a 124-move game. None at 3+2 or 60+0 seconds, and none in games with an increment. The Lichess bot's games all have an increment of at least two seconds. | The preparation branch before milestone 7: next, the overhead is taken off the clock before it is shared out; the entry goes once runs at 1+0 and 0.1+0 on the Windows workstation show the effect. |
 | KI-13 | **A failed rating leaves Ordo's empty output files behind.** When Ordo fails (for example on games that are not connected), `rate.ps1` and `rate.sh` stop with Ordo's status, but the text and CSV files Ordo had already created stay in place, empty. | A stray pair of empty `-ratings.txt` and `.csv` files next to the PGNs after a failed rating; the next run with the same `-Out` overwrites them. Seen in the smoke test (TESTING.md). | Not scheduled: the maintainer decides. A fix would remove the two files when Ordo fails, if the script created them. |
 | KI-14 | **Nothing can be played between `UCI_Elo` 1670 and full strength.** The weakened search scores every legal move separately to the same depth, which costs far more than the ordinary search: at 10+0.1 a move gets about 0.26 s, six plies take 0.22 to 0.29 s and seven 0.62 to 0.65 s. So the calibration stops at six plies with 5 centipawns of misjudgement, measured at 1670 on the ladder's scale, and full strength is about 2,080 on the same scale ("Calibration of `UCI_Elo` (0.2.0)" in TESTING.md). | A hole of about 410 points in which no strength can be chosen (about 700 before the range was extended from 1380). The six-ply settings also depend on the time for a move: measured at 10+0.1, they play a little stronger than their number at slower time controls and weaker at faster ones. | A task of its own after 0.2.0: another mechanism for the upper levels (the ordinary search with a depth cap), measured and calibrated like the others. |
 | KI-15 | **The installer cannot fetch 0.1.0-alpha.1.** `install_tools.py --vyvrael <version>` looks for release files named as they have been since 0.1.0-alpha.2. The files of 0.1.0-alpha.1 follow an older pattern (`vyvrael-0.1.0-alpha.1-windows-x86_64.exe` and the like), which it does not know. | Tools only: that one release cannot be put in place by the installer, for lichess-bot or beside the ladder's engines. Its files can still be downloaded from the release page by hand. No other release is affected. | Not scheduled; after 0.2.0 at the earliest. A fix would teach the installer the older names for that one version. |
@@ -338,7 +337,8 @@ that milestone starts, and must include the known issues due in it:
 - Milestone 7: KI-9 (fixed), KI-10 (narrowed, fixed after 0.2.0); KI-8
   measured again.
 - The preparation branch before milestone 7: KI-12 (narrowed).
-- After 0.2.0, `task/ki12-ki10`: the rest of KI-12 and KI-10.
+- After 0.2.0, `task/ki12-ki10`: KI-10 (fixed); KI-12 (its second half
+  measured and dropped, the entry closed as a limit of any plan).
 - Not yet scheduled: KI-2, KI-11, KI-13, KI-15.
 - A task of its own after 0.2.0: KI-14.
 
@@ -817,8 +817,8 @@ engine binary; `bench` refuses more than one thread.
     (bounds -5 and 0) on the Windows workstation, and is dropped if that
     does not accept it.
   - [ ] The runs at 1+0 and 0.1+0 before and after, recorded; KI-12
-    removed. **Waits for the maintainer's runs.** Until then KI-12 stays
-    in the table, narrowed.
+    removed. Done after 0.2.0 on `task/ki12-ki10`, where the change was
+    measured and dropped: see "After 0.2.0: KI-12 and KI-10".
 - [x] `bench [depth] [threads] [hash]`
 - **`d` and `eval` in UCI mode:**
   - [x] The evaluation's report built in the `eval` module
@@ -1238,8 +1238,9 @@ deleted only on the maintainer's word.
 - [x] Docs: fix the drift found on `main` while planning
 - **KI-12** (the maintainer runs the matches on the Windows workstation):
   - [x] `Move Overhead` is taken off the clock before it is shared out:
-    `d764163` carried over to `main`
-  - [ ] Its non-regression SPRT: bounds `[-10, 0]` (the maintainer,
+    `d764163` carried over to `main`. **Reverted** after the runs below:
+    it passed its SPRT but cost 181.7 +/- 36.8 Elo at 0.1+0
+  - [x] Its non-regression SPRT: bounds `[-10, 0]` (the maintainer,
     2026-11-29; the change moves a budget at 10+0.1 by about a
     millisecond, and `[-5, 0]` would need about 22,000 games), `alpha`
     and `beta` 0.05, 10+0.1, Hash 64, a cap of 5,000 rounds, both builds
@@ -1247,10 +1248,12 @@ deleted only on the maintainer's word.
     (`d696056`) against `main` (`2412d5f`), so that one test covers what
     is merged (the maintainer, 2026-11-29). Recorded in
     `testing/sprt-history.md`; the overhead change is dropped if the SPRT
-    does not accept it
-  - [ ] Matches of 200 rounds at 1+0 and at 0.1+0 between the builds
+    does not accept it. H1 accepted after 8,415 games, -2.1 +/- 6.2 Elo
+  - [x] Matches of 200 rounds at 1+0 and at 0.1+0 between the builds
     before and after, losses on time counted for each; recorded in
-    TESTING.md; KI-12 removed
+    TESTING.md; KI-12 removed. At 0.1+0 the change lost heavily, so it is
+    reverted (the maintainer, 2026-11-29), and KI-12 is closed as a
+    limit of any plan without increment rather than fixed
 - **KI-10:**
   - [x] The weakened search's first pass gets the ordinary search's
     rule: once its first root move is scored, `stop` and the clock are
