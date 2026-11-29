@@ -155,10 +155,10 @@ the design behind an issue is explained elsewhere, it is in
 KI-11, KI-12 and KI-13 are not fixed before the release, because a
 change to the engine now would un-measure it: the rating and the
 calibration hold for the build measured. KI-12 and the rest of KI-10
-come first after the release; this replaces what the "Fix planned"
-cells of those two rows and the list under "Milestones 6 to 10" say
-about when. KI-14 and KI-15 were recorded while the
-release was prepared and wait likewise.
+came first after the release, on `task/ki12-ki10`: KI-10 is fixed there
+and KI-12 closed as a limit (see "After 0.2.0: KI-12 and KI-10"), so
+both rows are gone from the table. KI-14 and KI-15 were recorded while
+the release was prepared and wait likewise.
 
 | # | Issue | Effect today | Fix planned |
 | --- | --- | --- | --- |
@@ -812,10 +812,10 @@ engine binary; `bench` refuses more than one thread.
     move comes from the first depth alone
   - [ ] `Move Overhead` is taken off the clock before it is shared out
     (moves every budget by about a millisecond, so it needs a
-    non-regression SPRT). **Written and green on the side branch
-    `task/pre-7-ki12-overhead`, not merged:** it waits for its SPRT
-    (bounds -5 and 0) on the Windows workstation, and is dropped if that
-    does not accept it.
+    non-regression SPRT). Written on the side branch
+    `task/pre-7-ki12-overhead`, not merged here. Measured after 0.2.0 on
+    `task/ki12-ki10` (SPRT `[-10, 0]` accepted), then reverted after the
+    runs at 0.1+0 and dropped: see "After 0.2.0: KI-12 and KI-10".
   - [ ] The runs at 1+0 and 0.1+0 before and after, recorded; KI-12
     removed. Done after 0.2.0 on `task/ki12-ki10`, where the change was
     measured and dropped: see "After 0.2.0: KI-12 and KI-10".
@@ -1238,7 +1238,8 @@ deleted only on the maintainer's word.
 - [x] Docs: fix the drift found on `main` while planning
 - **KI-12** (the maintainer runs the matches on the Windows workstation):
   - [x] `Move Overhead` is taken off the clock before it is shared out:
-    `d764163` carried over to `main`. **Reverted** after the runs below:
+    `d764163` carried over to this branch as `4d7125f`. **Reverted**
+    (`5e68b0c`) after the runs below:
     it passed its SPRT but cost 181.7 +/- 36.8 Elo at 0.1+0
   - [x] Its non-regression SPRT: bounds `[-10, 0]` (the maintainer,
     2026-11-29; the change moves a budget at 10+0.1 by about a
@@ -1248,7 +1249,7 @@ deleted only on the maintainer's word.
     (`d696056`) against `main` (`2412d5f`), so that one test covers what
     is merged (the maintainer, 2026-11-29). Recorded in
     `testing/sprt-history.md`; the overhead change is dropped if the SPRT
-    does not accept it. H1 accepted after 8,415 games, -2.1 +/- 6.2 Elo
+    does not accept it. H1 accepted after 8,410 games (5 of 8,415 unplayed), -2.1 +/- 6.2 Elo
   - [x] Matches of 200 rounds at 1+0 and at 0.1+0 between the builds
     before and after, losses on time counted for each; recorded in
     TESTING.md; KI-12 removed. At 0.1+0 the change lost heavily, so it is
@@ -1256,9 +1257,11 @@ deleted only on the maintainer's word.
     limit of any plan without increment rather than fixed
 - **KI-10:**
   - [x] The weakened search's first pass gets the ordinary search's
-    rule: once its first root move is scored, `stop` and the clock are
-    looked at every 65,536 nodes, and a pass cut short chooses among the
-    moves already scored; KI-10 removed
+    rule: each move's search, the first included, and the pass between
+    moves look at `stop` and the clock every 65,536 nodes; a pass cut
+    short chooses among the moves already scored or, if none was scored,
+    plays the move the ordinary search tries first with the static
+    evaluation, at depth 0; KI-10 removed
   - [x] The first root move of the first depth is looked at every 65,536
     nodes too, with the first move in the ordering as the move to play if
     it is cut short. No SPRT proposed, as for item 5 of
