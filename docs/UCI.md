@@ -142,7 +142,7 @@ with nine queens a side it takes about five seconds, and its first move
 about 0.3 seconds; with `go movetime 50` the answer now comes after
 about 35 milliseconds. Up to 0.1.0 the whole first depth was always
 completed, and in 0.2.0 at least its first root move (known issue
-KI-10). The weakened search (`UCI_LimitStrength`) follows the same rule
+KI-10, fixed after 0.2.0). The weakened search (`UCI_LimitStrength`) follows the same rule
 in its first pass over all the moves (see "Limited strength" below),
 which in 0.2.0 always completed: over two minutes in that position, and
 about 35 milliseconds now.
@@ -311,7 +311,8 @@ is the number of milliseconds kept back for that.
   `movetime` at or below the overhead still gets one millisecond.
 - Without an increment, the time the plan cannot see (the first depth,
   the GUI) still comes off the clock, so a long enough game at a clock of
-  a second or less can still be lost on time. Taking the overhead off the
+  a second or less can still be lost on time (known issue KI-12, an
+  accepted limit in [ROADMAP.md](ROADMAP.md)). Taking the overhead off the
   clock before sharing it out keeps the reserve longer, but only by
   thinking less on every move; it was tried after 0.2.0 and dropped (see
   "Move Overhead taken off first" in [TESTING.md](TESTING.md)).

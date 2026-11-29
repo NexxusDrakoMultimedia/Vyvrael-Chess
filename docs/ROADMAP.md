@@ -146,24 +146,27 @@ What milestone 1 leaves open is recorded under "Known issues" below.
 ## Known issues
 
 Limitations in the code as it stands, each with what it affects and when it
-is due to be fixed. An entry is removed in the commit that fixes it. Where
-the design behind an issue is explained elsewhere, it is in
+is due to be fixed. An entry is removed in the commit that fixes it; a
+limit that is accepted rather than fixed stays, with no fix planned.
+Where the design behind an issue is explained elsewhere, it is in
 [ARCHITECTURE.md](ARCHITECTURE.md) (KI-2, KI-8), [UCI.md](UCI.md)
-(KI-14) or [TESTING.md](TESTING.md) (KI-8, KI-11, KI-13, KI-14).
+(KI-12, KI-14) or [TESTING.md](TESTING.md) (KI-8, KI-11, KI-12, KI-13,
+KI-14).
 
 **Left for after 0.2.0** (the maintainer, 2026-11-29): KI-2, KI-10,
 KI-11, KI-12 and KI-13 are not fixed before the release, because a
 change to the engine now would un-measure it: the rating and the
 calibration hold for the build measured. KI-12 and the rest of KI-10
 came first after the release, on `task/ki12-ki10`: KI-10 is fixed there
-and KI-12 closed as a limit (see "After 0.2.0: KI-12 and KI-10"), so
-both rows are gone from the table. KI-14 and KI-15 were recorded while
+and its row is gone, and KI-12 is accepted as a limit, with no fix
+planned (see "After 0.2.0: KI-12 and KI-10"). KI-14 and KI-15 were recorded while
 the release was prepared and wait likewise.
 
 | # | Issue | Effect today | Fix planned |
 | --- | --- | --- | --- |
 | KI-2 | **FEN parsing rejects inconsistent positions and has no repair mode.** A castling right without its king and rook at home, or an en passant square that does not match a double push, is an error. | Sloppy FENs from other tools (stale castling rights are the usual case) fail to load instead of being corrected. | Later, milestone not fixed yet: an opt-in "repair and warn" mode that drops the bad right or square and reports what it changed. Strict parsing stays the default. To be revisited by milestone 8 at the latest, when third-party data is first read. |
 | KI-8 | **The evaluation is untuned, and its strength is measured for the builds named here only.** The hand-crafted evaluation is tested for correctness (symmetry, material, phase arithmetic); its values and tables are reasoned, not tuned. Milestone 6 measured 0.1.0-alpha.2 on Ladder Baseline 2 (full-strength play did not change from then until milestone 7 began: the bench counted 16,611,416 nodes throughout): between Stockfish 19-1800 and Rodent IV-2000, level with 0.1.0-alpha.1 within the noise ([results-0.1.0-alpha.2.md](testing/results-0.1.0-alpha.2.md)). The same search was measured again for the 0.1.0 release, as an `avx2` build with other openings: level with Rodent IV-2000 and 0.1.0-alpha.2, 56 points lower on the scale, which is the spread between such runs ([results-0.1.0.md](testing/results-0.1.0.md)). After milestone 7 the build of 0.2.0 was measured in Ladder Baseline 3, a round robin of 44 engines with the three earlier builds in it: 19th, level with Tantabus 1.0.2 and Stockfish 19-2400, and it won all twelve games against the earlier builds, which finished level with one another and with Rodent IV-2000 ([results-0.2.0.md](testing/results-0.2.0.md)). That rests on 172 games, four against each opponent, on another ladder's scale than the earlier two measurements. | A measurement holds for its build only: any change to search or evaluation makes it out of date. `UCI_Elo` was calibrated again for the build of 0.2.0, on Ladder Baseline 3's scale (720 to 1670); that too is provisional. | Measured again after queued task 2. Tuning the terms by SPRT follows from milestone 7 on. |
+| KI-12 | **A long game without increment, at a clock of a second or less, can be lost on time.** The plan never spends the `Move Overhead` reserve, but what it cannot see (the first depth, the GUI) still comes off the clock, and without an increment nothing puts time back. | Seen once in the soak test (TESTING.md): 1 of 204 games at 1+0 seconds. None at 3+2 or 60+0 seconds, and none in games with an increment; the Lichess bot's games all have one. | None: an accepted limit (the maintainer, 2026-11-29). A plan keeps the reserve longer only by thinking less on every move; taking the overhead off first did that and cost 181.7 +/- 36.8 Elo at 0.1+0 ("Move Overhead taken off first" in TESTING.md). |
 | KI-11 | **The installer does not repair a half-made virtual environment for lichess-bot.** If the first run fails while creating it (seen on the Linux machine when Python's `venv` package was missing), the folder is left without `pip`, and later runs reuse it and fail with "No module named pip". | Installing lichess-bot fails again and again until the folder is removed by hand: delete `venv` inside the lichess-bot folder under the install prefix and run the installer again. Nothing else is lost; `config.yml` is kept elsewhere. | Not scheduled: the maintainer declined a fix for now (2026-11-21). The fix would be to check that `pip` works in an existing environment and recreate it if not. |
 | KI-13 | **A failed rating leaves Ordo's empty output files behind.** When Ordo fails (for example on games that are not connected), `rate.ps1` and `rate.sh` stop with Ordo's status, but the text and CSV files Ordo had already created stay in place, empty. | A stray pair of empty `-ratings.txt` and `.csv` files next to the PGNs after a failed rating; the next run with the same `-Out` overwrites them. Seen in the smoke test (TESTING.md). | Not scheduled: the maintainer decides. A fix would remove the two files when Ordo fails, if the script created them. |
 | KI-14 | **Nothing can be played between `UCI_Elo` 1670 and full strength.** The weakened search scores every legal move separately to the same depth, which costs far more than the ordinary search: at 10+0.1 a move gets about 0.26 s, six plies take 0.22 to 0.29 s and seven 0.62 to 0.65 s. So the calibration stops at six plies with 5 centipawns of misjudgement, measured at 1670 on the ladder's scale, and full strength is about 2,080 on the same scale ("Calibration of `UCI_Elo` (0.2.0)" in TESTING.md). | A hole of about 410 points in which no strength can be chosen (about 700 before the range was extended from 1380). The six-ply settings also depend on the time for a move: measured at 10+0.1, they play a little stronger than their number at slower time controls and weaker at faster ones. | A task of its own after 0.2.0: another mechanism for the upper levels (the ordinary search with a depth cap), measured and calibrated like the others. |
@@ -338,8 +341,9 @@ that milestone starts, and must include the known issues due in it:
   measured again.
 - The preparation branch before milestone 7: KI-12 (narrowed).
 - After 0.2.0, `task/ki12-ki10`: KI-10 (fixed); KI-12 (its second half
-  measured and dropped, the entry closed as a limit of any plan).
-- Not yet scheduled: KI-2, KI-11, KI-13, KI-15.
+  measured and dropped, the entry kept as an accepted limit).
+- Milestone 8: KI-2 (first).
+- Not yet scheduled: KI-11, KI-13, KI-15.
 - A task of its own after 0.2.0: KI-14.
 
 ## Planned features
@@ -816,9 +820,10 @@ engine binary; `bench` refuses more than one thread.
     `task/pre-7-ki12-overhead`, not merged here. Measured after 0.2.0 on
     `task/ki12-ki10` (SPRT `[-10, 0]` accepted), then reverted after the
     runs at 0.1+0 and dropped: see "After 0.2.0: KI-12 and KI-10".
-  - [ ] The runs at 1+0 and 0.1+0 before and after, recorded; KI-12
-    removed. Done after 0.2.0 on `task/ki12-ki10`, where the change was
-    measured and dropped: see "After 0.2.0: KI-12 and KI-10".
+  - [x] The runs at 1+0 and 0.1+0 before and after, recorded. Done after
+    0.2.0 on `task/ki12-ki10`, where the change was measured and dropped
+    and KI-12 kept as an accepted limit: see "After 0.2.0: KI-12 and
+    KI-10".
 - [x] `bench [depth] [threads] [hash]`
 - **`d` and `eval` in UCI mode:**
   - [x] The evaluation's report built in the `eval` module
@@ -1110,7 +1115,8 @@ How every search change is done:
   was; and a node limit still never ends the first depth. Nine queens a
   side with 50 ms to move: an answer after about 0.3 s, from 4.8 s.
   KI-10 is not removed but narrowed: the first root move itself (that
-  0.3 s) and the weakened search's first pass remain.
+  0.3 s) and the weakened search's first pass remain. Both were fixed
+  after 0.2.0 (`56617bb`, `d696056`): see "After 0.2.0: KI-12 and KI-10".
 
 **Quiet-move ordering** (before the pruning that relies on it):
 
@@ -1221,15 +1227,18 @@ where it fits.
 ## After 0.2.0: KI-12 and KI-10
 
 Branch `task/ki12-ki10`, started 2026-11-29 from `main`; the checklist
-was confirmed by the maintainer the same day. The two belong together:
-once the overhead comes off first, a clock barely above it plans no time
-at all, and the move then comes from the first depth, whose first root
-move is the part of KI-10 that cannot be interrupted.
+was confirmed by the maintainer the same day. The two were planned
+together: with the overhead taken off first, a clock barely above it
+would plan no time at all, and the move would then come from the first
+depth, whose first root move was the part of KI-10 that could not be
+interrupted. The overhead change was reverted (see below); the KI-10
+fixes stand on their own, since on `main` a clock at or below the
+overhead already plans no time.
 
 The side branch `task/pre-7-ki12-overhead` was written before milestone
 7 and cannot be measured against the search of 0.2.0, so its one commit
-(`d764163`) is carried over to this branch, and the side branch is
-deleted only on the maintainer's word.
+(`d764163`) is carried over to this branch. The side branch was deleted
+on the maintainer's word on 2026-11-29, once the change was dropped.
 
 **Nothing here changes what a fixed-depth search finds: the bench counts
 28,175 nodes after every commit.**
@@ -1239,22 +1248,24 @@ deleted only on the maintainer's word.
 - **KI-12** (the maintainer runs the matches on the Windows workstation):
   - [x] `Move Overhead` is taken off the clock before it is shared out:
     `d764163` carried over to this branch as `4d7125f`. **Reverted**
-    (`5e68b0c`) after the runs below:
-    it passed its SPRT but cost 181.7 +/- 36.8 Elo at 0.1+0
+    (`5e68b0c`) after the runs below: it passed its SPRT but cost
+    181.7 +/- 36.8 Elo at 0.1+0
   - [x] Its non-regression SPRT: bounds `[-10, 0]` (the maintainer,
     2026-11-29; the change moves a budget at 10+0.1 by about a
     millisecond, and `[-5, 0]` would need about 22,000 games), `alpha`
     and `beta` 0.05, 10+0.1, Hash 64, a cap of 5,000 rounds, both builds
-    `avx2`. It tests the branch's tip after the two KI-10 commits
-    (`d696056`) against `main` (`2412d5f`), so that one test covers what
-    is merged (the maintainer, 2026-11-29). Recorded in
+    `avx2`. It tested the branch as it then stood, after the two KI-10
+    commits (`d696056`, the overhead change included), against `main`
+    (`2412d5f`) (the maintainer, 2026-11-29). Recorded in
     `testing/sprt-history.md`; the overhead change is dropped if the SPRT
-    does not accept it. H1 accepted after 8,410 games (5 of 8,415 unplayed), -2.1 +/- 6.2 Elo
+    does not accept it. H1 accepted after 8,410 games (5 of 8,415
+    unplayed), -2.1 +/- 6.2 Elo. After the revert the merged code has no
+    SPRT of its own: see the KI-10 items below
   - [x] Matches of 200 rounds at 1+0 and at 0.1+0 between the builds
     before and after, losses on time counted for each; recorded in
-    TESTING.md; KI-12 removed. At 0.1+0 the change lost heavily, so it is
-    reverted (the maintainer, 2026-11-29), and KI-12 is closed as a
-    limit of any plan without increment rather than fixed
+    TESTING.md. At 0.1+0 the change lost heavily, so it is reverted (the
+    maintainer, 2026-11-29), and KI-12 stays in the table as an accepted
+    limit of any plan without increment, with no fix planned
 - **KI-10:**
   - [x] The weakened search's first pass gets the ordinary search's
     rule: each move's search, the first included, and the pass between
@@ -1264,8 +1275,11 @@ deleted only on the maintainer's word.
     evaluation, at depth 0; KI-10 removed
   - [x] The first root move of the first depth is looked at every 65,536
     nodes too, with the first move in the ordering as the move to play if
-    it is cut short. No SPRT proposed, as for item 5 of
-    milestone 7, which changed the same rule; the maintainer decides
+    it is cut short. No SPRT proposed, as for item 5 of milestone 7,
+    which changed the same rule. **Accepted without an SPRT of their own**
+    (the maintainer, 2026-11-29): they were part of the build that passed
+    the SPRT above, measured alone at 0.1+0 they were -12.2 +/- 32.6 Elo
+    (noise; TESTING.md), and the bench count is unchanged
 - [ ] End-of-branch doc drift pass, an independent review, the merge into
   `main`
 
