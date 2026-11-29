@@ -802,6 +802,14 @@ change of move order also gets a test that pins the order.
 7. [x] The table's move tried before the other moves are generated and
    sorted, once checked to be a move the position allows; the order of
    all moves pinned by a test.
+7b. [ ] A staged move picker for the main search, on item 7's
+    `MovePicker`: after the table's move, the captures and promotions
+    are generated and sorted alone, and the quiet moves only if none of
+    those cuts off. The order stays exactly that of `table_move_first`
+    (generation goes piece by piece, so a captures-only and a quiets-only
+    list in the same piece order merge back into it), pinned by the same
+    test, and the node counts stay identical. Added 2026-11-29 after item
+    7 measured no gain on its own.
 8. [ ] Move ordering without the extra fixed-size lists it fills and
    copies at each node, if the profile shows that copying.
 9. [ ] "Is this square attacked by that side?" answered for one side,
