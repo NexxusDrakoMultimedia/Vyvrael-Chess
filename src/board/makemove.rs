@@ -16,6 +16,7 @@ pub struct Undo {
     en_passant: Option<Square>,
     halfmove_clock: u16,
     hash: u64,
+    hashed_en_passant: Option<u8>,
 }
 
 impl Undo {
@@ -66,11 +67,12 @@ impl Position {
             en_passant: self.en_passant,
             halfmove_clock: self.halfmove_clock,
             hash: self.hash,
+            hashed_en_passant: self.hashed_en_passant,
         };
 
         // Take the old en passant and castling keys out of the hash; the new
         // ones go back in once the move has been played.
-        if let Some(file) = self.hashed_en_passant_file() {
+        if let Some(file) = self.hashed_en_passant {
             self.hash ^= zobrist::en_passant(file);
         }
         self.hash ^= zobrist::castling(self.castling);
@@ -124,7 +126,8 @@ impl Position {
             self.fullmove_number = self.fullmove_number.wrapping_add(1);
         }
         // Must come after the side flips: the rule looks at the new mover.
-        if let Some(file) = self.hashed_en_passant_file() {
+        self.hashed_en_passant = self.hashed_en_passant_file();
+        if let Some(file) = self.hashed_en_passant {
             self.hash ^= zobrist::en_passant(file);
         }
 
@@ -147,10 +150,11 @@ impl Position {
     /// The side to move must not be in check, or the result is a position
     /// in which the king can be taken; that is not checked here.
     pub fn make_null_move(&mut self) {
-        if let Some(file) = self.hashed_en_passant_file() {
+        if let Some(file) = self.hashed_en_passant {
             self.hash ^= zobrist::en_passant(file);
         }
         self.en_passant = None;
+        self.hashed_en_passant = None;
         self.halfmove_clock = self.halfmove_clock.saturating_add(1);
         if self.side_to_move == Color::Black {
             self.fullmove_number = self.fullmove_number.wrapping_add(1);
@@ -211,6 +215,7 @@ impl Position {
         self.halfmove_clock = undo.halfmove_clock;
         // `place`/`lift` moved the hash around; the saved value is exact.
         self.hash = undo.hash;
+        self.hashed_en_passant = undo.hashed_en_passant;
         debug_assert!(
             self.is_consistent(),
             "unmake_move: {mv} corrupted the position"

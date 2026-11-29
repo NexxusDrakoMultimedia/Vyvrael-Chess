@@ -20,6 +20,7 @@ them.
 | 7 | Search heuristics (move ordering, transposition table, null move, late move reductions), each accepted by SPRT | `milestone/7-search-heuristics` | done, merged into `main` on 2026-11-28; items 4, 7, 8, 11, 12 and 14 to 16 of its checklist are deferred beyond it. Its strength was measured in Ladder Baseline 3 ([results-0.2.0.md](testing/results-0.2.0.md)) and `UCI_Elo` calibrated again on that ladder's scale |
 | - | Extra features with and after milestone 7 (the [B] items) | within milestone 7, or a branch each | in progress: `Clear Hash`, `hashfull`, `go mate`, `searchmoves` and reverse futility pruning done in milestone 7; the other search features deferred beyond it (see its checklist); pondering and the `tune` tool not started |
 | - | Larger extra features (the [C] items), asked about first | a branch each | not started |
+| - | Queued task 2: benchmark and speed up | `task/2-benchmark` | done, merged into `main` on 2026-11-30: the bench about 55% faster with every node count unchanged; 59.1% against 0.2.0 in 400 games at 10+0.1 ([results-dev-9087760.md](testing/results-dev-9087760.md)) |
 | - | After 0.2.0: the second half of KI-12 and the rest of KI-10 | `task/ki12-ki10` | done, merged into `main`: KI-10 fixed; the overhead change measured and dropped, KI-12 kept as an accepted limit |
 | 8 | Open data tooling | `milestone/8-data` | not started |
 | 9 | Neural evaluation (NNUE) | `milestone/9-nnue` | not started |
@@ -49,7 +50,8 @@ What follows 0.2.0 was confirmed by the maintainer on 2026-11-29:
 6. **The leftovers from 0.2.0** (`task/ki12-ki10`): the second half of
    KI-12 and the rest of KI-10. See "After 0.2.0: KI-12 and KI-10". Done
    on 2026-11-29.
-7. **Queued task 2:** benchmark and speed up.
+7. **Queued task 2:** benchmark and speed up. Planned 2026-11-29: see
+   "Queued work", section 2. Done on 2026-11-30.
 8. **A pass over the deferred small search items** of milestone 7 (items
    4, 7, 8, 11, 12, 14, 15 and 16). How to test them cheaply is proposed
    first and decided by the maintainer before anything is built.
@@ -166,7 +168,7 @@ the release was prepared and wait likewise.
 | # | Issue | Effect today | Fix planned |
 | --- | --- | --- | --- |
 | KI-2 | **FEN parsing rejects inconsistent positions and has no repair mode.** A castling right without its king and rook at home, or an en passant square that does not match a double push, is an error. | Sloppy FENs from other tools (stale castling rights are the usual case) fail to load instead of being corrected. | Later, milestone not fixed yet: an opt-in "repair and warn" mode that drops the bad right or square and reports what it changed. Strict parsing stays the default. To be revisited by milestone 8 at the latest, when third-party data is first read. |
-| KI-8 | **The evaluation is untuned, and its strength is measured for the builds named here only.** The hand-crafted evaluation is tested for correctness (symmetry, material, phase arithmetic); its values and tables are reasoned, not tuned. Milestone 6 measured 0.1.0-alpha.2 on Ladder Baseline 2 (full-strength play did not change from then until milestone 7 began: the bench counted 16,611,416 nodes throughout): between Stockfish 19-1800 and Rodent IV-2000, level with 0.1.0-alpha.1 within the noise ([results-0.1.0-alpha.2.md](testing/results-0.1.0-alpha.2.md)). The same search was measured again for the 0.1.0 release, as an `avx2` build with other openings: level with Rodent IV-2000 and 0.1.0-alpha.2, 56 points lower on the scale, which is the spread between such runs ([results-0.1.0.md](testing/results-0.1.0.md)). After milestone 7 the build of 0.2.0 was measured in Ladder Baseline 3, a round robin of 44 engines with the three earlier builds in it: 19th, level with Tantabus 1.0.2 and Stockfish 19-2400, and it won all twelve games against the earlier builds, which finished level with one another and with Rodent IV-2000 ([results-0.2.0.md](testing/results-0.2.0.md)). That rests on 172 games, four against each opponent, on another ladder's scale than the earlier two measurements. | A measurement holds for its build only: any change to search or evaluation makes it out of date. `UCI_Elo` was calibrated again for the build of 0.2.0, on Ladder Baseline 3's scale (720 to 1670); that too is provisional. | Measured again after queued task 2. Tuning the terms by SPRT follows from milestone 7 on. |
+| KI-8 | **The evaluation is untuned, and its strength is measured for the builds named here only.** The hand-crafted evaluation is tested for correctness (symmetry, material, phase arithmetic); its values and tables are reasoned, not tuned. Milestone 6 measured 0.1.0-alpha.2 on Ladder Baseline 2 (full-strength play did not change from then until milestone 7 began: the bench counted 16,611,416 nodes throughout): between Stockfish 19-1800 and Rodent IV-2000, level with 0.1.0-alpha.1 within the noise ([results-0.1.0-alpha.2.md](testing/results-0.1.0-alpha.2.md)). The same search was measured again for the 0.1.0 release, as an `avx2` build with other openings: level with Rodent IV-2000 and 0.1.0-alpha.2, 56 points lower on the scale, which is the spread between such runs ([results-0.1.0.md](testing/results-0.1.0.md)). After milestone 7 the build of 0.2.0 was measured in Ladder Baseline 3, a round robin of 44 engines with the three earlier builds in it: 19th, level with Tantabus 1.0.2 and Stockfish 19-2400, and it won all twelve games against the earlier builds, which finished level with one another and with Rodent IV-2000 ([results-0.2.0.md](testing/results-0.2.0.md)). That rests on 172 games, four against each opponent, on another ladder's scale than the earlier two measurements. After queued task 2, which changed no node count, an `avx2` build of `9087760` scored 59.1% against that build of 0.2.0 in 400 games (+64 ± 28 Elo, the worth of the speed at 10+0.1), and rated 53 points above it in one Ordo run with Baseline 3's games ([results-dev-9087760.md](testing/results-dev-9087760.md)). | A measurement holds for its build only: any change to search or evaluation makes it out of date. `UCI_Elo` was calibrated again for the build of 0.2.0, on Ladder Baseline 3's scale (720 to 1670); that too is provisional. Its top setting, 1670, was checked after queued task 2 and rated 2 points from its number; the others were not played again. | Tuning the terms by SPRT follows from milestone 7 on. |
 | KI-12 | **A long game without increment, at a clock of a second or less, can be lost on time.** The plan never spends the `Move Overhead` reserve, but what it cannot see (the first depth, the GUI) still comes off the clock, and without an increment nothing puts time back. | Seen once in the soak test (TESTING.md): 1 of 204 games at 1+0 seconds. None at 3+2 or 60+0 seconds, and none in games with an increment; the Lichess bot's games all have one. | None: an accepted limit (the maintainer, 2026-11-29). A plan keeps the reserve longer only by thinking less on every move; taking the overhead off first did that and cost 181.7 +/- 36.8 Elo at 0.1+0 ("Move Overhead taken off first" in TESTING.md). |
 | KI-11 | **The installer does not repair a half-made virtual environment for lichess-bot.** If the first run fails while creating it (seen on the Linux machine when Python's `venv` package was missing), the folder is left without `pip`, and later runs reuse it and fail with "No module named pip". | Installing lichess-bot fails again and again until the folder is removed by hand: delete `venv` inside the lichess-bot folder under the install prefix and run the installer again. Nothing else is lost; `config.yml` is kept elsewhere. | Not scheduled: the maintainer declined a fix for now (2026-11-21). The fix would be to check that `pip` works in an existing environment and recreate it if not. |
 | KI-13 | **A failed rating leaves Ordo's empty output files behind.** When Ordo fails (for example on games that are not connected), `rate.ps1` and `rate.sh` stop with Ordo's status, but the text and CSV files Ordo had already created stay in place, empty. | A stray pair of empty `-ratings.txt` and `.csv` files next to the PGNs after a failed rating; the next run with the same `-Out` overwrites them. Seen in the smoke test (TESTING.md). | Not scheduled: the maintainer decides. A fix would remove the two files when Ordo fails, if the script created them. |
@@ -394,10 +396,12 @@ Constraints that already apply:
 **The calibration is re-measured.** `UCI_Elo` and the engine's Ordo rating
 are measured again after milestone 7 (done on 2026-11-28, on Ladder
 Baseline 3's scale: 720 to 1670, default 1080, through thirteen measured
-settings of two to six plies) and after queued task 2,
+settings of two to six plies) and after queued task 2 (done on
+2026-11-29: `UCI_Elo` 1670 rated where it was calibrated, so the table
+stands; [results-dev-9087760.md](testing/results-dev-9087760.md)),
 because both change the engine's strength. The calibration of 0.1.0 was
 provisional, and the release notes of 0.2.0 say so; that of 0.2.0 is
-provisional until queued task 2.
+provisional too: it holds for the builds measured.
 
 **What scale `UCI_Elo` is on.** The calibration maps `UCI_Elo` to the scale
 of the reference ladder (Ladder Baseline 2 for the calibration of
@@ -425,7 +429,7 @@ annotated, `vX.Y.Z`, and made by the maintainer only.
 | 0.1.0-alpha.1 | after milestone 5 | UCI conformance tests; complete games in `cutechess-cli` at 10+0.1 with no illegal move, crash, stall or time loss; KI-3 and KI-7 fixed; `Move Overhead`; `docs/LICHESS.md`. Strength unmeasured. **Released 2026-11-21.** |
 | 0.1.0-alpha.2 | after queued task 1 | The options `Seed` and `Variety` and the `bench` command, with their tests and docs; the three gates green; complete games in `cutechess-cli` as for alpha.1. Still an alpha: `UCI_Elo` is not calibrated, and the only measurement is the snapshot of alpha.1, which its notes may cite as such because full-strength play is unchanged. Plain builds made by hand. **Released 2026-11-22.** |
 | 0.1.0 | after milestone 6 | The scripts documented and smoke-tested; `UCI_Elo` calibrated; KI-8 measured for the build released; a measured Ordo rating against the ladder in the release notes. The calibration and the rating are provisional: they are for the build measured. The first release with binaries built by a workflow, in the `avx2` primary build and the plain build (see "Release artifacts" and [RELEASING.md](RELEASING.md)). **Released 2026-11-23**, built by the release workflow ([results-0.1.0.md](testing/results-0.1.0.md)). |
-| 0.2.0 | after milestone 7 | The search heuristics, each accepted by SPRT. The first release with the optional `pext` build beside `avx2` and plain (see "Release artifacts"). `UCI_Elo` and the Ordo rating measured again, and release notes that say the 0.1.0 calibration was provisional. They are measured once more after queued task 2. **Released 2026-11-29**, built by the release workflow from the tag `v0.2.0` (six binaries; [results-0.2.0.md](testing/results-0.2.0.md)). |
+| 0.2.0 | after milestone 7 | The search heuristics, each accepted by SPRT. The first release with the optional `pext` build beside `avx2` and plain (see "Release artifacts"). `UCI_Elo` and the Ordo rating measured again, and release notes that say the 0.1.0 calibration was provisional. They were measured once more after queued task 2 ([results-dev-9087760.md](testing/results-dev-9087760.md)). **Released 2026-11-29**, built by the release workflow from the tag `v0.2.0` (six binaries; [results-0.2.0.md](testing/results-0.2.0.md)). |
 
 Later minor versions follow milestones 8, 9 and 10. When 1.0.0 comes, and
 whether there are further alphas, is the maintainer's call.
@@ -486,8 +490,10 @@ What the builds depend on:
   [`proposals/release-workflow.md`](proposals/release-workflow.md));
   that change ran for the first time with the tag of 0.2.0, on
   2026-11-28 (UTC), and built the two `pext` files of that release.
-- The benchmark of queued task 2 measures the three builds against each
-  other on both of the maintainer's machines.
+- The benchmark of queued task 2 measured the three builds on both of the
+  maintainer's machines ([testing/bench-history.md](testing/bench-history.md)):
+  `pext` is the fastest on both, 7% above plain on the Windows workstation
+  and 3% on the Linux machine.
 
 ## Testing tooling (before milestone 6)
 
@@ -600,6 +606,11 @@ Results recorded so far:
   ([`ladder-Baseline-3.md`](testing/ladder-Baseline-3.md), with its two
   ratings files), 172 games, four against each opponent, rated on that
   ladder's scale.
+- [`results-dev-9087760.md`](testing/results-dev-9087760.md): the
+  measurement after queued task 2 (KI-8), an `avx2` build of `9087760`:
+  a head to head of 400 games against the build of 0.2.0, a gauntlet
+  against eight of Baseline 3's engines and a check of `UCI_Elo` 1670,
+  rated with Baseline 3's games.
 - The `UCI_Elo` calibrations and the check of the first are recorded in
   TESTING.md ("Calibration of `UCI_Elo` (0.1.0-alpha.2, 2026-11-22)" and
   "Calibration of `UCI_Elo` (0.2.0, 2026-11-28)") rather than in a results
@@ -719,7 +730,7 @@ ordering, the transposition table and the other search heuristics exist and
 have each passed an SPRT, so this task measures and speeds up the search as
 it will really be, not one that is slow mainly for lack of them.
 
-- [ ] **Baseline, reported before any change:** perft speed on the
+- [x] **Baseline, reported before any change:** perft speed on the
   reference positions; `bench` over 30 to 50 positions (opening,
   middlegame, endgame, tactical); the build settings in use (wanted:
   opt-level 3, `lto = "fat"`, one codegen unit, `panic = "abort"`; never
@@ -727,25 +738,169 @@ it will really be, not one that is slow mainly for lack of them.
   of "Release artifacts" compared, with how to make each described in the
   docs); a profile of `bench` on Linux
   with the ten hottest functions.
-- [ ] **The usual causes, in this order, as the profile points:**
+- [x] **The usual causes, in this order, as the profile points:**
   allocation or cloning in the hot path; copy-make on a large position;
   move generation; evaluation recomputed at every node instead of updated;
   the transposition table (its size, its replacement rule, how it is
   probed); how often the clock is read;
   quiescence search; debug assertions or bounds checks left in release.
-- [ ] **One change per commit, with bench nodes and speed before and
+- [x] **One change per commit, with bench nodes and speed before and
   after** in the message. A pure speed change keeps the bench node count
   identical; if the count changes it is a search change: stop and explain.
-- [ ] **Search changes** (move ordering, pruning, reductions, evaluation)
+- [x] **Search changes** (none were made in this task: every commit kept
+  the node counts; move ordering, pruning, reductions, evaluation)
   go in separate, clearly labelled commits and are not called stronger.
   The heuristics of milestone 7 are done by then; anything further found
   here follows the same rule, one feature per commit, each accepted only by
   an SPRT.
-- [ ] `docs/testing/bench-history.md`: a row per commit (commit, change,
+- [x] `docs/testing/bench-history.md`: a row per commit (commit, change,
   nodes, speed, perft speed). Bench and perft stay fast enough for CI.
-- [ ] Report: speed before and after, the hotspots and what changed for
+- [x] Report: speed before and after, the hotspots and what changed for
   each, which commits are pure speed and which change the search, and what
   to SPRT next.
+
+Chunk order (branch `task/2-benchmark`, planned 2026-11-29 from a
+read-only survey of the code; confirmed by the maintainer the same day,
+with three decisions: the new bench has **40 hand-picked positions**,
+about ten each of opening, middlegame, endgame and tactical, each with its
+source noted; **the old seven positions stay** as a quick set, so that
+28,175 can still be checked; the profile is taken with **`perf` on the
+Linux machine**, from a committed `profiling` profile). One
+commit each, with its tests and docs. Every speed commit gives the bench
+nodes and speed before and after in its message and adds a row to
+`testing/bench-history.md`; if a node count moves, the work stops and the
+change is treated as a search change.
+
+**A. Baseline, before any change to the engine:**
+
+1. [x] TESTING.md: the timing method for every row from now on. One build
+   kind per comparison (plain, `avx2` or `pext`, and the same toolchain),
+   an idle machine (no match running), runs of a second or more, five runs
+   with the median and the spread. Most rows so far are single runs of a
+   bench that takes about 9 ms, which is noise.
+2. [x] A larger bench: 30 to 50 positions (opening, middlegame, endgame,
+   tactical), none taking more than about a fifth of the nodes, at a depth
+   that takes one to five seconds. It is a new workload, not a search
+   change, so it needs no SPRT, but it gives a new pinned node count: the
+   commit names the old count (28,175) and the new one, and the docs that
+   use the count as the "nothing changed" check say which set they mean.
+   The pinned tests stay fast enough for CI.
+3. [x] Perft speed on the reference positions (the start position,
+   Kiwipete and positions 3 to 5), both with make/unmake and with
+   `--copy-make`, which is what the search uses.
+4. [x] The three release builds (plain, `avx2`, `pext`) compared on both
+   machines, bench and perft, with identical node counts; how to make each
+   is written down. Never `target-cpu=native` in committed configuration.
+5. [x] A profile of the new bench on the Linux machine (`perf`), with the
+   ten hottest functions, and the counts that decide the order of part B:
+   quiescence nodes as a share of all nodes, evaluations and check tests
+   per node, how often the table's move cuts. Taken from a build with line
+   tables (a `profiling` profile that inherits `release`, if the
+   maintainer agrees), checked to give the same node counts.
+
+**B. Pure speed changes**, in the order the profile points to. The order
+below is what the survey of the code expected; the profile (TESTING.md,
+"Profiling") confirms items 6 and 7 first (move ordering is 46% of the
+time, `captures_first` alone 34%), then the evaluation (12%, items 11
+and 12) and the attack test (6%, item 9). Evaluations and check tests
+per node were not counted: the time shares settle the order instead.
+The profile taken again after items 6 to 7c sets the order of the rest:
+item 8 first (most of `tactical_first`'s 16.7% is filling fixed-size
+buffers, not sorting), then the evaluation (16.9%, items 11 and 12, with
+the material and phase counts kept rather than recounted as a candidate),
+then the attack test (8.0%, item 9). Each
+keeps every node count (the new bench, the old 28,175 and perft); a
+change of move order also gets a test that pins the order.
+
+6. [x] Quiescence sorts only the captures and promotions it will search,
+   not every move (`captures_first`, outside check).
+7. [x] The table's move tried before the other moves are generated and
+   sorted, once checked to be a move the position allows; the order of
+   all moves pinned by a test.
+7b. [x] A staged move picker for the main search, on item 7's
+    `MovePicker`: after the table's move, the captures and promotions
+    are generated and sorted alone, and the quiet moves only if none of
+    those cuts off. The order stays exactly that of `table_move_first`
+    (generation goes piece by piece, so a captures-only and a quiets-only
+    list in the same piece order merge back into it), pinned by the same
+    test, and the node counts stay identical. Added 2026-11-29 after item
+    7 measured no gain on its own.
+7c. [x] Quiescence out of check generates only the captures and
+    promotions (`noisy_moves`) where it has not generated every move
+    already for the stalemate test; the order of the moves it tries is
+    unchanged, pinned by a test. Added 2026-11-29 after item 7b.
+8. [x] Quiescence out of check without the extra fixed-size lists: the
+   quiet moves are dropped from its list in place and `QuiescencePicker`
+   hands out the captures and promotions one at a time in exactly the
+   order of the stable sort, pinned by the order test; the node counts
+   stay identical. (`tactical_first`'s 16.7% in the profile was mostly
+   filling those lists.)
+8b. [ ] The main search's `MovePicker` and quiescence in check
+    (`sorted_counting`) without the fixed-size buffer they fill and copy,
+    if the next profile shows that copying. Added 2026-11-29 after item 8.
+9. [x] ~~"Is this square attacked by that side?" answered for one side,
+   stopping at the first attacker, instead of building every attacker.~~
+   Measured and dropped (2026-11-29): `is_attacked_by` looking at one
+   side's pieces, leapers first and stopping at the first attacker, and
+   `in_check` through it, gave the same answers (tested against the full
+   attacker set on every square in over 4,000 positions) and no gain:
+   -0.4% and -0.1% (five runs alternating with `135028c`, twice). After
+   a legal move the king is usually not attacked, so every check runs to
+   the end and the sliders, the costly part, are looked up anyway. The
+   change that would save them is not asking: legality from pins and
+   checkers, medium risk, to be asked about first.
+10. [x] ~~Whether the side to move is in check worked out once per node
+    and passed down, instead of two or three times.~~ Measured and dropped
+    (2026-11-29): the same nodes, but 0.9% and 2.0% slower (five runs
+    alternating with `1ea25a0`, twice). The test sat last in each
+    condition, after the cheap ones, so many nodes never asked it; working
+    it out at the start of every node adds that work back.
+11. [x] ~~The evaluation in one pass over the pieces instead of three,
+    with exactly the same result.~~ Measured and dropped (2026-11-29):
+    both ways of doing it gave the same scores and no gain. One pass over
+    the twelve sets of pieces was 3.0% and 1.5% slower (five runs
+    alternating with `47006bb`, twice); one walk over the occupied squares
+    adding each piece's value and phase weight, without counting, was
+    1.2% faster and 0.4% slower. What a single pass can save (the counts,
+    3.1% of the profile, and part of the board lookups) is about the
+    size of the noise; the rest of the evaluation's 16.9% is work any
+    recount does. Keeping material, phase and piece-square sums up to
+    date move by move is the change that would remove it: medium risk,
+    to be asked about first.
+12. [x] Evaluated at most once per node: reverse futility pruning and the
+    null move share one evaluation.
+13. [x] Smaller items only if the profile shows them: bounds checks in the
+    attack tables and Zobrist keys, the way the clock is counted, the size
+    of a position (208 bytes before this item, copied at every node). Done for the one the
+    profile showed, `hashed_en_passant_file` (2.2%): the position keeps the
+    en passant file its hash includes, so moves made after a double push
+    do not decide its legality again; perft 6 to 9% faster, the bench
+    unchanged within its spread. The others did not show in the profile
+    and were left alone.
+
+Medium-risk items wait until the profile shows they are needed, each
+asked about first: legality by pins and checkers before making a move, and
+an evaluation updated move by move. `unsafe`, profile-guided optimisation
+and a change to the CI workflow are asked about first too.
+
+**C. Search changes found on the way**, not made here: each later on its
+own, accepted only by an SPRT. Candidates so far: buckets of slots in the
+transposition table with depth- and age-based replacement; the table
+probed in quiescence; another interval for reading the clock (the same
+nodes at a fixed depth, but another depth reached in a timed game).
+
+**D. End of the branch:**
+
+14. [x] `UCI_Elo` and the strength measured again, as KI-8 and the
+    calibration say (after queued task 2): the matches are the
+    maintainer's, the commands given with `-DryRun` first. Done
+    2026-11-29 ([results-dev-9087760.md](testing/results-dev-9087760.md)):
+    59.1% against 0.2.0 in 400 games, +64 ± 28 Elo; `UCI_Elo` 1670 rated
+    where it was calibrated, so the table stays.
+15. [x] Docs drift pass, an independent review, the merge into `main`,
+    and the report above. Done 2026-11-30: the review of the whole
+    branch (six areas, each finding checked by three skeptics) found one
+    gap in TESTING.md and nothing in the code.
 
 ### 3. Extra features and QoL (requested 2026-11-27)
 

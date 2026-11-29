@@ -35,9 +35,9 @@ dependencies, so the engine binary stays small and builds fast.
 | `rng` | implemented | The only source of randomness: `Rng` (SplitMix64) with `Rng::new`, `Rng::from_state`, `Rng::stream`, `next_u64`, `next_u32` and `next_below`; `DEFAULT_SEED`; the stream indices in `rng::stream`; `entropy_seed` and `SEED_MAX`; `mix64`. |
 | `board` | implemented | Board representation: `Color`, `Square`, `PieceKind`, `Piece`, `Bitboard`, `CastlingRights`, `Move`, `Position`, FEN parsing, validation and serialisation, Zobrist keys (`board::zobrist`), the position hash, make/unmake, coordinate-notation move parsing and a text diagram (`Position::diagram`). |
 | `attacks` | implemented | Attack tables: knight, king and pawn tables, slider attacks by ray scanning, and magic bitboards for bishops, rooks and queens. |
-| `movegen` | implemented | Move generation: `MoveList`, `pseudo_legal_moves` (all pieces, pawns and castling) and `legal_moves`. `find_legal_move` and `find_san_move` turn outside text (UCI notation, standard algebraic notation) into a legal move or nothing. |
+| `movegen` | implemented | Move generation: `MoveList`, `pseudo_legal_moves` (all pieces, pawns and castling), its two parts `noisy_moves` (captures, en passant included, and promotions) and `quiet_moves` (the rest), each in the full list's order, `is_pseudo_legal` (whether one move is among them, its kind included, without generating the rest) and `legal_moves`. `find_legal_move` and `find_san_move` turn outside text (UCI notation, standard algebraic notation) into a legal move or nothing. |
 | `cli` | implemented | Command line of the binary: engine identification, `perft`, `eval`, `search`, `bench`, `suite`, `help`. |
-| `bench` | implemented | `bench(depth)`, `BenchResult`, `BENCH_POSITIONS`, `BENCH_DEPTH`: a fixed full-strength search workload whose node count is pinned. |
+| `bench` | implemented | `bench(depth)`, `bench_with_hash`, `bench_positions`, `BenchResult`, `BENCH_POSITIONS`, `BENCH_DEPTH`, and the quick bench (`quick_bench`, `QUICK_POSITIONS`, `QUICK_DEPTH`): fixed full-strength search workloads whose node counts are pinned. |
 | `epd` | implemented | `EpdRecord::parse` reads one line of an EPD file (a position and its operations, such as `bm`, `am` and `id`), for test suites. The position is checked as strictly as a FEN. |
 | `suite` | implemented | `suite::run` searches every record of an EPD test suite for a depth, a node count or a time (`SuiteLimit`) and reports whether the move played is a `bm` move and not an `am` move; `suite::solve` does one line. A quick check of the search, not a measure of strength. |
 | `perft` | implemented | `perft`, `divide` and `perft_copy_make`: node counting for testing move generation. |
@@ -159,14 +159,19 @@ from `board`.
   That covers pins on either pawn, both pawns leaving the rank at once, and a
   check the capture does not answer. The test only runs when an en passant
   square exists and a pawn stands beside it, so it costs nothing in ordinary
-  positions. `Position::en_passant()`
+  positions. The position keeps the file its hash includes
+  (`hashed_en_passant`), worked out once when the double push is made, so
+  that each move made from it takes the key out of the hash without
+  deciding legality again; `is_consistent()` checks that the kept file is
+  what the rule gives. `Position::en_passant()`
   itself always reports the square after a double push, as FEN does.
 - **Make/unmake** (`makemove.rs`): `Position::make_move(mv)` plays a move in
   place and returns an `Undo`; `Position::unmake_move(mv, undo)` takes it
   back and restores the position exactly, including counters and hash. The
   `Undo` holds only what a move destroys and cannot be recomputed: the
   captured piece, the previous castling rights, en passant square and
-  halfmove clock, and the previous hash. Returning it to the caller (rather
+  halfmove clock, the previous hash, and the en passant file that hash
+  included (`hashed_en_passant`). Returning it to the caller (rather
   than keeping a history stack inside `Position`) keeps `Position` a plain
   value with no heap allocation; a caller that unmakes moves keeps its own
   stack. `Undo` is
@@ -311,7 +316,10 @@ on this square attack?".
   `can_capture_king` are built on it.
 
 - **`MoveList`** (`movegen/list.rs`): a fixed array of 256 moves on the
-  stack with a length, dereferencing to a slice. Generation runs millions of
+  stack with a length, dereferencing to a slice. `as_mut_slice` lends the
+  moves for reordering in place and `retain` drops moves in place,
+  keeping the order of the rest, so a caller can filter or reorder a list
+  without copying it into another. Generation runs millions of
   times per second in search, so it must not allocate. The largest known
   number of legal moves in any position with material a game can produce is
   218; 256 leaves room for pseudo-legal extras. FEN validation rejects
@@ -321,10 +329,25 @@ on this square attack?".
 
 - **Pseudo-legal generation** (`movegen/pseudo.rs`): `pseudo_legal_moves`
   lists every move that follows the pieces' movement rules, without yet
-  asking whether it leaves the mover's king attacked. Each piece type has its
+  asking whether it leaves the mover's king attacked. `is_pseudo_legal`
+  answers for one move whether `pseudo_legal_moves` would list it, its
+  kind included (pawns in `pawns.rs`, castling by generating the castling
+  moves), so that the search can try a move from the transposition table
+  safely; a test checks the two agree on every encodable move in over
+  5,000 positions. Each piece type has its
   own small generator. A move to an enemy-occupied square is a `Capture`,
   otherwise `Quiet`; squares holding the mover's own pieces are masked out
   first. Every piece type, all pawn moves and castling are generated.
+  `noisy_moves` and `quiet_moves` generate only the captures and
+  promotions, or only the other moves, so that the main search can sort
+  the captures before it pays for the quiet moves. Every generator goes
+  over the same pieces and squares in the same order whatever it is asked
+  for and only leaves out the moves it is not asked for (a piece's
+  targets are the enemy pieces, or the empty squares, instead of every
+  square but its own pieces'; pawn pushes and castling are quiet, the
+  other pawn moves noisy), so each is exactly its part of
+  `pseudo_legal_moves` in that list's order, which a test checks in the
+  same 5,000 and more positions.
 
 - **Pawns** (`movegen/pawns.rs`) have their own generator because their
   moves depend on colour and they move and capture differently. Pushes are
@@ -481,23 +504,34 @@ time, each accepted by an SPRT.
   so once a move reaches `beta` the rest are not examined.
   - The search is **fail-soft**: a result outside the window is a bound on the
     true value. The root searches with the full window, so its score is exact.
-  - Moves are taken straight from `pseudo_legal_moves`, played on a copy of
-    the position, and skipped if they leave the king capturable. The search
+  - Moves are the pseudo-legal ones (at the root from
+    `pseudo_legal_moves`, below it in stages from `MovePicker`, see
+    below), played on a copy of the position, and skipped if they leave
+    the king capturable. The search
     never modifies the position it is given ("copy-make"); see the
     make/unmake discussion under "Board representation" for why.
   - A node with no legal move scores `mated_in(ply)` if in check and `DRAW`
     otherwise, so stalemate is never mistaken for a win.
   - At depth 0 the quiescence search takes over (below), so positions are
     not judged in the middle of an exchange.
-  - The transposition table's move for the position is searched first,
-    if it has one: the move that was best in an earlier, usually
-    shallower, search (at the root, the best move of the iteration
-    before). Then captures and promotions, most valuable victim first and
-    by the cheapest attacker among equals (`ordering.rs`, the order
-    quiescence has used from the start); then the quiet moves, the two **killer moves** of the ply first and
-    the rest in generation order; and last come the captures and promotions that lose material
-    by the static exchange evaluation, such as queen takes defended pawn.
-    Ordering does not change the value alpha-beta
+  - The transposition table's move for the position is searched first, if it
+    has one: the move that was best in an earlier, usually shallower, search
+    (at the root, the best move of the iteration before). Then captures and
+    promotions, most valuable victim first and by the cheapest attacker
+    among equals (`ordering.rs`, the order quiescence has used from the
+    start); then the quiet moves, the two **killer moves** of the ply first
+    and the rest in generation order; and last come the captures and
+    promotions that lose material by the static exchange evaluation, such as
+    queen takes defended pawn. Below the root the moves are handed out in
+    stages (`MovePicker` in `search/ordering.rs`): the table's move is tried
+    before the other moves are generated, once `is_pseudo_legal` has shown
+    the position has it, so a cutoff by it costs no generation or sort. The
+    picker then generates and sorts only the captures and promotions
+    (`noisy_moves`), tries the killers, each once `is_pseudo_legal` shows it
+    is a quiet move of the position, and generates the quiet moves
+    (`quiet_moves`) only after both; a cutoff at any stage saves the later
+    ones. The root generates and orders every move first. The order is the
+    same either way. Ordering does not change the value alpha-beta
     returns, only how much of the tree it has to look at. The history
     heuristic was tried in milestone 7 and deferred (see
     [ROADMAP.md](ROADMAP.md)): quiet moves after the killers stay in
@@ -574,7 +608,10 @@ time, each accepted by an SPRT.
     beta. Not in check and not when beta is a mate score. It is tried
     before the null move, which needs a search to say much the same of
     positions that are less clear, and like it is not exact. `bench 8`
-    counts 406,707 nodes with it, from 689,789.
+    counts 406,707 nodes with it, from 689,789. The two share the
+    position's static evaluation: whichever needs it first works it out
+    and the other reads it (a local `Option<Score>` that lives for one
+    node, filled by `Search::static_eval`), so a position is evaluated at most once for both.
   - **Correctness is tested against plain minimax**, which has no pruning to
     get wrong: on nine positions, two or three plies deep, the two must return
     the same score, and the move alpha-beta names must lead to that score.
@@ -737,7 +774,12 @@ time, each accepted by an SPRT.
     bitboards comes first: when the king is not in check, a pawn or knight
     that shares no rank, file or diagonal with its own king cannot be pinned,
     so one with a square to go to proves there is a legal move. Moves are
-    generated for the test only when no such piece exists.
+    generated for the test only when no such piece exists. Otherwise, out
+    of check, only the captures and promotions are generated
+    (`noisy_moves`), since only they can be tried; the moves already
+    generated for the stalemate test are used as they are. Either way the
+    captures and queen promotions come out in the same order, so the
+    positions visited are the same.
   - Of the draw rules only insufficient material is checked here, because a
     capture can leave bare kings. Captures cannot repeat a position and they
     restart the fifty-move clock. The quiet moves that get out of a check can
@@ -751,7 +793,13 @@ time, each accepted by an SPRT.
     resolve, against 3,067 with this ordering, for the same value wherever
     both finished. So unlike the move ordering of the main search, which
     milestone 7 added by SPRT, this ordering is part of the core: without
-    it the search does not finish.
+    it the search does not finish. Out of check the moves that are not
+    captures or queen promotions are dropped from the list in place, and
+    `QuiescencePicker` hands the rest out one at a time: each time the
+    first of those left with the highest key, moved to the front of the
+    others. That is exactly the order of a stable sort, without filling a
+    sort buffer, and a node that cuts off on its first move orders nothing
+    more. In check every move is sorted once.
   - **Captures that lose material are left out** when the side to move is
     not in check (since milestone 7): those whose static exchange
     evaluation is below 0. Standing pat already says the position may be
@@ -965,10 +1013,14 @@ and option is listed in [UCI.md](UCI.md).
 
 - **Bench** (`bench.rs`): `bench(depth)` searches the fixed positions of
   `BENCH_POSITIONS` to `depth` at full strength, each as a new search with
-  iterative deepening and no time limit, and returns the nodes visited and
-  the time taken. Nothing random is involved, so the node count is a
-  function of the search alone; `tests/bench.rs` pins it at
-  `BENCH_DEPTH`.
+  iterative deepening, no time limit and a new transposition table of the
+  default size (`bench_with_hash` takes another size), and returns the
+  nodes visited and the time taken. Nothing random is involved, so the
+  node count is a function of the search alone; `tests/bench.rs` pins it
+  at `BENCH_DEPTH` (9, over forty positions), and also pins the count of
+  `quick_bench`: `QUICK_POSITIONS`, the seven positions of the bench
+  before queued task 2, at `QUICK_DEPTH` (4). `bench_positions` runs the
+  same workload over any list of positions.
 
 ## How search, evaluation and UCI fit together
 

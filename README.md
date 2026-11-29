@@ -36,7 +36,11 @@ futility pruning, each accepted by an SPRT against the search before
 it. On the project's own opponent ladder it finished 19th of 44 engines,
 well above 0.1.0 and its alphas, which played in the same round robin:
 an ordering rather than an Elo, in
-[docs/testing/results-0.2.0.md](docs/testing/results-0.2.0.md). See [docs/ROADMAP.md](docs/ROADMAP.md) for the milestone plan
+[docs/testing/results-0.2.0.md](docs/testing/results-0.2.0.md). Queued
+task 2 then made the search about 55% faster without changing the moves
+it plays at a fixed depth; at 10+0.1 that scored 59% against 0.2.0 over
+400 games, a comparison of two builds rather than a rating
+([docs/testing/results-dev-9087760.md](docs/testing/results-dev-9087760.md)). See [docs/ROADMAP.md](docs/ROADMAP.md) for the milestone plan
 and [CHANGELOG.md](CHANGELOG.md) for what has landed.
 
 ## Build and run

@@ -28,7 +28,7 @@
 
 use super::see::{exchange_value, see};
 use crate::board::{Move, MoveKind, PieceKind, Position, Square};
-use crate::movegen::MoveList;
+use crate::movegen::{MoveList, is_pseudo_legal, noisy_moves, quiet_moves};
 
 /// A rank for "how much is this piece worth", used only to compare captures.
 const fn worth(kind: PieceKind) -> i32 {
@@ -160,9 +160,28 @@ fn priority_by_exchange(pos: &Position, mv: Move) -> i32 {
 }
 
 /// The moves of `moves`, most promising capture first, by what is taken
-/// alone. The order of the quiescence search.
+/// alone. The order of the quiescence search in check.
 pub(super) fn captures_first(pos: &Position, moves: &MoveList) -> MoveList {
-    sorted_by(moves, |mv| priority(pos, mv))
+    sorted_by(moves.iter().copied(), |mv| priority(pos, mv))
+}
+
+/// Whether quiescence search looks at `mv` when not in check: captures (en
+/// passant and capturing promotions included) and promotions to a queen.
+pub(super) fn is_tactical(mv: Move) -> bool {
+    mv.is_capture() || mv.promotion() == Some(PieceKind::Queen)
+}
+
+/// The tactical moves of `moves` ([`is_tactical`]) in the order of
+/// [`captures_first`], without the others, by a stable sort: the order in
+/// which [`QuiescencePicker`] hands out the moves the quiescence search
+/// tries out of check, kept for the tests that pin that order. Since the
+/// sort is stable, the order is exactly that of [`captures_first`] with
+/// the other moves taken out.
+#[cfg(test)]
+pub(super) fn tactical_first(pos: &Position, moves: &MoveList) -> MoveList {
+    sorted_by(moves.iter().copied().filter(|&mv| is_tactical(mv)), |mv| {
+        priority(pos, mv)
+    })
 }
 
 /// The moves of `moves` as the main search tries them when it knows no
@@ -183,7 +202,7 @@ pub(super) fn losing_captures_last(pos: &Position, moves: &MoveList) -> MoveList
 /// has it and it is a quiet move here: one that is a capture here keeps
 /// its place among the captures.
 fn killers_after_captures(pos: &Position, moves: &MoveList, killers: Killers) -> MoveList {
-    sorted_by(moves, |mv| {
+    sorted_by(moves.iter().copied(), |mv| {
         let key = priority_by_exchange(pos, mv);
         if key == -1 {
             killers.key(mv).unwrap_or(key)
@@ -199,23 +218,36 @@ fn killers_after_captures(pos: &Position, moves: &MoveList, killers: Killers) ->
 /// so the result is fully determined by the position. It is an insertion
 /// sort on the stack, which suits the few dozen moves a position has and
 /// allocates nothing.
-fn sorted_by(moves: &MoveList, key: impl Fn(Move) -> i32) -> MoveList {
+fn sorted_by(moves: impl Iterator<Item = Move>, key: impl Fn(Move) -> i32) -> MoveList {
+    sorted_counting(moves, key).0
+}
+
+/// [`sorted_by`], and how many of the moves have a key of 0 or more: they
+/// are the first ones of the result.
+fn sorted_counting(
+    moves: impl Iterator<Item = Move>,
+    key: impl Fn(Move) -> i32,
+) -> (MoveList, usize) {
     let filler = Move::new(Square::A1, Square::A1, MoveKind::Quiet);
     let mut sorted = [(0i32, filler); MoveList::CAPACITY];
-    for (count, &mv) in moves.iter().enumerate() {
+    let mut count = 0;
+    let mut not_negative = 0;
+    for mv in moves {
         let key = key(mv);
+        not_negative += usize::from(key >= 0);
         let mut slot = count;
         while slot > 0 && sorted[slot - 1].0 < key {
             sorted[slot] = sorted[slot - 1];
             slot -= 1;
         }
         sorted[slot] = (key, mv);
+        count += 1;
     }
     let mut ordered = MoveList::new();
-    for &(_, mv) in &sorted[..moves.len()] {
+    for &(_, mv) in &sorted[..count] {
         ordered.push(mv);
     }
-    ordered
+    (ordered, not_negative)
 }
 
 /// The moves of `moves` in the order the main search tries them: `first`
@@ -245,6 +277,221 @@ pub(super) fn table_move_first(
         ordered.push(mv);
     }
     ordered
+}
+
+/// The moves the quiescence search tries, handed out one at a time: in
+/// check every move, in the order of [`captures_first`]; out of check the
+/// tactical moves alone ([`is_tactical`]), in the order of
+/// `tactical_first` (a stable sort, kept for the tests).
+///
+/// Out of check the other moves are dropped from the list in place, and
+/// each move handed out is the first of those left with the highest
+/// [`priority`], moved to the front of the rest so that the others keep
+/// their order. That is exactly the order of the stable sort, without its
+/// buffer of [`MoveList::CAPACITY`] entries, and a search that stops after
+/// the first move or two, as it usually does, never orders the rest. The
+/// keys are worked out again at each pick: they are two board lookups,
+/// and the lists are short. In check, where every pseudo-legal move is
+/// generated, they are sorted once with [`captures_first`].
+pub(super) struct QuiescencePicker<'a> {
+    pos: &'a Position,
+    moves: MoveList,
+    /// How many moves have been handed out: they are the first ones.
+    next: usize,
+    /// Whether `moves` is sorted already (in check).
+    sorted: bool,
+}
+
+impl<'a> QuiescencePicker<'a> {
+    /// A picker for `moves`, the moves of `pos` (all of them, or out of
+    /// check at least its tactical ones, in generation order).
+    pub(super) fn new(pos: &'a Position, mut moves: MoveList, in_check: bool) -> Self {
+        if in_check {
+            moves = captures_first(pos, &moves);
+        } else {
+            moves.retain(is_tactical);
+        }
+        QuiescencePicker {
+            pos,
+            moves,
+            next: 0,
+            sorted: in_check,
+        }
+    }
+}
+
+impl Iterator for QuiescencePicker<'_> {
+    type Item = Move;
+
+    fn next(&mut self) -> Option<Move> {
+        let pos = self.pos;
+        let rest = self.moves.as_mut_slice().get_mut(self.next..)?;
+        let (&first, others) = rest.split_first()?;
+        if !self.sorted {
+            let mut best = 0;
+            let mut best_key = priority(pos, first);
+            for (index, &mv) in others.iter().enumerate() {
+                let key = priority(pos, mv);
+                // Strictly higher: among equals the first one wins.
+                if key > best_key {
+                    (best, best_key) = (index + 1, key);
+                }
+            }
+            rest[..=best].rotate_right(1);
+        }
+        let mv = rest[0];
+        self.next += 1;
+        Some(mv)
+    }
+}
+
+/// The moves of a position in exactly the order of [`table_move_first`],
+/// produced in stages as the search asks for them: the main search's move
+/// order.
+///
+/// 1. **The table's move**, once [`is_pseudo_legal`] has shown that the
+///    position has it, before anything is generated.
+/// 2. **The captures and promotions that do not lose material**, most
+///    promising first: only the captures and promotions are generated
+///    ([`noisy_moves`]) and sorted, the losing ones kept for the end.
+/// 3. **The killer moves**, the newer first, each once it is shown to be
+///    a quiet move the position has, still without generating the quiet
+///    moves.
+/// 4. **The other quiet moves**, now generated ([`quiet_moves`]), in
+///    generation order.
+/// 5. **The captures and promotions that lose material.**
+///
+/// A move handed out at one stage is passed over at the later ones. The
+/// order is that of [`table_move_first`] because its keys keep these
+/// groups apart (the keys are 2 and up for captures and promotions that do
+/// not lose material, 1 and 0 for the killers, -1 for the other quiet
+/// moves, and 1,000 below the usual key for those that lose material),
+/// each group is sorted the same way, and the two generators give the
+/// moves in the order of the full list. A cutoff in one stage saves the
+/// generating and sorting of the later ones.
+///
+/// The killer moves are fixed when the picker is made, as the order
+/// before it fixed them. The search changes a ply's killers only at a
+/// cutoff at that ply, which ends its loop (the verification of a null
+/// move, at the same ply, is over before the loop begins), so they cannot
+/// change while the picker is in use.
+pub(super) struct MovePicker<'a> {
+    pos: &'a Position,
+    /// The table's move, if the position has it.
+    first: Option<Move>,
+    killers: Killers,
+    stage: Stage,
+    /// The captures and promotions, sorted, and how many of them come
+    /// first (those that do not lose material), once they are needed.
+    noisy: Option<(MoveList, usize)>,
+    /// The quiet moves, once they are needed.
+    quiets: Option<MoveList>,
+    /// How far the current stage has got.
+    index: usize,
+}
+
+/// The stages of a [`MovePicker`], in order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stage {
+    Table,
+    Good,
+    Killers,
+    Quiets,
+    Losing,
+    Done,
+}
+
+/// Whether `mv` captures or promotes: a move of [`noisy_moves`].
+fn is_noisy(mv: Move) -> bool {
+    mv.is_capture() || mv.promotion().is_some()
+}
+
+impl<'a> MovePicker<'a> {
+    /// A picker for the moves of `pos`, `first` (the table's move) first
+    /// if the position has it, then the order of
+    /// [`killers_after_captures`].
+    pub(super) fn new(pos: &'a Position, first: Option<Move>, killers: Killers) -> Self {
+        MovePicker {
+            pos,
+            first: first.filter(|&mv| is_pseudo_legal(pos, mv)),
+            killers,
+            stage: Stage::Table,
+            noisy: None,
+            quiets: None,
+            index: 0,
+        }
+    }
+}
+
+impl Iterator for MovePicker<'_> {
+    type Item = Move;
+
+    fn next(&mut self) -> Option<Move> {
+        let pos = self.pos;
+        loop {
+            match self.stage {
+                Stage::Table => {
+                    self.stage = Stage::Good;
+                    if self.first.is_some() {
+                        return self.first;
+                    }
+                }
+                Stage::Good => {
+                    let (noisy, good) = self.noisy.get_or_insert_with(|| {
+                        sorted_counting(noisy_moves(pos).iter().copied(), |mv| {
+                            priority_by_exchange(pos, mv)
+                        })
+                    });
+                    if let Some(&mv) = noisy.as_slice()[..*good].get(self.index) {
+                        self.index += 1;
+                        if Some(mv) != self.first {
+                            return Some(mv);
+                        }
+                    } else {
+                        (self.stage, self.index) = (Stage::Killers, 0);
+                    }
+                }
+                Stage::Killers => {
+                    if let Some(&killer) = self.killers.0.get(self.index) {
+                        self.index += 1;
+                        if let Some(mv) = killer
+                            && Some(mv) != self.first
+                            && !is_noisy(mv)
+                            && is_pseudo_legal(pos, mv)
+                        {
+                            return Some(mv);
+                        }
+                    } else {
+                        (self.stage, self.index) = (Stage::Quiets, 0);
+                    }
+                }
+                Stage::Quiets => {
+                    let quiets = self.quiets.get_or_insert_with(|| quiet_moves(pos));
+                    if let Some(&mv) = quiets.as_slice().get(self.index) {
+                        self.index += 1;
+                        if Some(mv) != self.first && self.killers.key(mv).is_none() {
+                            return Some(mv);
+                        }
+                    } else {
+                        (self.stage, self.index) = (Stage::Losing, 0);
+                    }
+                }
+                Stage::Losing => {
+                    if let Some((noisy, good)) = &self.noisy
+                        && let Some(&mv) = noisy.as_slice()[*good..].get(self.index)
+                    {
+                        self.index += 1;
+                        if Some(mv) != self.first {
+                            return Some(mv);
+                        }
+                    } else {
+                        self.stage = Stage::Done;
+                    }
+                }
+                Stage::Done => return None,
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -490,5 +737,180 @@ mod tests {
         let generated = pseudo_legal_moves(&start);
         assert_eq!(captures_first(&start, &generated), generated);
         assert_eq!(losing_captures_last(&start, &generated), generated);
+    }
+
+    /// The quiescence search's order out of check is exactly that of
+    /// `captures_first` with the moves that are not tactical left out,
+    /// whether it starts from every move or from `noisy_moves` alone, and
+    /// `QuiescencePicker` hands the moves out in that order (in check, in
+    /// that of `captures_first`), so the search visits the same positions
+    /// in the same order. The picker is collected with a bound, so that
+    /// one that never ends fails here instead of hanging.
+    #[test]
+    fn the_tactical_order_is_the_capture_order_without_the_rest() {
+        for fen in [
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+            "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1",
+            "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8",
+            "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10",
+            // Promotions with and without a capture, and en passant.
+            "1n2k3/2P5/8/3pP3/8/8/8/4K3 w - d6 0 1",
+            // Many captures of equal key, which must keep their order: the
+            // queens of both sides facing each other, and pawn chains.
+            "k7/pp6/8/3QQ3/3qq3/8/PP6/K7 w - - 0 1",
+            "rnbqkbnr/8/8/pppppppp/PPPPPPPP/8/8/RNBQKBNR w KQkq - 0 1",
+        ] {
+            let pos = Position::from_fen(fen).unwrap();
+            let moves = pseudo_legal_moves(&pos);
+            let expected: Vec<Move> = captures_first(&pos, &moves)
+                .iter()
+                .copied()
+                .filter(|&mv| is_tactical(mv))
+                .collect();
+            assert_eq!(
+                tactical_first(&pos, &moves).as_slice(),
+                &expected[..],
+                "{fen}"
+            );
+            // The same from the captures and promotions alone, as the
+            // quiescence search generates them when it can.
+            assert_eq!(
+                tactical_first(&pos, &noisy_moves(&pos)).as_slice(),
+                &expected[..],
+                "{fen}"
+            );
+            // And the quiescence search's picker gives that order from
+            // either list, and in check that of `captures_first`.
+            for list in [moves.clone(), noisy_moves(&pos)] {
+                let picked: Vec<Move> = QuiescencePicker::new(&pos, list, false)
+                    .take(MoveList::CAPACITY + 1)
+                    .collect();
+                assert_eq!(picked, expected, "{fen}");
+            }
+            let all: Vec<Move> = QuiescencePicker::new(&pos, moves.clone(), true)
+                .take(MoveList::CAPACITY + 1)
+                .collect();
+            assert_eq!(all[..], captures_first(&pos, &moves)[..], "{fen}");
+        }
+    }
+
+    /// Whether `picker` has generated the position's captures and
+    /// promotions yet, and its quiet moves.
+    fn generated(picker: &MovePicker) -> (bool, bool) {
+        (picker.noisy.is_some(), picker.quiets.is_some())
+    }
+
+    /// The picker hands out exactly the moves of `table_move_first`, in
+    /// its order, whatever the table's move: none, each generated move
+    /// (legal or not), a move of another position, and a move with the
+    /// right squares but the wrong kind. With and without killers.
+    #[test]
+    fn the_picker_gives_the_order_of_table_move_first() {
+        let positions = [
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+            "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1",
+            "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8",
+            "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
+            "4k3/8/1q3r2/8/3Q4/8/1p6/4K3 w - - 0 1",
+        ];
+        for fen in positions {
+            let pos = Position::from_fen(fen).unwrap();
+            let moves = pseudo_legal_moves(&pos);
+            // Killers as the search keeps them, and killers from other
+            // positions: a capture here, a move with the wrong kind, a move
+            // the position does not have.
+            let quiet: Vec<Move> = moves
+                .iter()
+                .copied()
+                .filter(|mv| is_quiet(&pos, *mv))
+                .collect();
+            let noisy: Vec<Move> = moves
+                .iter()
+                .copied()
+                .filter(|mv| !is_quiet(&pos, *mv))
+                .collect();
+            let foreign = Move::new(Square::A1, Square::H8, MoveKind::Quiet);
+            let mut candidates = vec![foreign];
+            candidates.extend(quiet.first().copied());
+            candidates.extend(quiet.last().copied());
+            candidates.extend(noisy.first().copied());
+            candidates.extend(
+                quiet
+                    .first()
+                    .map(|mv| Move::new(mv.from(), mv.to(), MoveKind::Capture)),
+            );
+            let mut killer_sets = vec![Killers::NONE];
+            for &older in &candidates {
+                for &newer in &candidates {
+                    let mut killers = Killers::NONE;
+                    killers.remember(older);
+                    killers.remember(newer);
+                    killer_sets.push(killers);
+                }
+            }
+            let mut firsts: Vec<Option<Move>> = vec![None];
+            firsts.extend(moves.iter().map(|&mv| Some(mv)));
+            firsts.push(Some(Move::new(Square::A1, Square::H8, MoveKind::Quiet)));
+            for &mv in moves.iter() {
+                let other = match mv.kind() {
+                    MoveKind::Quiet => MoveKind::Capture,
+                    _ => MoveKind::Quiet,
+                };
+                firsts.push(Some(Move::new(mv.from(), mv.to(), other)));
+            }
+            for &killers in &killer_sets {
+                for &first in &firsts {
+                    let picked: Vec<Move> = MovePicker::new(&pos, first, killers).collect();
+                    let expected = table_move_first(&pos, &moves, first, killers);
+                    assert_eq!(picked[..], expected[..], "{fen}, first {first:?}");
+                }
+            }
+        }
+    }
+
+    /// The table's move, when the position has it, comes before anything
+    /// is generated; a move it does not have makes the picker generate at
+    /// once.
+    #[test]
+    fn the_table_move_comes_before_generation() {
+        let pos = Position::startpos();
+        let e4 = pos.parse_move("e2e4").unwrap();
+        let mut picker = MovePicker::new(&pos, Some(e4), Killers::NONE);
+        assert_eq!(generated(&picker), (false, false));
+        assert_eq!(picker.next(), Some(e4));
+        assert_eq!(generated(&picker), (false, false));
+        assert_ne!(picker.next(), Some(e4));
+        assert_eq!(generated(&picker), (true, true));
+        assert!(picker.all(|mv| mv != e4));
+
+        let foreign = Move::new(Square::E2, Square::E4, MoveKind::Quiet);
+        let mut picker = MovePicker::new(&pos, Some(foreign), Killers::NONE);
+        assert!(picker.next().is_some());
+        assert_eq!(generated(&picker), (true, true));
+    }
+
+    /// The captures come before the quiet moves are generated, and the
+    /// killers too; the quiet moves are generated only after both.
+    #[test]
+    fn the_quiet_moves_are_generated_last() {
+        // The queen can take a queen, a rook or a pawn.
+        let pos = Position::from_fen("4k3/8/1q3r2/8/3Q4/8/1p6/4K3 w - - 0 1").unwrap();
+        let mut picker = MovePicker::new(&pos, None, Killers::NONE);
+        assert_eq!(picker.next().map(|mv| mv.to_string()), Some("d4b6".into()));
+        assert_eq!(generated(&picker), (true, false));
+
+        // A killer, after the captures (none here), before generation.
+        let start = Position::startpos();
+        let knight = start.parse_move("g1f3").unwrap();
+        let mut killers = Killers::NONE;
+        killers.remember(knight);
+        let mut picker = MovePicker::new(&start, None, killers);
+        assert_eq!(picker.next(), Some(knight));
+        assert_eq!(generated(&picker), (true, false));
+        assert_ne!(picker.next(), Some(knight));
+        assert_eq!(generated(&picker), (true, true));
+        assert!(picker.all(|mv| mv != knight));
     }
 }

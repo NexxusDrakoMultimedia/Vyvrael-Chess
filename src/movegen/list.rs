@@ -58,6 +58,24 @@ impl MoveList {
     pub fn as_slice(&self) -> &[Move] {
         &self.moves[..self.len]
     }
+
+    /// The moves as a mutable slice, to reorder them in place.
+    pub fn as_mut_slice(&mut self) -> &mut [Move] {
+        &mut self.moves[..self.len]
+    }
+
+    /// Keeps only the moves for which `keep` is true, in their order.
+    pub fn retain(&mut self, mut keep: impl FnMut(Move) -> bool) {
+        let mut kept = 0;
+        for index in 0..self.len {
+            let mv = self.moves[index];
+            if keep(mv) {
+                self.moves[kept] = mv;
+                kept += 1;
+            }
+        }
+        self.len = kept;
+    }
 }
 
 impl Default for MoveList {
@@ -137,6 +155,26 @@ mod tests {
         let collected: Vec<Move> = (&list).into_iter().copied().collect();
         assert_eq!(collected, [a, b, c]);
         assert_eq!(format!("{list:?}").matches("Move(").count(), 3);
+    }
+
+    #[test]
+    fn retain_keeps_order_and_slices_can_be_reordered() {
+        let moves = [
+            mv(Square::E2, Square::E4),
+            mv(Square::G1, Square::F3),
+            mv(Square::D2, Square::D4),
+            mv(Square::B1, Square::C3),
+        ];
+        let mut list = MoveList::new();
+        for &m in &moves {
+            list.push(m);
+        }
+        list.retain(|m| m.from() != Square::G1 && m.from() != Square::B1);
+        assert_eq!(list.as_slice(), &[moves[0], moves[2]]);
+        list.as_mut_slice().swap(0, 1);
+        assert_eq!(list.as_slice(), &[moves[2], moves[0]]);
+        list.retain(|_| false);
+        assert!(list.is_empty());
     }
 
     #[test]

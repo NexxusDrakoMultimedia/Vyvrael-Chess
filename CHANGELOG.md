@@ -8,6 +8,60 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ## [Unreleased]
 
+### Added
+
+- **`movegen::is_pseudo_legal`:** whether one move is among the moves
+  `pseudo_legal_moves` generates, its kind included, without generating
+  them. The main search uses it to try the transposition table's move
+  before it generates the other moves; the search is unchanged (the same
+  nodes everywhere) and no faster on the bench.
+- **`movegen::noisy_moves` and `movegen::quiet_moves`:** the captures (en
+  passant included) and promotions, and the other pseudo-legal moves, each
+  exactly its part of `pseudo_legal_moves` in that list's order.
+- **`MoveList::retain` and `MoveList::as_mut_slice`:** drop moves from a
+  list in place, keeping the order of the rest, and reorder its moves in
+  place.
+- **`bench::quick_bench`, `bench::QUICK_POSITIONS`, `bench::QUICK_DEPTH`
+  and `bench::bench_positions`:** the seven positions of the old bench at
+  depth 4 (28,175 nodes), and the bench's workload over any list of
+  positions.
+
+### Changed
+
+- **`vyvrael bench` searches forty positions at depth 9** (ten each of
+  openings, middlegames, endgames and tactical positions), where it
+  searched seven at depth 4: about two seconds on the Windows
+  workstation instead of 9 ms, long
+  enough to time a speed change. It counts 9,129,069 nodes. The seven old
+  positions stay in the library as the quick bench, whose count, 28,175,
+  is still pinned.
+- **Faster quiescence search:** out of check it generates only the
+  captures and promotions (unless the test for stalemate has already
+  generated every move), and hands out the captures and queen promotions
+  it tries one at a time in their order, instead of sorting every move.
+  The bench runs about 40% faster on the Windows workstation (15%, 12%
+  and 8% in three steps); the search is unchanged (the same nodes
+  everywhere).
+- **Faster main search, with a staged move picker:** after the table's
+  move it generates and sorts only the captures and promotions, then
+  tries the killers, and generates the quiet moves only if none of those
+  cuts off. The bench runs about 5% faster on the Windows workstation;
+  the search is unchanged (the same nodes everywhere).
+- **Faster moves after a double pawn push:** the position keeps the en
+  passant file its hash includes, so a move made from it no longer works
+  out again whether the en passant capture is legal. Perft runs 6 to 9%
+  faster on the Windows workstation; the bench is unchanged within its
+  spread, and so is every node count.
+- **Reverse futility pruning and the null move share one evaluation** of
+  the position instead of evaluating it each. About 1% faster on the
+  bench, at the edge of what the timing method can tell; the search is
+  unchanged (the same nodes everywhere).
+- **Measured:** together, the speed-ups above scored 59.1% against 0.2.0
+  in 400 games at 10+0.1 (+64 ± 28 Elo), with the same moves at any fixed
+  depth. `UCI_Elo` 1670 rated where it was calibrated, so the table is
+  unchanged
+  ([docs/testing/results-dev-9087760.md](docs/testing/results-dev-9087760.md)).
+
 ### Fixed
 
 - **`stop`, `quit` and the clock now reach the first root move of the
