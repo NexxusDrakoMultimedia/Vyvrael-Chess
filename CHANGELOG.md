@@ -8,6 +8,12 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ## [Unreleased]
 
+### Added
+
+- **`movegen::is_pseudo_legal`:** whether one move is among the moves
+  `pseudo_legal_moves` generates, its kind included, without generating
+  them.
+
 ### Changed
 
 - **`vyvrael bench` searches forty positions at depth 9** (ten each of

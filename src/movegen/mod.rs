@@ -14,5 +14,5 @@ mod san;
 
 pub use legal::{find_legal_move, legal_moves};
 pub use list::MoveList;
-pub use pseudo::pseudo_legal_moves;
+pub use pseudo::{is_pseudo_legal, pseudo_legal_moves};
 pub use san::find_san_move;

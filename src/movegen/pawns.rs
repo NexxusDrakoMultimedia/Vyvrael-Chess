@@ -106,6 +106,33 @@ fn en_passant(pos: &Position, us: Color, pawns: Bitboard, list: &mut MoveList) {
     }
 }
 
+/// Whether `pawn_moves` would generate `mv`, a move of a pawn of the side
+/// to move standing on `mv.from()`, worked out for that one move.
+pub(super) fn is_pawn_move(pos: &Position, mv: Move) -> bool {
+    let us = pos.side_to_move();
+    let (from, to) = (mv.from(), mv.to());
+    let empty = !pos.occupied();
+    let enemies = pos.occupied_by(us.flip());
+    let promotes = last_rank(us).contains(to);
+    let step = forward(us, Bitboard::from_square(from)) & empty;
+    let attacks = pawn_attacks(us, from);
+    match mv.kind() {
+        MoveKind::Quiet => !promotes && step.contains(to),
+        MoveKind::DoublePush => {
+            let after_one_step = match us {
+                Color::White => Bitboard::rank(2),
+                Color::Black => Bitboard::rank(5),
+            };
+            (forward(us, step & after_one_step) & empty).contains(to)
+        }
+        MoveKind::Capture => !promotes && attacks.contains(to) && enemies.contains(to),
+        MoveKind::Promotion(_) => promotes && step.contains(to),
+        MoveKind::PromotionCapture(_) => promotes && attacks.contains(to) && enemies.contains(to),
+        MoveKind::EnPassant => pos.en_passant() == Some(to) && attacks.contains(to),
+        MoveKind::KingCastle | MoveKind::QueenCastle => false,
+    }
+}
+
 /// Adds the pseudo-legal pawn moves of the side to move.
 pub(super) fn pawn_moves(pos: &Position, list: &mut MoveList) {
     let us = pos.side_to_move();

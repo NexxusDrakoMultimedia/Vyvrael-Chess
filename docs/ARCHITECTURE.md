@@ -35,7 +35,7 @@ dependencies, so the engine binary stays small and builds fast.
 | `rng` | implemented | The only source of randomness: `Rng` (SplitMix64) with `Rng::new`, `Rng::from_state`, `Rng::stream`, `next_u64`, `next_u32` and `next_below`; `DEFAULT_SEED`; the stream indices in `rng::stream`; `entropy_seed` and `SEED_MAX`; `mix64`. |
 | `board` | implemented | Board representation: `Color`, `Square`, `PieceKind`, `Piece`, `Bitboard`, `CastlingRights`, `Move`, `Position`, FEN parsing, validation and serialisation, Zobrist keys (`board::zobrist`), the position hash, make/unmake, coordinate-notation move parsing and a text diagram (`Position::diagram`). |
 | `attacks` | implemented | Attack tables: knight, king and pawn tables, slider attacks by ray scanning, and magic bitboards for bishops, rooks and queens. |
-| `movegen` | implemented | Move generation: `MoveList`, `pseudo_legal_moves` (all pieces, pawns and castling) and `legal_moves`. `find_legal_move` and `find_san_move` turn outside text (UCI notation, standard algebraic notation) into a legal move or nothing. |
+| `movegen` | implemented | Move generation: `MoveList`, `pseudo_legal_moves` (all pieces, pawns and castling), `is_pseudo_legal` (whether one move is among them, its kind included, without generating the rest) and `legal_moves`. `find_legal_move` and `find_san_move` turn outside text (UCI notation, standard algebraic notation) into a legal move or nothing. |
 | `cli` | implemented | Command line of the binary: engine identification, `perft`, `eval`, `search`, `bench`, `suite`, `help`. |
 | `bench` | implemented | `bench(depth)`, `BenchResult`, `BENCH_POSITIONS`, `BENCH_DEPTH`: a fixed full-strength search workload whose node count is pinned. |
 | `epd` | implemented | `EpdRecord::parse` reads one line of an EPD file (a position and its operations, such as `bm`, `am` and `id`), for test suites. The position is checked as strictly as a FEN. |
@@ -321,7 +321,12 @@ on this square attack?".
 
 - **Pseudo-legal generation** (`movegen/pseudo.rs`): `pseudo_legal_moves`
   lists every move that follows the pieces' movement rules, without yet
-  asking whether it leaves the mover's king attacked. Each piece type has its
+  asking whether it leaves the mover's king attacked. `is_pseudo_legal`
+  answers for one move whether `pseudo_legal_moves` would list it, its
+  kind included (pawns in `pawns.rs`, castling by generating the castling
+  moves), so that a move from elsewhere, such as the transposition
+  table, can be checked safely; a test checks the two agree on every encodable move in over
+  5,000 positions. Each piece type has its
   own small generator. A move to an enemy-occupied square is a `Capture`,
   otherwise `Quiet`; squares holding the mover's own pieces are masked out
   first. Every piece type, all pawn moves and castling are generated.

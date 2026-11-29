@@ -7,7 +7,7 @@
 
 use super::MoveList;
 use super::castling::castling_moves;
-use super::pawns::pawn_moves;
+use super::pawns::{is_pawn_move, pawn_moves};
 use crate::attacks::{bishop_attacks, king_attacks, knight_attacks, queen_attacks, rook_attacks};
 use crate::board::{Bitboard, Move, MoveKind, PieceKind, Position, Square};
 
@@ -83,6 +83,46 @@ pub fn pseudo_legal_moves(pos: &Position) -> MoveList {
     castling_moves(pos, &mut list);
     slider_moves(pos, &mut list);
     list
+}
+
+/// Whether `mv` is one of the moves [`pseudo_legal_moves`] generates in
+/// `pos`, worked out for that one move without generating the others.
+///
+/// The move must match in every respect, its kind included: a capture
+/// onto an empty square, a quiet move onto a piece or a move of a piece the
+/// side to move does not have is not one of them. That makes it safe to
+/// try a move that comes from elsewhere, such as the transposition table,
+/// whose entry may belong to another position with the same hash.
+#[must_use]
+pub fn is_pseudo_legal(pos: &Position, mv: Move) -> bool {
+    if matches!(mv.kind(), MoveKind::KingCastle | MoveKind::QueenCastle) {
+        // Rare, and every condition of castling is checked when it is
+        // generated: generate it and look.
+        let mut castles = MoveList::new();
+        castling_moves(pos, &mut castles);
+        return castles.contains(&mv);
+    }
+    let us = pos.side_to_move();
+    let from = mv.from();
+    let Some(piece) = pos.piece_at(from).filter(|piece| piece.color == us) else {
+        return false;
+    };
+    let occupied = pos.occupied();
+    let targets = match piece.kind {
+        PieceKind::Pawn => return is_pawn_move(pos, mv),
+        PieceKind::Knight => knight_attacks(from),
+        PieceKind::King => king_attacks(from),
+        PieceKind::Bishop => bishop_attacks(from, occupied),
+        PieceKind::Rook => rook_attacks(from, occupied),
+        PieceKind::Queen => queen_attacks(from, occupied),
+    } & !pos.occupied_by(us);
+    let to = mv.to();
+    targets.contains(to)
+        && match mv.kind() {
+            MoveKind::Quiet => !occupied.contains(to),
+            MoveKind::Capture => occupied.contains(to),
+            _ => false,
+        }
 }
 
 #[cfg(test)]
@@ -424,5 +464,95 @@ mod tests {
     fn knight_in_the_corner() {
         let moves = moves_of("4k3/8/8/8/8/8/8/N3K3 w - - 0 1", PieceKind::Knight);
         assert_eq!(moves, ["a1b3", "a1c2"]);
+    }
+
+    /// Every move of every kind between every pair of squares, as a move
+    /// from elsewhere (the transposition table) could be.
+    fn every_move() -> Vec<Move> {
+        let mut kinds = vec![
+            MoveKind::Quiet,
+            MoveKind::DoublePush,
+            MoveKind::KingCastle,
+            MoveKind::QueenCastle,
+            MoveKind::Capture,
+            MoveKind::EnPassant,
+        ];
+        for piece in [
+            PieceKind::Queen,
+            PieceKind::Rook,
+            PieceKind::Bishop,
+            PieceKind::Knight,
+        ] {
+            kinds.push(MoveKind::Promotion(piece));
+            kinds.push(MoveKind::PromotionCapture(piece));
+        }
+        let mut moves = Vec::new();
+        for from in Square::all() {
+            for to in Square::all() {
+                for &kind in &kinds {
+                    moves.push(Move::new(from, to, kind));
+                }
+            }
+        }
+        moves
+    }
+
+    /// `is_pseudo_legal` says yes to exactly the generated moves: every
+    /// encodable move is asked about in every position two plies from the
+    /// reference positions and in positions chosen for castling, en
+    /// passant and promotions, for both sides.
+    #[test]
+    fn is_pseudo_legal_agrees_with_the_generator() {
+        let roots = [
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+            "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
+            "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1",
+            "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8",
+            "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10",
+            // Castling through, into and out of attack; en passant by two
+            // pawns; promotions with and without a capture, for both sides.
+            "r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1",
+            "r3k2r/8/8/8/8/5b2/8/R3K2R w KQkq - 0 1",
+            "4k3/8/8/2PpP3/8/8/8/4K3 w - d6 0 1",
+            "4k3/8/8/8/2pPp3/8/8/4K3 b - d3 0 1",
+            "1n2k1n1/2P3P1/8/8/8/8/2p3p1/1N2K1N1 w - - 0 1",
+            "1n2k1n1/2P3P1/8/8/8/8/2p3p1/1N2K1N1 b - - 0 1",
+        ];
+        let candidates = every_move();
+        let mut positions = Vec::new();
+        for fen in roots {
+            let root = Position::from_fen(fen).unwrap();
+            positions.push(root.clone());
+            for &first in &pseudo_legal_moves(&root) {
+                let mut once = root.clone();
+                let _undo = once.make_move(first);
+                if once.can_capture_king() {
+                    continue;
+                }
+                positions.push(once.clone());
+                for &second in &pseudo_legal_moves(&once) {
+                    let mut twice = once.clone();
+                    let _undo = twice.make_move(second);
+                    if !twice.can_capture_king() {
+                        positions.push(twice);
+                    }
+                }
+            }
+        }
+        assert!(positions.len() > 5_000, "{}", positions.len());
+        for pos in &positions {
+            let generated = pseudo_legal_moves(pos);
+            let mut accepted = 0;
+            for &mv in &candidates {
+                if is_pseudo_legal(pos, mv) {
+                    assert!(generated.contains(&mv), "{mv:?} in {}", pos.to_fen());
+                    accepted += 1;
+                }
+            }
+            // The candidates are all different, so as many accepted as
+            // generated means every generated move was accepted too.
+            assert_eq!(accepted, generated.len(), "{}", pos.to_fen());
+        }
     }
 }
