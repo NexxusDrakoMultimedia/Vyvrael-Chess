@@ -14,7 +14,11 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use super::ordering::{Killers, captures_first, is_quiet, loses_material, table_move_first};
+#[cfg(test)]
+use super::ordering::is_tactical;
+use super::ordering::{
+    Killers, captures_first, is_quiet, loses_material, table_move_first, tactical_first,
+};
 use super::{
     Bound, DRAW, INFINITY, Limits, MATE, MATE_BOUND, MAX_PLY, SearchStats, TranspositionTable,
     fifty_moves_reached, insufficient_material, is_repetition, mated_in, moves_to_mate,
@@ -1017,14 +1021,18 @@ impl Search<'_> {
         let mut any_legal = false;
         let moves = generated.unwrap_or_else(|| pseudo_legal_moves(pos));
         // Most valuable victim first: see `ordering.rs` for why this is not
-        // optional here.
-        for &mv in &captures_first(pos, &moves) {
-            // Out of check, only captures and queen promotions, and of
-            // those only the ones that do not lose material on their
-            // square: a capture that loses is not a way to show that the
-            // position is better than it stands. In check every move is
-            // tried, since one of them has to be played.
-            if !in_check && (!is_tactical(mv) || loses_material(pos, mv)) {
+        // optional here. Out of check, only captures and queen promotions
+        // are tried, so only they are sorted; of those, only the ones that
+        // do not lose material on their square: a capture that loses is not
+        // a way to show that the position is better than it stands. In
+        // check every move is tried, since one of them has to be played.
+        let ordered = if in_check {
+            captures_first(pos, &moves)
+        } else {
+            tactical_first(pos, &moves)
+        };
+        for &mv in &ordered {
+            if !in_check && loses_material(pos, mv) {
                 continue;
             }
             let mut next = pos.clone();
@@ -1057,12 +1065,6 @@ impl Search<'_> {
             best
         }
     }
-}
-
-/// Whether quiescence search looks at `mv` when not in check: captures (en
-/// passant and capturing promotions included) and promotions to a queen.
-fn is_tactical(mv: Move) -> bool {
-    mv.is_capture() || mv.promotion() == Some(PieceKind::Queen)
 }
 
 /// Whether the side to move, which must **not be in check**, has a pawn or

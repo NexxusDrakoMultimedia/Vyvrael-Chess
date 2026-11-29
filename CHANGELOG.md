@@ -16,6 +16,10 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   enough to time a speed change. It counts 9,129,069 nodes. The seven old
   positions stay in the library as the quick bench, whose count, 28,175,
   is still pinned.
+- **Faster quiescence search:** out of check it sorts only the captures
+  and queen promotions it will try, not every move. The bench runs about
+  15% faster on the Windows workstation; the search is unchanged (the
+  same nodes everywhere).
 
 ### Fixed
 

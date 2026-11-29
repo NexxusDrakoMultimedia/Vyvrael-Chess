@@ -54,6 +54,7 @@ How each row before that was measured, unless its notes say otherwise:
 | 2026-11-29 | `a2ca075` | The baseline of queued task 2 on the Linux machine (Ubuntu, Core i7-6700T), plain build | 9,129,069 | 1,752,964 | 16,152,533 (7,371 ms) | Same engine code as `8091e2b`. rustc 1.100.0, `x86_64-unknown-linux-gnu`; lichess-bot running but idle throughout. Bench slowest 1,736,951, fastest 1,756,348. About half the speed of the Windows workstation, as expected from a 2.8 GHz low-power chip. |
 | 2026-11-29 | `a2ca075` | The same, `avx2` build, Linux machine | 9,129,069 | 1,795,592 | 16,844,981 (7,068 ms) | Bench slowest 1,780,194, fastest 1,814,128: 2% faster than plain. |
 | 2026-11-29 | `a2ca075` | The same, `pext` build, Linux machine | 9,129,069 | 1,812,872 | 17,285,181 (6,888 ms) | Bench slowest 1,809,890, fastest 1,814,833: 3% faster than plain, 1% faster than `avx2`. PEXT is fast on this Intel chip, so `pext` is the best build on both machines. |
+| 2026-11-29 | (this commit) | Quiescence out of check sorts only the captures and queen promotions it tries (queued task 2, item 6) | 9,129,069 | 3,992,071 | not measured again (move generation is unchanged) | Pure speed: the same nodes in the bench, the quick bench and every pinned test. Plain build, GNU toolchain, Windows workstation, five runs alternating with the build before (`f190b5c`, the same engine code as `8091e2b`): 3,455,689 before (3,112,734 to 3,471,661), 3,992,071 after (3,602,133 to 4,025,247), 15.5% faster. |
 
 ## Perft on the reference positions
 

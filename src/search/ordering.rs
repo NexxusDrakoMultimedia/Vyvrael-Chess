@@ -160,9 +160,27 @@ fn priority_by_exchange(pos: &Position, mv: Move) -> i32 {
 }
 
 /// The moves of `moves`, most promising capture first, by what is taken
-/// alone. The order of the quiescence search.
+/// alone. The order of the quiescence search in check.
 pub(super) fn captures_first(pos: &Position, moves: &MoveList) -> MoveList {
-    sorted_by(moves, |mv| priority(pos, mv))
+    sorted_by(moves.iter().copied(), |mv| priority(pos, mv))
+}
+
+/// Whether quiescence search looks at `mv` when not in check: captures (en
+/// passant and capturing promotions included) and promotions to a queen.
+pub(super) fn is_tactical(mv: Move) -> bool {
+    mv.is_capture() || mv.promotion() == Some(PieceKind::Queen)
+}
+
+/// The tactical moves of `moves` ([`is_tactical`]) in the order of
+/// [`captures_first`], without the others: the moves the quiescence
+/// search tries out of check. Leaving the quiet moves out before sorting
+/// saves sorting them at the many quiescence nodes that only look at
+/// captures; since the sort is stable, the order is exactly that of
+/// [`captures_first`] with the other moves taken out.
+pub(super) fn tactical_first(pos: &Position, moves: &MoveList) -> MoveList {
+    sorted_by(moves.iter().copied().filter(|&mv| is_tactical(mv)), |mv| {
+        priority(pos, mv)
+    })
 }
 
 /// The moves of `moves` as the main search tries them when it knows no
@@ -183,7 +201,7 @@ pub(super) fn losing_captures_last(pos: &Position, moves: &MoveList) -> MoveList
 /// has it and it is a quiet move here: one that is a capture here keeps
 /// its place among the captures.
 fn killers_after_captures(pos: &Position, moves: &MoveList, killers: Killers) -> MoveList {
-    sorted_by(moves, |mv| {
+    sorted_by(moves.iter().copied(), |mv| {
         let key = priority_by_exchange(pos, mv);
         if key == -1 {
             killers.key(mv).unwrap_or(key)
@@ -199,10 +217,11 @@ fn killers_after_captures(pos: &Position, moves: &MoveList, killers: Killers) ->
 /// so the result is fully determined by the position. It is an insertion
 /// sort on the stack, which suits the few dozen moves a position has and
 /// allocates nothing.
-fn sorted_by(moves: &MoveList, key: impl Fn(Move) -> i32) -> MoveList {
+fn sorted_by(moves: impl Iterator<Item = Move>, key: impl Fn(Move) -> i32) -> MoveList {
     let filler = Move::new(Square::A1, Square::A1, MoveKind::Quiet);
     let mut sorted = [(0i32, filler); MoveList::CAPACITY];
-    for (count, &mv) in moves.iter().enumerate() {
+    let mut count = 0;
+    for mv in moves {
         let key = key(mv);
         let mut slot = count;
         while slot > 0 && sorted[slot - 1].0 < key {
@@ -210,9 +229,10 @@ fn sorted_by(moves: &MoveList, key: impl Fn(Move) -> i32) -> MoveList {
             slot -= 1;
         }
         sorted[slot] = (key, mv);
+        count += 1;
     }
     let mut ordered = MoveList::new();
-    for &(_, mv) in &sorted[..moves.len()] {
+    for &(_, mv) in &sorted[..count] {
         ordered.push(mv);
     }
     ordered
@@ -490,5 +510,34 @@ mod tests {
         let generated = pseudo_legal_moves(&start);
         assert_eq!(captures_first(&start, &generated), generated);
         assert_eq!(losing_captures_last(&start, &generated), generated);
+    }
+
+    /// The quiescence search's order out of check is exactly that of
+    /// `captures_first` with the moves that are not tactical left out, so
+    /// it visits the same positions in the same order.
+    #[test]
+    fn the_tactical_order_is_the_capture_order_without_the_rest() {
+        for fen in [
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+            "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1",
+            "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8",
+            "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10",
+            // Promotions with and without a capture, and en passant.
+            "1n2k3/2P5/8/3pP3/8/8/8/4K3 w - d6 0 1",
+        ] {
+            let pos = Position::from_fen(fen).unwrap();
+            let moves = pseudo_legal_moves(&pos);
+            let expected: Vec<Move> = captures_first(&pos, &moves)
+                .iter()
+                .copied()
+                .filter(|&mv| is_tactical(mv))
+                .collect();
+            assert_eq!(
+                tactical_first(&pos, &moves).as_slice(),
+                &expected[..],
+                "{fen}"
+            );
+        }
     }
 }
