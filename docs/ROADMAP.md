@@ -20,7 +20,7 @@ them.
 | 7 | Search heuristics (move ordering, transposition table, null move, late move reductions), each accepted by SPRT | `milestone/7-search-heuristics` | done, merged into `main` on 2026-11-28; items 4, 7, 8, 11, 12 and 14 to 16 of its checklist are deferred beyond it. Its strength was measured in Ladder Baseline 3 ([results-0.2.0.md](testing/results-0.2.0.md)) and `UCI_Elo` calibrated again on that ladder's scale |
 | - | Extra features with and after milestone 7 (the [B] items) | within milestone 7, or a branch each | in progress: `Clear Hash`, `hashfull`, `go mate`, `searchmoves` and reverse futility pruning done in milestone 7; the other search features deferred beyond it (see its checklist); pondering and the `tune` tool not started |
 | - | Larger extra features (the [C] items), asked about first | a branch each | not started |
-| - | After 0.2.0: the second half of KI-12 and the rest of KI-10 | `task/ki12-ki10` | in progress |
+| - | After 0.2.0: the second half of KI-12 and the rest of KI-10 | `task/ki12-ki10` | done, merged into `main`: KI-10 fixed; the overhead change measured and dropped, KI-12 kept as an accepted limit |
 | 8 | Open data tooling | `milestone/8-data` | not started |
 | 9 | Neural evaluation (NNUE) | `milestone/9-nnue` | not started |
 | 10 | Endgame tablebases (optional, needs approval) | `milestone/10-tablebases` | not started |
@@ -47,7 +47,8 @@ work is actually done is this:
 What follows 0.2.0 was confirmed by the maintainer on 2026-11-29:
 
 6. **The leftovers from 0.2.0** (`task/ki12-ki10`): the second half of
-   KI-12 and the rest of KI-10. See "After 0.2.0: KI-12 and KI-10".
+   KI-12 and the rest of KI-10. See "After 0.2.0: KI-12 and KI-10". Done
+   on 2026-11-29.
 7. **Queued task 2:** benchmark and speed up.
 8. **A pass over the deferred small search items** of milestone 7 (items
    4, 7, 8, 11, 12, 14, 15 and 16). How to test them cheaply is proposed
@@ -1280,8 +1281,11 @@ on the maintainer's word on 2026-11-29, once the change was dropped.
     (the maintainer, 2026-11-29): they were part of the build that passed
     the SPRT above, measured alone at 0.1+0 they were -12.2 +/- 32.6 Elo
     (noise; TESTING.md), and the bench count is unchanged
-- [ ] End-of-branch doc drift pass, an independent review, the merge into
-  `main`
+- [x] End-of-branch doc drift pass, an independent review, the merge into
+  `main`. The review found one gap, two paths of the weakened first pass
+  that no test reached (`bb1edf9`), and five small doc drifts
+  (`863a527`); the documentation pass fixed the rest (`254c52d` to
+  `947ff3c`)
 
 ## Decisions for milestones 4 to 6
 
