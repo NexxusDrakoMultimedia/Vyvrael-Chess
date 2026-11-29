@@ -600,7 +600,10 @@ time, each accepted by an SPRT.
     beta. Not in check and not when beta is a mate score. It is tried
     before the null move, which needs a search to say much the same of
     positions that are less clear, and like it is not exact. `bench 8`
-    counts 406,707 nodes with it, from 689,789.
+    counts 406,707 nodes with it, from 689,789. The two share the
+    position's static evaluation: whichever needs it first works it out
+    and the other reads it (`Search::static_eval`, a cache that lives for
+    one node), so a position is evaluated at most once for both.
   - **Correctness is tested against plain minimax**, which has no pruning to
     get wrong: on nine positions, two or three plies deep, the two must return
     the same score, and the move alpha-beta names must lead to that score.

@@ -717,13 +717,16 @@ impl<'a> Search<'a> {
             }
         }
 
+        // The static evaluation, worked out at most once for the two
+        // prunings below, and only if one of them gets as far as asking.
+        let mut static_eval = None;
         if !self.verifying[ply]
-            && let Some(score) = self.reverse_futility_cutoff(pos, depth, beta)
+            && let Some(score) = self.reverse_futility_cutoff(pos, depth, beta, &mut static_eval)
         {
             self.futile += 1;
             return score;
         }
-        if let Some(score) = self.null_move_cutoff(pos, depth, ply, beta) {
+        if let Some(score) = self.null_move_cutoff(pos, depth, ply, beta, &mut static_eval) {
             if let Some(table) = self.table.as_deref_mut() {
                 table.store(key, ply, depth, score, Bound::Lower, table_move);
             }
@@ -866,25 +869,50 @@ impl Search<'_> {
     ///
     /// The score returned is the evaluation less the margin: still at
     /// least beta, and not more than the pruning itself vouches for.
-    fn reverse_futility_cutoff(&self, pos: &Position, depth: u32, beta: Score) -> Option<Score> {
+    ///
+    /// `static_eval` holds the evaluation of `pos` once it has been worked
+    /// out (see [`Search::static_eval`]).
+    fn reverse_futility_cutoff(
+        &self,
+        pos: &Position,
+        depth: u32,
+        beta: Score,
+        static_eval: &mut Option<Score>,
+    ) -> Option<Score> {
         if !self.futility || depth > RFP_MAX_DEPTH || beta.abs() >= MATE_BOUND || pos.in_check() {
             return None;
         }
         let margin = RFP_MARGIN * depth as Score;
-        let cautious = self.evaluator.evaluate(pos) - margin;
+        let cautious = self.static_eval(pos, static_eval) - margin;
         (cautious >= beta).then_some(cautious)
+    }
+
+    /// The static evaluation of `pos`, worked out the first time it is
+    /// asked for and kept in `cache`, so that the prunings of one position
+    /// evaluate it once between them. The evaluation depends on the
+    /// position alone, so the value is the same either way.
+    fn static_eval(&self, pos: &Position, cache: &mut Option<Score>) -> Score {
+        *cache.get_or_insert_with(|| self.evaluator.evaluate(pos))
     }
 
     /// Whether a null move may be tried in `pos`: see
     /// [`Search::null_move_cutoff`] for what each condition is for.
-    fn null_move_applies(&self, pos: &Position, depth: u32, ply: usize, beta: Score) -> bool {
+    /// `static_eval` as for [`Search::reverse_futility_cutoff`].
+    fn null_move_applies(
+        &self,
+        pos: &Position,
+        depth: u32,
+        ply: usize,
+        beta: Score,
+        static_eval: &mut Option<Score>,
+    ) -> bool {
         self.null_moves
             && depth >= NULL_MIN_DEPTH
             && !self.no_null[ply]
             && beta.abs() < MATE_BOUND
             && !pos.in_check()
             && pieces_of_mover(pos) > 0
-            && self.evaluator.evaluate(pos) >= beta
+            && self.static_eval(pos, static_eval) >= beta
     }
 
     /// Null-move pruning: if the side to move could pass and still be at
@@ -922,8 +950,9 @@ impl Search<'_> {
         depth: u32,
         ply: usize,
         beta: Score,
+        static_eval: &mut Option<Score>,
     ) -> Option<Score> {
-        if !self.null_move_applies(pos, depth, ply, beta) {
+        if !self.null_move_applies(pos, depth, ply, beta, static_eval) {
             return None;
         }
         let reduced = depth.saturating_sub(1 + null_reduction(depth));
@@ -2130,6 +2159,33 @@ mod tests {
         assert!(!is_tactical(mv(MoveKind::KingCastle)));
     }
 
+    /// The two prunings of one position share its static evaluation: the
+    /// first that needs it works it out, the second reads it, and either
+    /// returns what it would have returned evaluating for itself.
+    #[test]
+    fn the_prunings_share_one_static_evaluation() {
+        let ahead = fen("r3k3/8/8/8/8/8/8/R2QK3 w - - 0 1");
+        let searcher = Search::new(&HandCrafted);
+        let stands = HandCrafted.evaluate(&ahead);
+        let mut cache = None;
+        // With beta at the evaluation itself the margin keeps reverse
+        // futility pruning from cutting off, but the evaluation is known.
+        assert_eq!(
+            searcher.reverse_futility_cutoff(&ahead, 1, stands, &mut cache),
+            None
+        );
+        assert_eq!(cache, Some(stands));
+        // The null move reads it: a cache holding another value is
+        // believed, which shows it is read rather than worked out again.
+        assert!(searcher.null_move_applies(&ahead, 3, 1, stands, &mut cache));
+        let mut wrong = Some(stands - 1);
+        assert!(!searcher.null_move_applies(&ahead, 3, 1, stands, &mut wrong));
+        // A pruning that stops before asking leaves the cache empty.
+        let mut untouched = None;
+        assert!(!searcher.null_move_applies(&ahead, 2, 1, stands, &mut untouched));
+        assert_eq!(untouched, None);
+    }
+
     #[test]
     fn counts_nodes() {
         let mut searcher = Search::new(&HandCrafted);
@@ -2236,29 +2292,29 @@ mod tests {
         let mut searcher = Search::new(&HandCrafted);
         let stands = HandCrafted.evaluate(&ahead);
         assert!(stands > 500);
-        assert!(searcher.null_move_applies(&ahead, 3, 1, 0));
-        assert!(searcher.null_move_applies(&ahead, 9, 4, stands));
+        assert!(searcher.null_move_applies(&ahead, 3, 1, 0, &mut None));
+        assert!(searcher.null_move_applies(&ahead, 9, 4, stands, &mut None));
         // Too shallow; the evaluation below beta; a mate score as beta.
-        assert!(!searcher.null_move_applies(&ahead, 2, 1, 0));
-        assert!(!searcher.null_move_applies(&ahead, 3, 1, stands + 1));
-        assert!(!searcher.null_move_applies(&ahead, 3, 1, -MATE_BOUND));
-        assert!(!searcher.null_move_applies(&ahead, 3, 1, -MATE));
+        assert!(!searcher.null_move_applies(&ahead, 2, 1, 0, &mut None));
+        assert!(!searcher.null_move_applies(&ahead, 3, 1, stands + 1, &mut None));
+        assert!(!searcher.null_move_applies(&ahead, 3, 1, -MATE_BOUND, &mut None));
+        assert!(!searcher.null_move_applies(&ahead, 3, 1, -MATE, &mut None));
         // Reached by a null move, or being verified.
         searcher.no_null[1] = true;
-        assert!(!searcher.null_move_applies(&ahead, 3, 1, 0));
-        assert!(searcher.null_move_applies(&ahead, 3, 2, 0));
+        assert!(!searcher.null_move_applies(&ahead, 3, 1, 0, &mut None));
+        assert!(searcher.null_move_applies(&ahead, 3, 2, 0, &mut None));
         searcher.no_null[1] = false;
         // In check, however far ahead.
         let checked = fen("4r1k1/8/8/8/8/8/8/R2QK3 w - - 0 1");
         assert!(checked.in_check());
-        assert!(!searcher.null_move_applies(&checked, 3, 1, 0));
+        assert!(!searcher.null_move_applies(&checked, 3, 1, 0, &mut None));
         // Pawns and king alone, however far ahead.
         let pawns = fen("4k3/8/8/8/8/8/PPPPPPPP/4K3 w - - 0 1");
         assert!(HandCrafted.evaluate(&pawns) > 500);
-        assert!(!searcher.null_move_applies(&pawns, 3, 1, 0));
+        assert!(!searcher.null_move_applies(&pawns, 3, 1, 0, &mut None));
         // Switched off.
         searcher.null_moves = false;
-        assert!(!searcher.null_move_applies(&ahead, 3, 1, 0));
+        assert!(!searcher.null_move_applies(&ahead, 3, 1, 0, &mut None));
     }
 
     /// The verification of a null move searches the position's own moves:
@@ -2286,7 +2342,7 @@ mod tests {
         let null_nodes = alone.nodes();
 
         let mut searcher = Search::new(&HandCrafted);
-        let cutoff = searcher.null_move_cutoff(&pos, depth, ply, beta);
+        let cutoff = searcher.null_move_cutoff(&pos, depth, ply, beta, &mut None);
         assert!(searcher.nulls.verified >= 1);
         // The verification visited the position and at least one position
         // after each of its legal moves, unless one of them cut it off:
@@ -2484,7 +2540,7 @@ mod tests {
         let mut searcher = Search::new(&HandCrafted);
         let stands = HandCrafted.evaluate(&ahead);
         let cut = |searcher: &Search, depth: u32, beta: Score| {
-            searcher.reverse_futility_cutoff(&ahead, depth, beta)
+            searcher.reverse_futility_cutoff(&ahead, depth, beta, &mut None)
         };
         // Exactly the margin above beta is enough; one point less is not.
         for depth in 1..=RFP_MAX_DEPTH {
@@ -2504,7 +2560,10 @@ mod tests {
         // In check.
         let checked = fen("4r1k1/8/8/8/8/8/8/R2QK3 w - - 0 1");
         assert!(checked.in_check() && HandCrafted.evaluate(&checked) > 300);
-        assert_eq!(searcher.reverse_futility_cutoff(&checked, 1, -5_000), None);
+        assert_eq!(
+            searcher.reverse_futility_cutoff(&checked, 1, -5_000, &mut None),
+            None
+        );
         // Switched off.
         searcher.futility = false;
         assert_eq!(cut(&searcher, 1, -5_000), None);

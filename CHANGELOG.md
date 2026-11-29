@@ -49,6 +49,10 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   promotions one at a time in their order, instead of copying them into a
   sorted list first. The bench runs about 8% faster on the Windows
   workstation; the search is unchanged (the same nodes everywhere).
+- **Reverse futility pruning and the null move share one evaluation** of
+  the position instead of evaluating it each. About 1% faster on the
+  bench, at the edge of what the timing method can tell; the search is
+  unchanged (the same nodes everywhere).
 
 ### Fixed
 

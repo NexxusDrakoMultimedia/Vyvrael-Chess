@@ -844,7 +844,7 @@ change of move order also gets a test that pins the order.
     recount does. Keeping material, phase and piece-square sums up to
     date move by move is the change that would remove it: medium risk,
     to be asked about first.
-12. [ ] Evaluated at most once per node: reverse futility pruning and the
+12. [x] Evaluated at most once per node: reverse futility pruning and the
     null move share one evaluation.
 13. [ ] Smaller items only if the profile shows them: bounds checks in the
     attack tables and Zobrist keys, the way the clock is counted, the size
