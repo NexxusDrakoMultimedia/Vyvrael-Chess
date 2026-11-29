@@ -43,6 +43,9 @@ Options:
   --rounds N           rounds to play; in sprt the cap after which the test
                        stops undecided (required)
   --tc TC              time control (default 10+0.1)
+  --nodes N            a fixed N nodes a move and no clock, in place of --tc
+                       (sprt and h2h only); --concurrency may then go up to
+                       the logical processors
   --hash MB            hash size for every engine (default 64)
   --concurrency N      games at once (or CONCURRENCY; default: physical
                        cores minus two, at least one)
@@ -121,6 +124,14 @@ physical_cores() {
     echo "${count:-0}"
 }
 
+# Hardware threads; 0 if it cannot be told. Only --nodes uses it.
+logical_processors() {
+    local count
+    count=$(getconf _NPROCESSORS_ONLN 2>/dev/null) || count=0
+    is_whole "${count:-0}" || count=0
+    echo "${count:-0}"
+}
+
 mode=${1-}
 case $mode in
     sprt | h2h | gauntlet | roundrobin) shift ;;
@@ -134,7 +145,7 @@ esac
 
 test_path='' test_name='' base_path='' base_name=''
 elo0='' elo1='' alpha='' beta='' rounds='' label='' seed=''
-tc='10+0.1' hash=64 dry_run=false deterministic=false
+tc='10+0.1' tc_given=false nodes='' hash=64 dry_run=false deterministic=false
 concurrency=$(setting CONCURRENCY)
 openings=$(setting OPENINGS)
 engines_json=$(setting ENGINES_JSON)
@@ -158,7 +169,8 @@ while [[ $# -gt 0 ]]; do
         --alpha) need "$@"; alpha=$2; shift 2 ;;
         --beta) need "$@"; beta=$2; shift 2 ;;
         --rounds) need "$@"; rounds=$2; shift 2 ;;
-        --tc) need "$@"; tc=$2; shift 2 ;;
+        --tc) need "$@"; tc=$2; tc_given=true; shift 2 ;;
+        --nodes) need "$@"; nodes=$2; shift 2 ;;
         --hash) need "$@"; hash=$2; shift 2 ;;
         --concurrency) need "$@"; concurrency=$2; shift 2 ;;
         --openings) need "$@"; openings=$2; shift 2 ;;
@@ -204,6 +216,12 @@ is_whole "$hash" && ((10#$hash > 0)) || die "--hash must be a whole number above
 rounds=$((10#$rounds))
 hash=$((10#$hash))
 [[ $tc =~ ^[0-9./:+]+$ ]] || die "--tc '$tc' does not look like a time control (for example 10+0.1)"
+if [[ -n $nodes ]]; then
+    [[ $mode == sprt || $mode == h2h ]] || die "--nodes is for sprt and h2h modes, where both engines are Vyvrael builds; other engines may not keep to a node limit"
+    [[ $tc_given == false ]] || die "--tc and --nodes cannot be used together: --nodes replaces the clock"
+    is_whole "$nodes" && ((10#$nodes > 0)) || die "--nodes must be a whole number above zero, got '$nodes'"
+    nodes=$((10#$nodes))
+fi
 [[ -z $seed ]] || is_whole "$seed" || die "--seed must be a whole number, got '$seed'"
 [[ -z $label || $label =~ ^[A-Za-z0-9._-]+$ ]] || die "--label may only hold letters, digits, '.', '_' and '-'"
 out_dir=${out_dir:-matches}
@@ -430,7 +448,18 @@ if [[ -z $concurrency ]]; then
 fi
 is_whole "$concurrency" && ((10#$concurrency > 0)) || die "--concurrency must be a whole number above zero, got '$concurrency'"
 concurrency=$((10#$concurrency))
-if ((cores > 0 && concurrency > cores)); then
+if [[ -n $nodes ]]; then
+    # No clock: games that share a core only take longer, so the ceiling
+    # is the hardware threads. LOGICAL_PROCESSORS gives the count where it
+    # cannot be detected.
+    logical=$(setting LOGICAL_PROCESSORS)
+    logical=${logical:-$(logical_processors)}
+    is_whole "$logical" || die "LOGICAL_PROCESSORS must be a whole number, got '$logical'"
+    logical=$((10#$logical))
+    if ((logical > 0 && concurrency > logical)); then
+        die "--concurrency $concurrency is more than the $logical logical processors of this machine"
+    fi
+elif ((cores > 0 && concurrency > cores)); then
     die "--concurrency $concurrency is more than the $cores physical cores of this machine; games would steal time from each other"
 fi
 
@@ -484,7 +513,8 @@ if [[ $mode == gauntlet || $mode == roundrobin ]]; then
 else
     cmd+=(-engine "name=$base_name" "cmd=$base_path" "${build_options[@]}" ${base_extra[@]+"${base_extra[@]}"})
 fi
-cmd+=(-each "tc=$tc" "option.Hash=$hash"
+if [[ -n $nodes ]]; then limit=(tc=inf "nodes=$nodes"); else limit=("tc=$tc"); fi
+cmd+=(-each "${limit[@]}" "option.Hash=$hash"
     -openings "file=$openings" format=epd order=random
     -games 2 -repeat -rounds "$rounds"
     -resign movecount=3 score=700 twosided=true
@@ -561,10 +591,15 @@ fi
     else
         echo "engines:    no engine list used"
     fi
-    echo "host cores: $cores physical, $concurrency games at once"
+    if [[ -n $nodes ]]; then
+        echo "host cores: $cores physical, $logical logical, $concurrency games at once"
+    else
+        echo "host cores: $cores physical, $concurrency games at once"
+    fi
     echo "cutechess:  $("$cutechess" -version 2>&1 | head -n 1)"
     echo "openings:   $openings"
     echo "pgn:        $pgn"
+    [[ -z $nodes ]] || echo "limit:      $nodes nodes a move, no clock"
     echo
     echo "engines (name, file, SHA-256):"
     if [[ $mode == roundrobin ]]; then

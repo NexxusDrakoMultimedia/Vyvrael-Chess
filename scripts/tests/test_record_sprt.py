@@ -196,6 +196,14 @@ class Refusals(Files):
         text = notes().replace("  Vyvrael 0.1.0: none", "  Vyvrael 0.1.0 none")
         self.assertIn("options line cannot be read", self.refused(text, log()))
 
+    def test_a_run_at_a_fixed_node_count(self):
+        command = COMMAND_SH.replace("-each tc=10+0.1 ", "-each tc=inf nodes=100000 ")
+        run = record_sprt.read_run(self.run_files(notes(command), log()))
+        self.assertEqual(run.tc, "100000 nodes")
+        self.assertIn("| 100000 nodes, Hash 64, 3 at once, cap 5000 rounds |", record_sprt.row(run, "x"))
+        without = COMMAND_SH.replace("-each tc=10+0.1 ", "-each tc=inf ")
+        self.assertIn("no node limit", self.refused(notes(without), log()))
+
     def test_a_command_without_bounds(self):
         self.assertIn("no elo0", self.refused(notes(COMMAND_SH.replace("elo0=0 ", "")), log()))
 

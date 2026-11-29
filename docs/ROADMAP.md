@@ -1397,12 +1397,12 @@ the agent gives the command with `-DryRun` first.
 **Tooling first** (branch `tooling/fixed-nodes`, merged into `main`
 before any item is built):
 
-- [ ] `-Nodes N` in `match.ps1` and `--nodes N` in `match.sh`:
+- [x] `-Nodes N` in `match.ps1` and `--nodes N` in `match.sh`:
   `tc=inf nodes=N` for cutechess-cli in place of the clock, written in
   the run notes; with it, `-Concurrency` may go up to the logical
   processors.
-- [ ] `record_sprt.py` writes the node limit in the time-control column.
-- [ ] Script tests and docs (TESTING.md, AGENTS.md).
+- [x] `record_sprt.py` writes the node limit in the time-control column.
+- [x] Script tests and docs (TESTING.md, AGENTS.md).
 - [ ] A short trial run by the maintainer to measure the real speed
   before the first SPRT.
 

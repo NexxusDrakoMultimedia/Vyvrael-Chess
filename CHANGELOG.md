@@ -10,6 +10,11 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ### Added
 
+- **Matches at a fixed node count:** `match.ps1 -Nodes N` and `match.sh
+  --nodes N` (SPRT and head to head) give every move N nodes and no
+  clock, may run as many games at once as there are logical processors,
+  and say so in the run notes; `record_sprt.py` records "N nodes" as the
+  time control.
 - **`movegen::is_pseudo_legal`:** whether one move is among the moves
   `pseudo_legal_moves` generates, its kind included, without generating
   them. The main search uses it to try the transposition table's move
