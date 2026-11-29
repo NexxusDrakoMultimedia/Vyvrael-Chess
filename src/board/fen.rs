@@ -293,7 +293,8 @@ impl Position {
                 parse_counter(fields[5]).ok_or(FenError::InvalidFullmoveNumber)?;
         }
 
-        // Pieces were hashed as they were placed; fold in the state fields.
+        // Work out the hash, and the en passant file it includes, now that
+        // every field is set.
         pos.rehash();
         validate(&pos)?;
         Ok(pos)

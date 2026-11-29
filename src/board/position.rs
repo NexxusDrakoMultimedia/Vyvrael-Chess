@@ -294,7 +294,9 @@ impl Position {
     }
 
     /// Whether the bitboards and the square array describe the same
-    /// placement and the stored hash matches a from-scratch recomputation.
+    /// placement, the stored hash matches a from-scratch recomputation, and
+    /// the stored en passant file of the hash is the one
+    /// `hashed_en_passant_file()` gives.
     /// This must hold after every operation; tests and debug assertions use
     /// it to catch a view going out of step.
     #[must_use]

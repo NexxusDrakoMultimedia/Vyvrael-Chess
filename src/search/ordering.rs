@@ -292,7 +292,7 @@ pub(super) fn table_move_first(
 /// the first move or two, as it usually does, never orders the rest. The
 /// keys are worked out again at each pick: they are two board lookups,
 /// and the lists are short. In check, where every pseudo-legal move is
-/// generated, they are sorted once with [`captures_first`], as before.
+/// generated, they are sorted once with [`captures_first`].
 pub(super) struct QuiescencePicker<'a> {
     pos: &'a Position,
     moves: MoveList,

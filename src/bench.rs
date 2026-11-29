@@ -27,10 +27,11 @@ use crate::uci::HASH_DEFAULT;
 pub const BENCH_DEPTH: u32 = 9;
 
 /// The positions of the bench, as FEN, searched in this order: ten each of
-/// openings, middlegames, endgames and tactical positions. The openings and
-/// middlegames are the positions after the main-line moves named, played
-/// from the start position by the engine itself; the others are written by
-/// hand or taken from the perft suite and the tests, as named.
+/// openings, middlegames, endgames and tactical positions. The openings,
+/// the middlegames and the tactical positions given with their moves are
+/// the positions after the moves named, played from the start position by
+/// the engine itself; the others are written by hand or taken from the
+/// perft suite and the tests, as named.
 pub const BENCH_POSITIONS: [&str; 40] = [
     // Openings.
     // Ruy Lopez, Closed: 1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7.
@@ -287,11 +288,12 @@ mod tests {
 
     /// The hash size reaches the tables: the default size is the plain
     /// bench, a table of one slot remembers next to nothing and so visits
-    /// more, and a size no machine has is an answer. (Depth 5, not the
-    /// default 4: since the search reduces late moves, what it visits at
-    /// low depth depends on the table in more ways than how much is
-    /// remembered, and at depth 4 the one slot happens to visit a little
-    /// less. From depth 5 it visits far more.)
+    /// more, and a size no machine has is an answer. (Depth 5, not 4:
+    /// since the search reduces late moves, what it visits at low depth
+    /// depends on the table in more ways than how much is remembered, and
+    /// at depth 4, on the seven positions of the bench before queued task
+    /// 2, the one slot visited a little less. From depth 5 it visits far
+    /// more.)
     #[test]
     fn the_hash_size_is_used() {
         let plain = bench(5).nodes;
