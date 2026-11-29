@@ -20,7 +20,7 @@ them.
 | 7 | Search heuristics (move ordering, transposition table, null move, late move reductions), each accepted by SPRT | `milestone/7-search-heuristics` | done, merged into `main` on 2026-11-28; items 4, 7, 8, 11, 12 and 14 to 16 of its checklist are deferred beyond it. Its strength was measured in Ladder Baseline 3 ([results-0.2.0.md](testing/results-0.2.0.md)) and `UCI_Elo` calibrated again on that ladder's scale |
 | - | Extra features with and after milestone 7 (the [B] items) | within milestone 7, or a branch each | in progress: `Clear Hash`, `hashfull`, `go mate`, `searchmoves` and reverse futility pruning done in milestone 7; the other search features deferred beyond it (see its checklist); pondering and the `tune` tool not started |
 | - | Larger extra features (the [C] items), asked about first | a branch each | not started |
-| - | Queued task 2: benchmark and speed up | `task/2-benchmark` | planned: checklist under "Queued work", waiting for the maintainer's OK |
+| - | Queued task 2: benchmark and speed up | `task/2-benchmark` | in progress |
 | - | After 0.2.0: the second half of KI-12 and the rest of KI-10 | `task/ki12-ki10` | done, merged into `main`: KI-10 fixed; the overhead change measured and dropped, KI-12 kept as an accepted limit |
 | 8 | Open data tooling | `milestone/8-data` | not started |
 | 9 | Neural evaluation (NNUE) | `milestone/9-nnue` | not started |
@@ -750,7 +750,12 @@ it will really be, not one that is slow mainly for lack of them.
   to SPRT next.
 
 Chunk order (branch `task/2-benchmark`, planned 2026-11-29 from a
-read-only survey of the code; waiting for the maintainer's OK). One
+read-only survey of the code; confirmed by the maintainer the same day,
+with three decisions: the new bench has **40 hand-picked positions**,
+about ten each of opening, middlegame, endgame and tactical, each with its
+source noted; **the old seven positions stay** as a quick set, so that
+28,175 can still be checked; the profile is taken with **`perf` on the
+Linux machine**, from a committed `profiling` profile). One
 commit each, with its tests and docs. Every speed commit gives the bench
 nodes and speed before and after in its message and adds a row to
 `testing/bench-history.md`; if a node count moves, the work stops and the
