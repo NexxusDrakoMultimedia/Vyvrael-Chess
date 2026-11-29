@@ -8,6 +8,24 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ## [Unreleased]
 
+### Fixed
+
+- **`stop`, `quit` and the clock now reach the first root move of the
+  first search depth** too, once every 65,536 positions, as they reach the
+  rest of that depth. So do `position`, `go` and `ucinewgame`, which end a
+  running search the same way. In a position with very many captures (nine queens a
+  side) the first root move took about 0.3 s that nothing could interrupt;
+  with `go movetime 50` the answer now comes after about 35 ms. If that
+  move is cut short it is played unfinished, as the first move the search
+  tries. Searches to a fixed depth or node count are unchanged.
+- **The same for the first pass of the weakened search**
+  (`UCI_LimitStrength`), which always completed: over two minutes in that
+  position, about 35 ms now. If it is cut short the move is chosen among
+  those it scored, or is the move the ordinary search tries first, and
+  the `info` line says depth 0. Ordinary weakened play is unchanged, and
+  so is its calibration. With the entry above this fixes known issue
+  KI-10.
+
 ## [0.2.0] - 2026-11-29
 
 The search heuristics of milestone 7: a transposition table, move

@@ -27,7 +27,8 @@ How to read a row:
   the test build's side. The Elo figure is a rough estimate with its
   margin, not the size of the gain.
 - **LLR:** the final log-likelihood ratio with the bounds it ran between.
-- **Outcome:** **H1 accepted** (the change is kept), H0 accepted (it is
+- **Outcome:** **H1 accepted** (the change is kept, unless the row says
+  otherwise), H0 accepted (it is
   rejected) or undecided (the round cap came first). **Undecided is not a
   pass:** the round cap is raised and the test run again, or the change is
   dropped.
@@ -46,3 +47,4 @@ How to read a row:
 | 2026-11-28 | Null-move pruning, from depth 3, reduction 2 + depth / 4, verified with one piece left (milestone 7, item 9) | Vyvrael dev-33056b1 (`2fd2d05a113d`) | Vyvrael dev-a62a1b9 (`68154f14e32c`) | [0, 10] | 0.05, 0.05 | 10+0.1, Hash 64, 6 at once, cap 5000 rounds | 198 | 117 - 38 - 43 | 146.8 +/- 45.8 | 2.97 (-2.94, 2.94) | **H1 accepted** | `023be622299e` |
 | 2026-11-28 | Late move reductions, quiet moves from the fourth on, from depth 3 (milestone 7, item 10) | Vyvrael dev-ca0a908 (`8b59e112bd92`) | Vyvrael dev-33056b1 (`2fd2d05a113d`) | [0, 5] | 0.05, 0.05 | 10+0.1, Hash 64, 6 at once, cap 5000 rounds | 620 | 309 - 155 - 156 | 88.1 +/- 24.2 | 2.95 (-2.94, 2.94) | **H1 accepted** | `00e8619ba2cf` |
 | 2026-11-28 | Reverse futility pruning, up to depth 6, margin 100 a ply, with the null-move verification made to search real moves (milestone 7, item 13) | Vyvrael dev-f2a3124 (`d330663f52b7`) | Vyvrael dev-ca0a908 (`8b59e112bd92`) | [0, 5] | 0.05, 0.05 | 10+0.1, Hash 64, 6 at once, cap 5000 rounds | 698 | 329 - 178 - 191 | 76.4 +/- 22.3 | 2.95 (-2.94, 2.94) | **H1 accepted** | `25da9526092d` |
+| 2026-11-28 | Move Overhead taken off the clock before it is shared out (KI-12), with the first root move and the weakened first pass interruptible (KI-10); a non-regression test of the branch as it then stood (`d696056`, before the revert). The overhead part was reverted afterwards: -181.7 +/- 36.8 Elo at 0.1+0 (TESTING.md) | Vyvrael dev-d696056 (`f1469ffc9f09`) | Vyvrael dev-2412d5f (`4aebfdead2ed`) | [-10, 0] | 0.05, 0.05 | 10+0.1, Hash 64, 6 at once, cap 5000 rounds | 8410 | 2881 - 2931 - 2598 | -2.1 +/- 6.2 | 2.96 (-2.94, 2.94) | **H1 accepted** | `a0acd2ab4d86` |

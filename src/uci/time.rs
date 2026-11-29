@@ -27,10 +27,12 @@ pub const MOVES_ASSUMED: u64 = 30;
 /// no move time (the search then runs to its depth or node limit, or until
 /// `stop`).
 ///
-/// `overhead` is the time kept back on every move for what the engine
-/// cannot measure: the GUI's own delay, the network, the operating system,
-/// and the search noticing its deadline only every thousand positions. It
-/// is the UCI option `Move Overhead`.
+/// `overhead` is the time set aside for what the engine cannot measure: the
+/// GUI's own delay, the network, the operating system, and the search
+/// reading the clock only every 1,024 positions (every 65,536 in its first
+/// depth). It comes off a `movetime`; with a clock it only caps a move at
+/// what is on the clock less the overhead, and an ordinary share is not
+/// shortened by it. It is the UCI option `Move Overhead`.
 ///
 /// - `movetime` is used as given, less the overhead.
 /// - With a clock, the share is `remaining / moves + 3/4 increment`, where
@@ -39,9 +41,9 @@ pub const MOVES_ASSUMED: u64 = 30;
 ///   Where the cap allows any time at all, a move gets at least one
 ///   millisecond.
 /// - With a clock at or below the overhead the answer is no time at all.
-///   The search still searches at least its first root move, and nearly
-///   always its whole first depth, so there is still a move,
-///   found as fast as the engine can; the reserve is not spent a
+///   The search still nearly always completes its first depth (only a
+///   very long one is cut short), so there is still a move, found as fast
+///   as the engine can; the reserve is not spent a
 ///   millisecond at a time (known issue KI-12 was that it was).
 /// - A `movetime` at or below the overhead still gets one millisecond.
 #[must_use]
@@ -65,8 +67,7 @@ pub fn time_for_move(params: &GoParams, side: Color, overhead: Duration) -> Opti
 }
 
 /// The search limits for a `go` command received at `now` with `side` to
-/// move, keeping `overhead` back from any time limit (see
-/// [`time_for_move`]).
+/// move, with `overhead` applied as [`time_for_move`] applies it.
 ///
 /// `depth` and `nodes` are passed on as they are. `infinite` switches the
 /// clock off: only `stop` (or a depth or node limit sent with it) ends the

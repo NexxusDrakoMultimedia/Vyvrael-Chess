@@ -217,31 +217,32 @@ The Lichess Bots team membership is already done.
 
 ### Move overhead
 
-Two settings keep time back, and they add up:
+Two settings keep time back, and they work differently:
 
 - `engine: uci_options: Move Overhead` is Vyvræl's own option (see
-  [UCI.md](UCI.md)): milliseconds the engine keeps back from each time
-  limit. **Start at 100**, which is also lichess-bot's default. The engine's
+  [UCI.md](UCI.md)). It caps a move at what is on the clock less the
+  overhead, so at the bot's clocks it matters only when the clock is
+  nearly empty; it does not shorten an ordinary move.
+  **Start at 100**, which is also lichess-bot's default. The engine's
   default of 30 suits a match tool on the same machine; a bot's moves cross
   the network twice.
 - `move_overhead` at the top level of `config.yml` is lichess-bot's: it
   takes that much off the clock before telling the engine how much time
-  there is. Its default is 2000.
+  there is. Its default is 2000. This is the setting that shortens every
+  move.
 
 Why err on the large side: a bot that loses on time is worse than one that
-thinks a little less, and Vyvræl always finishes the first move of its first search depth
-before it looks at the clock (known issue KI-10 in
-[ROADMAP.md](ROADMAP.md)), which in rare positions takes far longer than
-usual. If the bot still loses on time, raise the values; lower them only
-after many games without a time loss.
+thinks a little less, and in rare positions, with very many captures,
+Vyvræl's first search depth takes far longer than usual. If the bot still
+loses on time, raise the values; lower them only after many games without
+a time loss.
 
-Milestone 7 narrows that known issue but does not remove it. A build from
-before milestone 7 (0.1.0 and the alphas) always completes its whole first
-search depth, so in a position with very many captures it can overrun its
-time for the move by seconds. From milestone 7 on the clock applies once
-the first root move of that depth is done; with `UCI_LimitStrength` on,
-the first pass over all the moves still always completes. Either way
-`Move Overhead` and watching for losses on time are the whole mitigation.
+How long that first depth can run depends on the build (known issue
+KI-10, fixed after 0.2.0): by seconds up to 0.1.0, by about 0.3 s in
+0.2.0 (with `UCI_LimitStrength` on, its first pass always completes),
+and by some tens of milliseconds from the release after 0.2.0. "The
+first depth" in [UCI.md](UCI.md) has the details. Either way the two
+overheads and watching for losses on time are the whole mitigation.
 
 ## Anti-abuse
 

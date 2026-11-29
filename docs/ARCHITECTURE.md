@@ -642,15 +642,17 @@ time, each accepted by an SPRT.
     also feed move ordering, through the transposition table's move
     (since milestone 7).
   - The first iteration is shielded from the limits, so there is always a
-    move to play (`Shield` in `negamax.rs`). No limit applies until its
-    first legal root move has been searched. For the rest of it the node
-    limit still does not apply, and the stop flag and the clock are
-    looked at only once per 65,536 nodes (`FIRST_DEPTH_CHECK_INTERVAL`):
-    an ordinary first iteration, of some thousands of nodes at most, is
-    over before the first look and so always completes, while one that
-    takes tens of milliseconds or more (very many captures, all played
-    out by quiescence) is cut short. Its outcome is then the best of the
-    root moves that were finished, and it is not reported.
+    move to play (`Shield` in `negamax.rs`). The node limit does not
+    apply to it, and the stop flag and the clock are looked at only once
+    per 65,536 nodes (`FIRST_DEPTH_CHECK_INTERVAL`), never before its
+    first node: an ordinary first iteration, of some thousands of nodes
+    at most, is over before the first look and so always completes, while
+    one that takes tens of milliseconds or more (very many captures, all
+    played out by quiescence) is cut short. Its outcome is then the best
+    of the root moves that were finished; if the first root move itself
+    was cut short, it is that move (the first in the ordering: the
+    table's move or the best capture) with the static evaluation as its
+    score. An interrupted first iteration is not reported.
   - An interrupted later iteration is discarded.
   - It ends early when the root has no legal move, and when a forced mate
     has been found within the depth searched, since a deeper search cannot
@@ -777,14 +779,25 @@ A weakened engine should make plausible mistakes, not random moves.
    shallow depth (a weaker player sees less far), which gives every move an
    exact score, not only the best one. This is done in passes, like
    iterative deepening: all moves one ply deep, then all moves two plies
-   deep, up to the depth of the setting. The first pass always completes;
-   the clock, a node limit or `stop` can only cut a later pass short, and a
-   pass cut short is thrown away. So the choice is always made from scores
-   that all look equally far ahead, however little time there is;
+   deep, up to the depth of the setting. The first pass follows the rule
+   of the ordinary search's first depth (`Search::with_first_depth_rule`): a
+   node limit does not apply to it, and the clock and `stop` are looked
+   at only once per 65,536 nodes, within each move's search (by that
+   move's own count) and between moves (by the pass's count), so an
+   ordinary first pass always completes. A very long one (very
+   many captures) is cut short, and the choice is then made among the
+   moves it scored, or is the move the ordinary search tries first if it
+   scored none. The clock, a node limit or `stop` cut a later pass short,
+   and a pass cut short is thrown away. So the choice is made from scores
+   that all look equally far ahead, however little time there is, except
+   where even one ply is too long;
 2. adds to each score a random error between minus and plus `noise`
    centipawns, the sum of two uniform draws, so small errors are common and
    large ones rare;
-3. plays the move with the best misjudged score, and reports its true score.
+3. plays the move with the best misjudged score, and reports its true score
+   and the depth of the pass the choice was made from. A first pass cut
+   short reports depth 0, and if it scored no move, the static evaluation
+   of the position as the score.
 
 The error is bounded, so a blunder larger than twice the noise cannot
 happen: the engine may prefer the second-best quiet move, but it does not
@@ -812,8 +825,8 @@ provisional:** measured for one build, and measured again after queued
 task 2 (benchmark and speed-up; see
 [ROADMAP.md](ROADMAP.md)).
 
-The generator is handed in by the caller and advanced once per root move
-before any searching, so the errors are a function of the position and the
+The generator is handed in by the caller, and one error is drawn from it
+per root move before any searching, so the errors are a function of the position and the
 seed alone. Which pass they are applied to depends on the limits: with a
 node limit, or time that is never used up, a weakened game is reproducible
 with a fixed `Seed`; with a clock that cuts passes short it is not.
@@ -879,8 +892,10 @@ and option is listed in [UCI.md](UCI.md).
   quarters of the increment, capped at what is on the clock less the
   overhead, which is the UCI option `Move Overhead` (30 ms by default). A
   clock at or below the overhead gets no time, so the move comes from the
-  first depth, which the search completes unless it is a very long one. `limits_for` combines it with `depth`, `nodes`, `mate` and `infinite`
-  into the search's `Limits`. The scheme is deliberately plain: schemes that
+  first depth, which the search completes unless it is a very long one
+  (see "Search" above, on the first iteration). `limits_for` combines
+  it with `depth`, `nodes`, `mate` and `infinite` into the search's
+  `Limits`. The scheme is deliberately plain: schemes that
   react to the search change playing strength, so each needs an SPRT.
   Milestone 7 added none; see "Ideas for later" in
   [ROADMAP.md](ROADMAP.md).

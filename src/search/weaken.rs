@@ -8,7 +8,8 @@
 //! position to a shallow depth, as a weaker player sees less far, then
 //! misjudges each move's value by a random amount and plays the one that
 //! looks best to it. Every move is scored to the same depth, in passes of
-//! increasing depth, so this holds however little time there is. A small
+//! increasing depth, so this holds however little time there is, unless
+//! even the first pass is too long to finish (see [`weakened_move`]). A small
 //! misjudgement picks the second-best move now and then; it never prefers a
 //! move that loses a queen to one that does not, unless twice the noise is
 //! as large as a queen.
@@ -16,12 +17,15 @@
 //! This is **strength-affecting randomness**: the generator is handed in by
 //! the caller, which seeds it according to the UCI option `Seed`.
 
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
 
+use super::negamax::FIRST_DEPTH_CHECK_INTERVAL;
+use super::ordering::{Killers, table_move_first};
 use super::{DRAW, Limits, Outcome, Search, is_mate_score, mated_in};
 use crate::board::Position;
 use crate::eval::{Evaluator, Score};
-use crate::movegen::legal_moves;
+use crate::movegen::{legal_moves, pseudo_legal_moves};
 use crate::rng::Rng;
 
 /// Lowest rating that can be asked for: the weakest setting measured.
@@ -203,7 +207,9 @@ impl Weakening {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Weakened {
     /// The move chosen, its true (not misjudged) score, and a one-move
-    /// line. `best_move` is `None` only when there is no legal move.
+    /// line. `best_move` is `None` only when there is no legal move. If the
+    /// first pass was cut short before it scored any move, the score is the
+    /// static evaluation of the position.
     pub outcome: Outcome,
     /// Positions visited, over all the root moves and all the passes.
     pub nodes: u64,
@@ -221,15 +227,22 @@ pub struct Weakened {
 /// scored one ply deep, then every root move two plies deep, and so on up
 /// to `weakening.depth`. The choice is made from the **last pass that
 /// finished**, so every move has been looked at to the same depth whatever
-/// the clock did. The first pass always completes, whatever the limits (the
-/// ordinary search cuts a very long first iteration short); `limits` (node limit
+/// the clock did. The first pass follows the rule of the ordinary search's
+/// first depth: the node limit does not apply to it, and `stop` and the
+/// deadline are looked at only once per 65,536 nodes
+/// (`FIRST_DEPTH_CHECK_INTERVAL`), within each move's search and between
+/// moves, so an ordinary first pass always completes and only a very long
+/// one is cut short. When it is, the choice is made among the moves it scored, or, if it scored
+/// none, is the move the ordinary search tries first (the best capture),
+/// with the static evaluation of the position as its score; either way
+/// `depth` is 0, since not every move was looked at. `limits` (node limit
 /// and deadline, shared by all moves and passes; the depth limit is
-/// ignored) and `stop` can only cut the later ones short.
+/// ignored) and `stop` apply in full to the later passes.
 ///
-/// The generator is advanced once per root move before any searching, in
-/// move order, so the random errors are a function of the position and the
-/// generator's state alone. Which pass they are applied to depends on the
-/// limits; with a depth or node limit that is reproducible, with a clock it
+/// One error is drawn per root move before any searching, in move order,
+/// so the random errors are a function of the position and the generator's
+/// state alone. Which pass they are applied to depends on the limits;
+/// with a depth or node limit that is reproducible, with a clock it
 /// is not.
 pub fn weakened_move(
     pos: &Position,
@@ -265,23 +278,44 @@ pub fn weakened_move(
         for &mv in &moves {
             let mut next = pos.clone();
             let _undo = next.make_move(mv);
-            let mut search = Search::new(evaluator).with_history(&keys);
-            if depth > 1 {
-                // Only the first pass is exempt from the limits.
-                let budget = Limits {
-                    depth: None,
-                    nodes: limits.nodes.map(|limit| limit.saturating_sub(nodes)),
-                    deadline: limits.deadline,
-                    mate: None,
-                };
-                search = search.with_limits(budget).with_stop_flag(stop);
+            let budget = Limits {
+                depth: None,
+                nodes: limits.nodes.map(|limit| limit.saturating_sub(nodes)),
+                deadline: limits.deadline,
+                mate: None,
+            };
+            let mut search = Search::new(evaluator)
+                .with_history(&keys)
+                .with_limits(budget)
+                .with_stop_flag(stop);
+            if depth == 1 {
+                search = search.with_first_depth_rule();
             }
             let score = -search.reply_value(&next, depth - 1);
+            let before = nodes;
             nodes += search.nodes();
             if search.was_stopped() {
                 break;
             }
             pass.push(score);
+            // Each move's search looks at the clock only within itself;
+            // across the first pass it is looked at as often as within the
+            // ordinary first depth: whenever the count passes a multiple
+            // of the interval.
+            if depth == 1
+                && pass.len() < moves.len()
+                && before / FIRST_DEPTH_CHECK_INTERVAL != nodes / FIRST_DEPTH_CHECK_INTERVAL
+                && (stop.load(Ordering::Relaxed)
+                    || limits.deadline.is_some_and(|at| Instant::now() >= at))
+            {
+                break;
+            }
+        }
+        if depth == 1 && pass.len() < moves.len() {
+            // A very long first pass cut short: the choice is made among
+            // the moves it scored, and there is no pass after it.
+            scores = pass;
+            break;
         }
         if pass.len() < moves.len() {
             // Cut short: this pass is thrown away, like an interrupted
@@ -304,8 +338,27 @@ pub fn weakened_move(
             score.saturating_add(errors[index])
         }
     };
+    if scores.is_empty() {
+        // The first pass was cut short in its first move: the move the
+        // ordinary search would try first (the best capture), as the
+        // ordinary search plays when its first root move is cut short.
+        let first = table_move_first(pos, &pseudo_legal_moves(pos), None, Killers::NONE)
+            .iter()
+            .copied()
+            .find(|mv| moves.contains(mv))
+            .unwrap_or(moves[0]);
+        return Weakened {
+            outcome: Outcome {
+                score: evaluator.evaluate(pos),
+                best_move: Some(first),
+                pv: vec![first],
+            },
+            nodes,
+            depth: 0,
+        };
+    }
     let mut chosen = 0;
-    for index in 1..moves.len() {
+    for index in 1..scores.len() {
         if seen(index) > seen(chosen) {
             chosen = index;
         }
@@ -582,6 +635,124 @@ mod tests {
             &stop,
             &mut rng,
         )
+    }
+
+    /// Where the first pass is very long (nine queens a side, every move
+    /// ending in a long quiescence search: over two minutes in all), `stop`
+    /// and a passed deadline end it at the first look, 65,536 positions
+    /// in, inside its first move: nothing was scored, so the move is the
+    /// one the ordinary search tries first, with the static evaluation and
+    /// no depth to report (known issue KI-10 was that the first pass always
+    /// completed).
+    #[test]
+    fn a_very_long_first_pass_can_be_stopped() {
+        let queens = "qqqqkqqq/qq6/8/8/8/8/QQ6/QQQQKQQQ w - - 0 1";
+        let weakening = Weakening {
+            depth: 3,
+            noise: 100,
+        };
+        let by_flag = limited(queens, weakening, Limits::NONE, true, 1);
+        let by_clock = limited(queens, weakening, Limits::until(Instant::now()), false, 1);
+        for cut in [by_flag, by_clock] {
+            assert_eq!(cut.depth, 0, "{cut:?}");
+            assert!(cut.nodes >= FIRST_DEPTH_CHECK_INTERVAL, "{cut:?}");
+            assert!(cut.nodes <= 2 * FIRST_DEPTH_CHECK_INTERVAL, "{cut:?}");
+            let best = cut.outcome.best_move.unwrap();
+            assert!(legal_moves(&fen(queens)).contains(&best));
+            assert_eq!(cut.outcome.pv, [best]);
+            // Here even the first move generated is too long, so nothing
+            // was scored: the move played is the one the ordinary search
+            // tries first, a capture, not the first generated (a king move).
+            let pos = fen(queens);
+            let ordered = table_move_first(&pos, &pseudo_legal_moves(&pos), None, Killers::NONE);
+            assert_eq!(cut.nodes, FIRST_DEPTH_CHECK_INTERVAL);
+            assert_eq!(
+                Some(best),
+                ordered
+                    .iter()
+                    .copied()
+                    .find(|mv| legal_moves(&pos).contains(mv))
+            );
+            assert_eq!(cut.outcome.score, HandCrafted.evaluate(&pos));
+            assert_ne!(best, legal_moves(&pos)[0]);
+        }
+    }
+
+    /// Five queens a side: 73 moves, each scored one ply deep in under
+    /// 65,536 positions, over 100,000 in all.
+    const FIVE_QUEENS: &str = "qq2k1qq/q7/8/8/8/8/Q7/QQ2K1QQ w - - 0 1";
+
+    /// Where the first pass is long but each of its moves is short, `stop`
+    /// and a passed deadline end it between moves, after the move that
+    /// takes the count past 65,536 positions: the choice is the one the
+    /// noise makes among the moves scored so far, with that move's score,
+    /// and no depth is reported.
+    #[test]
+    fn a_long_first_pass_of_short_moves_is_cut_between_moves() {
+        let pos = fen(FIVE_QUEENS);
+        let moves = legal_moves(&pos);
+        let keys = [pos.hash()];
+        // The moves the first pass scores before its first look, as each
+        // move's own search finds them.
+        let mut scores = Vec::new();
+        let mut spent = 0;
+        for &mv in &moves {
+            let mut next = pos.clone();
+            let _undo = next.make_move(mv);
+            let mut search = Search::new(&HandCrafted).with_history(&keys);
+            scores.push(-search.reply_value(&next, 0));
+            assert!(search.nodes() < FIRST_DEPTH_CHECK_INTERVAL);
+            spent += search.nodes();
+            if spent >= FIRST_DEPTH_CHECK_INTERVAL {
+                break;
+            }
+        }
+        assert!(spent >= FIRST_DEPTH_CHECK_INTERVAL, "the pass is long");
+        assert!(scores.len() > 1 && scores.len() < moves.len());
+
+        let weakening = Weakening {
+            depth: 3,
+            noise: 100,
+        };
+        let mut choices = Vec::new();
+        for seed in 0..8 {
+            // The same errors as the engine draws: one per root move, in
+            // move order, before any searching.
+            let mut rng = crate::rng::test_stream(u64::from(seed));
+            let errors: Vec<Score> = moves
+                .iter()
+                .map(|_| error(weakening.noise, &mut rng))
+                .collect();
+            let seen = |index: usize| {
+                if is_mate_score(scores[index]) {
+                    scores[index]
+                } else {
+                    scores[index] + errors[index]
+                }
+            };
+            let expected = (1..scores.len()).fold(0, |best, index| {
+                if seen(index) > seen(best) {
+                    index
+                } else {
+                    best
+                }
+            });
+            choices.push(expected);
+
+            let by_flag = limited(FIVE_QUEENS, weakening, Limits::NONE, true, seed);
+            let late = Limits::until(Instant::now());
+            let by_clock = limited(FIVE_QUEENS, weakening, late, false, seed);
+            for cut in [by_flag, by_clock] {
+                assert_eq!(cut.depth, 0, "{cut:?}");
+                assert_eq!(cut.nodes, spent, "cut right after the look");
+                assert_eq!(cut.outcome.best_move, Some(moves[expected]), "{seed}");
+                assert_eq!(cut.outcome.pv, [moves[expected]]);
+                assert_eq!(cut.outcome.score, scores[expected], "a searched score");
+            }
+        }
+        // The noise matters: not every seed picks the same move.
+        choices.dedup();
+        assert!(choices.len() > 1, "{choices:?}");
     }
 
     /// However little time there is, every move has been looked at: with

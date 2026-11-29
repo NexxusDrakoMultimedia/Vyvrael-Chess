@@ -40,8 +40,8 @@ It has been tested by driving the binary over pipes (`tests/uci.rs`), by
 seeded streams of malformed input (`tests/uci_robustness.rs`) and by
 playing complete games under `cutechess-cli`; see "Complete games in
 cutechess-cli" in [TESTING.md](TESTING.md). 0.1.0-alpha.1 has also played
-in the Cute Chess GUI, and the releases run under lichess-bot (0.1.0
-since 2026-11-23), both set up by the maintainer.
+in the Cute Chess GUI, and the releases run under lichess-bot (0.2.0
+since 2026-11-28 UTC), both set up by the maintainer.
 
 The "Status" columns below are the truth: only rows marked *implemented*
 work. Started with arguments, the binary runs one of its other commands
@@ -125,25 +125,28 @@ there is always a move to play, unless it is a very long one. Normally it
 takes well under a millisecond and a few thousand positions at most. The
 rules:
 
-- Nothing ends the search before the **first root move** of the first
-  depth has been searched: until then `stop`, `quit` and the clock are
-  not obeyed and, because the engine waits for the search to end before
-  it reads on, nothing else is answered either.
-- After that first move `stop` and the clock are looked at once every
-  65,536 positions (some tens of milliseconds) for the rest of the first
-  depth. An ordinary first depth is over long before the first look. A
-  long one is cut short there: the move played is the best of the root
-  moves searched so far, and no `info depth 1` line is printed for it.
+- During the first depth `stop`, `quit` and the clock are looked at once
+  every 65,536 positions (as are `position`, `go` and `ucinewgame`, which
+  end a running search the same way as `stop`) (some tens of milliseconds). An ordinary first
+  depth is over long before the first look. A long one is cut short
+  there: the move played is the best of the root moves searched so far,
+  or, if not even the first was finished, that first move (the one the
+  search tries first: the move it remembered, or the best capture), and
+  no `info depth 1` line is printed for it.
 - A node limit never cuts the first depth short, so `go nodes` stays
   reproducible.
 
 A first depth is long only where very many captures are available,
 because the quiescence search plays them out: in an artificial position
 with nine queens a side it takes about five seconds, and its first move
-about 0.3 seconds. Up to 0.1.0 the whole first depth was always
-completed. What is left is known issue KI-10 in [ROADMAP.md](ROADMAP.md):
-the first root move, and the weakened search (`UCI_LimitStrength`), whose
-first pass over all the moves still always completes.
+about 0.3 seconds; with `go movetime 50` the answer now comes after
+about 35 milliseconds. Up to 0.1.0 the whole first depth was always
+completed, and in 0.2.0 at least its first root move (known issue
+KI-10, fixed after 0.2.0). The weakened search (`UCI_LimitStrength`)
+follows the same rule in its first pass over all the moves (see "Limited
+strength" below), which in 0.2.0 always completed: over two minutes in
+that position, and about 35 milliseconds now. The timings are in "A very
+long first depth, before and after" in [TESTING.md](TESTING.md).
 
 ### Output
 
@@ -207,7 +210,7 @@ search.
 | `UseNNUE` | check | to be decided | planned (milestone 9) | Select the NNUE or the hand-crafted evaluation. |
 | `UCI_LimitStrength` | check | `false` | implemented, **calibrated provisionally** | Standard UCI option. When `true`, play at the rating in `UCI_Elo` instead of full strength. When `false`, play is unchanged, down to the node count. See "Limited strength" below. |
 | `UCI_Elo` | spin | `1080` (720 to 1670) | implemented, **calibrated provisionally** | Standard UCI option. Target rating used when `UCI_LimitStrength` is `true`; ignored otherwise. A rating on the scale of the reference ladder (see "Limited strength" below), not a Lichess, CCRL or FIDE rating. The range is what the weakening was measured to cover; the mapping is fitted to thirteen measured settings, of two to six plies. Nothing can be played between 1670 and full strength, about 2,080 on the same scale (known issue KI-14). Provisional: measured for the build of 0.2.0 and measured again after queued task 2. Up to 0.1.0 the range was 1110 to 1630, on another ladder's scale. |
-| `Move Overhead` | spin | `30` (0 to 5000) | implemented | Milliseconds kept back from every time limit, for delays the engine cannot see. See "Move Overhead" below. |
+| `Move Overhead` | spin | `30` (0 to 5000) | implemented | Milliseconds set aside for delays the engine cannot see: taken off a `movetime`, and with a clock a cap on what one move may take. See "Move Overhead" below. |
 | `UCI_ShowWDL` | check | `false` | implemented, **a model, not a measurement** | Standard UCI option. When `true`, every `info` line of a search gives `wdl <win> <draw> <loss>` after the score: chances per thousand for the side to move. See "Win, draw and loss" below. It changes nothing about the search. |
 | `SearchStats` | check | `false` | implemented, a diagnostic | When `true`, a full-strength search sends its statistics as `info string stats ...` lines just before `bestmove`: the nodes each depth took, the effective branching factor, how often the first move tried gave the cutoff, and how often the transposition table knew a position or settled it. They are explained under "Running a search by hand" in [TESTING.md](TESTING.md), where `vyvrael search --stats` prints the same lines. It changes nothing about the search, which counts these in any case; a weakened search (`UCI_LimitStrength`) sends none, and with `Variety` the checks of a varied move are not counted. Leave it off in matches: it only fills their logs. |
 | `SyzygyPath` | string | empty | optional (milestone 10) | Path to Syzygy tablebases, only if that milestone is approved. |
@@ -303,11 +306,18 @@ is the number of milliseconds kept back for that.
   far below that cap and is not shortened, so the option matters when the
   clock is nearly empty and on the last move before a time control.
 - Once the clock is at or below the overhead no time is planned at all:
-  the search completes its first depth (see "The first depth" above)
-  and plays from that. The overhead is a reserve that the plan does not spend. (Up
-  to 0.1.0 a move always got at least a millisecond, which spent it; see
-  known issue KI-12 in [ROADMAP.md](ROADMAP.md).) A `movetime` at or
-  below the overhead still gets one millisecond.
+  the search completes its first depth, unless it is a very long one
+  (see "The first depth" above), and plays from that. The overhead is a
+  reserve that the plan does not spend.
+  (Up to 0.1.0 a move always got at least a millisecond, which spent it.) A
+  `movetime` at or below the overhead still gets one millisecond.
+- Without an increment, the time the plan cannot see (the first depth,
+  the GUI) still comes off the clock, so a long enough game at a clock of
+  a second or less can still be lost on time (known issue KI-12, an
+  accepted limit in [ROADMAP.md](ROADMAP.md)). Taking the overhead off the
+  clock before sharing it out keeps the reserve longer, but only by
+  thinking less on every move; it was tried after 0.2.0 and dropped (see
+  "Move Overhead taken off first" in [TESTING.md](TESTING.md)).
 - It does not change which move is chosen at a fixed depth or node count,
   only how long a search on the clock may run.
 
@@ -326,13 +336,19 @@ this means for a GUI:
 
 - There is one `info` line, sent when the move is chosen. Its `depth` is how
   far the scores the choice was made from look ahead, its `score` the true
-  score of the move played, and its `pv` that one move.
+  score of the move played (or, if the first pass was cut short before it
+  scored any move, the static evaluation of the position), and its `pv`
+  that one move.
 - `go depth` is ignored: the depth belongs to the strength setting. `nodes`,
   `movetime`, the clocks and `stop` end the work early as usual. The moves
   are scored in passes of increasing depth and the choice is made from the
   last pass that finished, so short of time the engine looks less far, but
-  it has always looked at every move. The first pass (one ply) always
-  completes, whatever the clock says (known issue KI-10).
+  it has looked at every move. The first pass (one ply) follows the rule
+  of the first depth above: `stop` and the clock are looked at every
+  65,536 positions, so only a very long one (very many captures) is cut
+  short. The choice is then made among the moves scored so far, or, if
+  none was, is the move the ordinary search tries first, and the `info`
+  line says depth 0.
 - The moves are random, so two games differ unless `Seed` is fixed.
   `ucinewgame` starts the random sequence again, from the chosen seed or
   from a new logged entropy seed, so each game can be replayed by itself,

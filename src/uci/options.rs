@@ -60,8 +60,9 @@ pub struct Options {
     /// On the scale of the reference ladder, calibrated provisionally: see
     /// `search::Weakening::for_elo`.
     pub elo: u32,
-    /// `Move Overhead`: milliseconds kept back from every time limit for
-    /// delays the engine cannot measure (GUI, network, operating system).
+    /// `Move Overhead`: milliseconds set aside for delays the engine cannot
+    /// measure (GUI, network, operating system): taken off a `movetime`, and
+    /// a cap on what a move may take from the clock.
     pub move_overhead_ms: u32,
     /// `UCI_ShowWDL`: whether `info` lines give chances of a win, a draw
     /// and a loss after the score. They come from a fixed model, not from
@@ -118,8 +119,8 @@ impl Options {
         }
     }
 
-    /// The time kept back from every time limit: `Move Overhead` as a
-    /// duration.
+    /// `Move Overhead` as a duration: taken off a `movetime`, and a cap on
+    /// what a move may take from the clock.
     #[must_use]
     pub fn move_overhead(&self) -> Duration {
         Duration::from_millis(u64::from(self.move_overhead_ms))
