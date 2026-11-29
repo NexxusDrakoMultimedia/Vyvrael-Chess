@@ -802,7 +802,7 @@ change of move order also gets a test that pins the order.
 7. [x] The table's move tried before the other moves are generated and
    sorted, once checked to be a move the position allows; the order of
    all moves pinned by a test.
-7b. [ ] A staged move picker for the main search, on item 7's
+7b. [x] A staged move picker for the main search, on item 7's
     `MovePicker`: after the table's move, the captures and promotions
     are generated and sorted alone, and the quiet moves only if none of
     those cuts off. The order stays exactly that of `table_move_first`

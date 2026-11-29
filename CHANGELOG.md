@@ -31,6 +31,11 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   and queen promotions it will try, not every move. The bench runs about
   15% faster on the Windows workstation; the search is unchanged (the
   same nodes everywhere).
+- **Faster main search, with a staged move picker:** after the table's
+  move it generates and sorts only the captures and promotions, then
+  tries the killers, and generates the quiet moves only if none of those
+  cuts off. The bench runs about 5% faster on the Windows workstation;
+  the search is unchanged (the same nodes everywhere).
 
 ### Fixed
 

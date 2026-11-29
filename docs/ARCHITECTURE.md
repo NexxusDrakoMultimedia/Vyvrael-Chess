@@ -510,8 +510,12 @@ time, each accepted by an SPRT.
     before). Below the root it is tried before the other moves are
     generated (`MovePicker` in `search/ordering.rs`), once
     `is_pseudo_legal` has shown the position has it, so a cutoff by it
-    costs no generation or sort; the root generates and orders every
-    move first. The order is the same either way. Then captures and promotions, most valuable victim first and
+    costs no generation or sort. The picker then generates and sorts only
+    the captures and promotions (`noisy_moves`), tries the killers, each
+    once `is_pseudo_legal` shows it is a quiet move of the position, and
+    generates the quiet moves (`quiet_moves`) only after both; a cutoff
+    at any stage saves the later ones. The root generates and orders
+    every move first. The order is the same either way. Then captures and promotions, most valuable victim first and
     by the cheapest attacker among equals (`ordering.rs`, the order
     quiescence has used from the start); then the quiet moves, the two **killer moves** of the ply first and
     the rest in generation order; and last come the captures and promotions that lose material

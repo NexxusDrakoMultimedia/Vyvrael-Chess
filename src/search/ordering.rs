@@ -28,7 +28,7 @@
 
 use super::see::{exchange_value, see};
 use crate::board::{Move, MoveKind, PieceKind, Position, Square};
-use crate::movegen::{MoveList, is_pseudo_legal, pseudo_legal_moves};
+use crate::movegen::{MoveList, is_pseudo_legal, noisy_moves, quiet_moves};
 
 /// A rank for "how much is this piece worth", used only to compare captures.
 const fn worth(kind: PieceKind) -> i32 {
@@ -218,11 +218,22 @@ fn killers_after_captures(pos: &Position, moves: &MoveList, killers: Killers) ->
 /// sort on the stack, which suits the few dozen moves a position has and
 /// allocates nothing.
 fn sorted_by(moves: impl Iterator<Item = Move>, key: impl Fn(Move) -> i32) -> MoveList {
+    sorted_counting(moves, key).0
+}
+
+/// [`sorted_by`], and how many of the moves have a key of 0 or more: they
+/// are the first ones of the result.
+fn sorted_counting(
+    moves: impl Iterator<Item = Move>,
+    key: impl Fn(Move) -> i32,
+) -> (MoveList, usize) {
     let filler = Move::new(Square::A1, Square::A1, MoveKind::Quiet);
     let mut sorted = [(0i32, filler); MoveList::CAPACITY];
     let mut count = 0;
+    let mut not_negative = 0;
     for mv in moves {
         let key = key(mv);
+        not_negative += usize::from(key >= 0);
         let mut slot = count;
         while slot > 0 && sorted[slot - 1].0 < key {
             sorted[slot] = sorted[slot - 1];
@@ -235,7 +246,7 @@ fn sorted_by(moves: impl Iterator<Item = Move>, key: impl Fn(Move) -> i32) -> Mo
     for &(_, mv) in &sorted[..count] {
         ordered.push(mv);
     }
-    ordered
+    (ordered, not_negative)
 }
 
 /// The moves of `moves` in the order the main search tries them: `first`
@@ -268,14 +279,29 @@ pub(super) fn table_move_first(
 }
 
 /// The moves of a position in exactly the order of [`table_move_first`],
-/// produced as the search asks for them: the main search's move order.
+/// produced in stages as the search asks for them: the main search's move
+/// order.
 ///
-/// The table's move comes first, as there, and is handed out **before any
-/// other move is generated**, once [`is_pseudo_legal`] has shown that the
-/// position has it. When it cuts the search off, as it usually does when
-/// there is one, the position's moves are never generated or sorted. Only
-/// when the search asks for a second move are they generated and sorted,
-/// and the table's move is passed over among them.
+/// 1. **The table's move**, once [`is_pseudo_legal`] has shown that the
+///    position has it, before anything is generated.
+/// 2. **The captures and promotions that do not lose material**, most
+///    promising first: only the captures and promotions are generated
+///    ([`noisy_moves`]) and sorted, the losing ones kept for the end.
+/// 3. **The killer moves**, the newer first, each once it is shown to be
+///    a quiet move the position has, still without generating the quiet
+///    moves.
+/// 4. **The other quiet moves**, now generated ([`quiet_moves`]), in
+///    generation order.
+/// 5. **The captures and promotions that lose material.**
+///
+/// A move handed out at one stage is passed over at the later ones. The
+/// order is that of [`table_move_first`] because its keys keep these
+/// groups apart (the keys are 2 and up for captures and promotions that do
+/// not lose material, 1 and 0 for the killers, -1 for the other quiet
+/// moves, and 1,000 below the usual key for those that lose material),
+/// each group is sorted the same way, and the two generators give the
+/// moves in the order of the full list. A cutoff in one stage saves the
+/// generating and sorting of the later ones.
 ///
 /// The killer moves are fixed when the picker is made, as the order
 /// before it fixed them. The search changes a ply's killers only at a
@@ -286,13 +312,31 @@ pub(super) struct MovePicker<'a> {
     pos: &'a Position,
     /// The table's move, if the position has it.
     first: Option<Move>,
-    /// Whether `first` is still to be handed out.
-    first_pending: bool,
     killers: Killers,
-    /// The other moves, sorted, once they are needed.
-    rest: Option<MoveList>,
-    /// How many of `rest` have been looked at.
+    stage: Stage,
+    /// The captures and promotions, sorted, and how many of them come
+    /// first (those that do not lose material), once they are needed.
+    noisy: Option<(MoveList, usize)>,
+    /// The quiet moves, once they are needed.
+    quiets: Option<MoveList>,
+    /// How far the current stage has got.
     index: usize,
+}
+
+/// The stages of a [`MovePicker`], in order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stage {
+    Table,
+    Good,
+    Killers,
+    Quiets,
+    Losing,
+    Done,
+}
+
+/// Whether `mv` captures or promotes: a move of [`noisy_moves`].
+fn is_noisy(mv: Move) -> bool {
+    mv.is_capture() || mv.promotion().is_some()
 }
 
 impl<'a> MovePicker<'a> {
@@ -300,13 +344,13 @@ impl<'a> MovePicker<'a> {
     /// if the position has it, then the order of
     /// [`killers_after_captures`].
     pub(super) fn new(pos: &'a Position, first: Option<Move>, killers: Killers) -> Self {
-        let first = first.filter(|&mv| is_pseudo_legal(pos, mv));
         MovePicker {
             pos,
-            first,
-            first_pending: first.is_some(),
+            first: first.filter(|&mv| is_pseudo_legal(pos, mv)),
             killers,
-            rest: None,
+            stage: Stage::Table,
+            noisy: None,
+            quiets: None,
             index: 0,
         }
     }
@@ -316,27 +360,77 @@ impl Iterator for MovePicker<'_> {
     type Item = Move;
 
     fn next(&mut self) -> Option<Move> {
-        if self.first_pending {
-            self.first_pending = false;
-            return self.first;
-        }
-        let (pos, killers) = (self.pos, self.killers);
-        let rest = self
-            .rest
-            .get_or_insert_with(|| killers_after_captures(pos, &pseudo_legal_moves(pos), killers));
-        while let Some(&mv) = rest.as_slice().get(self.index) {
-            self.index += 1;
-            if Some(mv) != self.first {
-                return Some(mv);
+        let pos = self.pos;
+        loop {
+            match self.stage {
+                Stage::Table => {
+                    self.stage = Stage::Good;
+                    if self.first.is_some() {
+                        return self.first;
+                    }
+                }
+                Stage::Good => {
+                    let (noisy, good) = self.noisy.get_or_insert_with(|| {
+                        sorted_counting(noisy_moves(pos).iter().copied(), |mv| {
+                            priority_by_exchange(pos, mv)
+                        })
+                    });
+                    if let Some(&mv) = noisy.as_slice()[..*good].get(self.index) {
+                        self.index += 1;
+                        if Some(mv) != self.first {
+                            return Some(mv);
+                        }
+                    } else {
+                        (self.stage, self.index) = (Stage::Killers, 0);
+                    }
+                }
+                Stage::Killers => {
+                    if let Some(&killer) = self.killers.0.get(self.index) {
+                        self.index += 1;
+                        if let Some(mv) = killer
+                            && Some(mv) != self.first
+                            && !is_noisy(mv)
+                            && is_pseudo_legal(pos, mv)
+                        {
+                            return Some(mv);
+                        }
+                    } else {
+                        (self.stage, self.index) = (Stage::Quiets, 0);
+                    }
+                }
+                Stage::Quiets => {
+                    let quiets = self.quiets.get_or_insert_with(|| quiet_moves(pos));
+                    if let Some(&mv) = quiets.as_slice().get(self.index) {
+                        self.index += 1;
+                        if Some(mv) != self.first && self.killers.key(mv).is_none() {
+                            return Some(mv);
+                        }
+                    } else {
+                        (self.stage, self.index) = (Stage::Losing, 0);
+                    }
+                }
+                Stage::Losing => {
+                    if let Some((noisy, good)) = &self.noisy
+                        && let Some(&mv) = noisy.as_slice()[*good..].get(self.index)
+                    {
+                        self.index += 1;
+                        if Some(mv) != self.first {
+                            return Some(mv);
+                        }
+                    } else {
+                        self.stage = Stage::Done;
+                    }
+                }
+                Stage::Done => return None,
             }
         }
-        None
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::movegen::pseudo_legal_moves;
 
     #[test]
     fn the_table_move_goes_to_the_front_and_nothing_else_moves() {
@@ -607,10 +701,10 @@ mod tests {
         }
     }
 
-    /// Whether `picker` has generated the position's moves yet: false
-    /// while it has handed out only the table's move.
-    fn generated(picker: &MovePicker) -> bool {
-        picker.rest.is_some()
+    /// Whether `picker` has generated the position's captures and
+    /// promotions yet, and its quiet moves.
+    fn generated(picker: &MovePicker) -> (bool, bool) {
+        (picker.noisy.is_some(), picker.quiets.is_some())
     }
 
     /// The picker hands out exactly the moves of `table_move_first`, in
@@ -630,15 +724,37 @@ mod tests {
         for fen in positions {
             let pos = Position::from_fen(fen).unwrap();
             let moves = pseudo_legal_moves(&pos);
-            let mut killers = Killers::NONE;
+            // Killers as the search keeps them, and killers from other
+            // positions: a capture here, a move with the wrong kind, a move
+            // the position does not have.
             let quiet: Vec<Move> = moves
                 .iter()
                 .copied()
                 .filter(|mv| is_quiet(&pos, *mv))
                 .collect();
-            if let [.., second_last, last] = quiet[..] {
-                killers.remember(second_last);
-                killers.remember(last);
+            let noisy: Vec<Move> = moves
+                .iter()
+                .copied()
+                .filter(|mv| !is_quiet(&pos, *mv))
+                .collect();
+            let foreign = Move::new(Square::A1, Square::H8, MoveKind::Quiet);
+            let mut candidates = vec![foreign];
+            candidates.extend(quiet.first().copied());
+            candidates.extend(quiet.last().copied());
+            candidates.extend(noisy.first().copied());
+            candidates.extend(
+                quiet
+                    .first()
+                    .map(|mv| Move::new(mv.from(), mv.to(), MoveKind::Capture)),
+            );
+            let mut killer_sets = vec![Killers::NONE];
+            for &older in &candidates {
+                for &newer in &candidates {
+                    let mut killers = Killers::NONE;
+                    killers.remember(older);
+                    killers.remember(newer);
+                    killer_sets.push(killers);
+                }
             }
             let mut firsts: Vec<Option<Move>> = vec![None];
             firsts.extend(moves.iter().map(|&mv| Some(mv)));
@@ -650,7 +766,7 @@ mod tests {
                 };
                 firsts.push(Some(Move::new(mv.from(), mv.to(), other)));
             }
-            for killers in [Killers::NONE, killers] {
+            for &killers in &killer_sets {
                 for &first in &firsts {
                     let picked: Vec<Move> = MovePicker::new(&pos, first, killers).collect();
                     let expected = table_move_first(&pos, &moves, first, killers);
@@ -668,16 +784,39 @@ mod tests {
         let pos = Position::startpos();
         let e4 = pos.parse_move("e2e4").unwrap();
         let mut picker = MovePicker::new(&pos, Some(e4), Killers::NONE);
-        assert!(!generated(&picker));
+        assert_eq!(generated(&picker), (false, false));
         assert_eq!(picker.next(), Some(e4));
-        assert!(!generated(&picker));
+        assert_eq!(generated(&picker), (false, false));
         assert_ne!(picker.next(), Some(e4));
-        assert!(generated(&picker));
+        assert_eq!(generated(&picker), (true, true));
         assert!(picker.all(|mv| mv != e4));
 
         let foreign = Move::new(Square::E2, Square::E4, MoveKind::Quiet);
         let mut picker = MovePicker::new(&pos, Some(foreign), Killers::NONE);
         assert!(picker.next().is_some());
-        assert!(generated(&picker));
+        assert_eq!(generated(&picker), (true, true));
+    }
+
+    /// The captures come before the quiet moves are generated, and the
+    /// killers too; the quiet moves are generated only after both.
+    #[test]
+    fn the_quiet_moves_are_generated_last() {
+        // The queen can take a queen, a rook or a pawn.
+        let pos = Position::from_fen("4k3/8/1q3r2/8/3Q4/8/1p6/4K3 w - - 0 1").unwrap();
+        let mut picker = MovePicker::new(&pos, None, Killers::NONE);
+        assert_eq!(picker.next().map(|mv| mv.to_string()), Some("d4b6".into()));
+        assert_eq!(generated(&picker), (true, false));
+
+        // A killer, after the captures (none here), before generation.
+        let start = Position::startpos();
+        let knight = start.parse_move("g1f3").unwrap();
+        let mut killers = Killers::NONE;
+        killers.remember(knight);
+        let mut picker = MovePicker::new(&start, None, killers);
+        assert_eq!(picker.next(), Some(knight));
+        assert_eq!(generated(&picker), (true, false));
+        assert_ne!(picker.next(), Some(knight));
+        assert_eq!(generated(&picker), (true, true));
+        assert!(picker.all(|mv| mv != knight));
     }
 }
