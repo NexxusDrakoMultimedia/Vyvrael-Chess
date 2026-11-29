@@ -12,7 +12,9 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 - **`movegen::is_pseudo_legal`:** whether one move is among the moves
   `pseudo_legal_moves` generates, its kind included, without generating
-  them.
+  them. The main search uses it to try the transposition table's move
+  before it generates the other moves; the search is unchanged (the same
+  nodes everywhere) and no faster on the bench.
 
 ### Changed
 

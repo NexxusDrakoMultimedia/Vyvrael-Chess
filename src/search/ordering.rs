@@ -28,7 +28,7 @@
 
 use super::see::{exchange_value, see};
 use crate::board::{Move, MoveKind, PieceKind, Position, Square};
-use crate::movegen::MoveList;
+use crate::movegen::{MoveList, is_pseudo_legal, pseudo_legal_moves};
 
 /// A rank for "how much is this piece worth", used only to compare captures.
 const fn worth(kind: PieceKind) -> i32 {
@@ -267,10 +267,76 @@ pub(super) fn table_move_first(
     ordered
 }
 
+/// The moves of a position in exactly the order of [`table_move_first`],
+/// produced as the search asks for them: the main search's move order.
+///
+/// The table's move comes first, as there, and is handed out **before any
+/// other move is generated**, once [`is_pseudo_legal`] has shown that the
+/// position has it. When it cuts the search off, as it usually does when
+/// there is one, the position's moves are never generated or sorted. Only
+/// when the search asks for a second move are they generated and sorted,
+/// and the table's move is passed over among them.
+///
+/// The killer moves are fixed when the picker is made, as the order
+/// before it fixed them. The search changes a ply's killers only at a
+/// cutoff at that ply, which ends its loop (the verification of a null
+/// move, at the same ply, is over before the loop begins), so they cannot
+/// change while the picker is in use.
+pub(super) struct MovePicker<'a> {
+    pos: &'a Position,
+    /// The table's move, if the position has it.
+    first: Option<Move>,
+    /// Whether `first` is still to be handed out.
+    first_pending: bool,
+    killers: Killers,
+    /// The other moves, sorted, once they are needed.
+    rest: Option<MoveList>,
+    /// How many of `rest` have been looked at.
+    index: usize,
+}
+
+impl<'a> MovePicker<'a> {
+    /// A picker for the moves of `pos`, `first` (the table's move) first
+    /// if the position has it, then the order of
+    /// [`killers_after_captures`].
+    pub(super) fn new(pos: &'a Position, first: Option<Move>, killers: Killers) -> Self {
+        let first = first.filter(|&mv| is_pseudo_legal(pos, mv));
+        MovePicker {
+            pos,
+            first,
+            first_pending: first.is_some(),
+            killers,
+            rest: None,
+            index: 0,
+        }
+    }
+}
+
+impl Iterator for MovePicker<'_> {
+    type Item = Move;
+
+    fn next(&mut self) -> Option<Move> {
+        if self.first_pending {
+            self.first_pending = false;
+            return self.first;
+        }
+        let (pos, killers) = (self.pos, self.killers);
+        let rest = self
+            .rest
+            .get_or_insert_with(|| killers_after_captures(pos, &pseudo_legal_moves(pos), killers));
+        while let Some(&mv) = rest.as_slice().get(self.index) {
+            self.index += 1;
+            if Some(mv) != self.first {
+                return Some(mv);
+            }
+        }
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::movegen::pseudo_legal_moves;
 
     #[test]
     fn the_table_move_goes_to_the_front_and_nothing_else_moves() {
@@ -539,5 +605,79 @@ mod tests {
                 "{fen}"
             );
         }
+    }
+
+    /// Whether `picker` has generated the position's moves yet: false
+    /// while it has handed out only the table's move.
+    fn generated(picker: &MovePicker) -> bool {
+        picker.rest.is_some()
+    }
+
+    /// The picker hands out exactly the moves of `table_move_first`, in
+    /// its order, whatever the table's move: none, each generated move
+    /// (legal or not), a move of another position, and a move with the
+    /// right squares but the wrong kind. With and without killers.
+    #[test]
+    fn the_picker_gives_the_order_of_table_move_first() {
+        let positions = [
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+            "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1",
+            "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8",
+            "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
+            "4k3/8/1q3r2/8/3Q4/8/1p6/4K3 w - - 0 1",
+        ];
+        for fen in positions {
+            let pos = Position::from_fen(fen).unwrap();
+            let moves = pseudo_legal_moves(&pos);
+            let mut killers = Killers::NONE;
+            let quiet: Vec<Move> = moves
+                .iter()
+                .copied()
+                .filter(|mv| is_quiet(&pos, *mv))
+                .collect();
+            if let [.., second_last, last] = quiet[..] {
+                killers.remember(second_last);
+                killers.remember(last);
+            }
+            let mut firsts: Vec<Option<Move>> = vec![None];
+            firsts.extend(moves.iter().map(|&mv| Some(mv)));
+            firsts.push(Some(Move::new(Square::A1, Square::H8, MoveKind::Quiet)));
+            for &mv in moves.iter() {
+                let other = match mv.kind() {
+                    MoveKind::Quiet => MoveKind::Capture,
+                    _ => MoveKind::Quiet,
+                };
+                firsts.push(Some(Move::new(mv.from(), mv.to(), other)));
+            }
+            for killers in [Killers::NONE, killers] {
+                for &first in &firsts {
+                    let picked: Vec<Move> = MovePicker::new(&pos, first, killers).collect();
+                    let expected = table_move_first(&pos, &moves, first, killers);
+                    assert_eq!(picked[..], expected[..], "{fen}, first {first:?}");
+                }
+            }
+        }
+    }
+
+    /// The table's move, when the position has it, comes before anything
+    /// is generated; a move it does not have makes the picker generate at
+    /// once.
+    #[test]
+    fn the_table_move_comes_before_generation() {
+        let pos = Position::startpos();
+        let e4 = pos.parse_move("e2e4").unwrap();
+        let mut picker = MovePicker::new(&pos, Some(e4), Killers::NONE);
+        assert!(!generated(&picker));
+        assert_eq!(picker.next(), Some(e4));
+        assert!(!generated(&picker));
+        assert_ne!(picker.next(), Some(e4));
+        assert!(generated(&picker));
+        assert!(picker.all(|mv| mv != e4));
+
+        let foreign = Move::new(Square::E2, Square::E4, MoveKind::Quiet);
+        let mut picker = MovePicker::new(&pos, Some(foreign), Killers::NONE);
+        assert!(picker.next().is_some());
+        assert!(generated(&picker));
     }
 }

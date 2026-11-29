@@ -324,8 +324,8 @@ on this square attack?".
   asking whether it leaves the mover's king attacked. `is_pseudo_legal`
   answers for one move whether `pseudo_legal_moves` would list it, its
   kind included (pawns in `pawns.rs`, castling by generating the castling
-  moves), so that a move from elsewhere, such as the transposition
-  table, can be checked safely; a test checks the two agree on every encodable move in over
+  moves), so that the search can try a move from the transposition table
+  safely; a test checks the two agree on every encodable move in over
   5,000 positions. Each piece type has its
   own small generator. A move to an enemy-occupied square is a `Capture`,
   otherwise `Quiet`; squares holding the mover's own pieces are masked out
@@ -497,7 +497,11 @@ time, each accepted by an SPRT.
   - The transposition table's move for the position is searched first,
     if it has one: the move that was best in an earlier, usually
     shallower, search (at the root, the best move of the iteration
-    before). Then captures and promotions, most valuable victim first and
+    before). Below the root it is tried before the other moves are
+    generated (`MovePicker` in `search/ordering.rs`), once
+    `is_pseudo_legal` has shown the position has it, so a cutoff by it
+    costs no generation or sort; the root generates and orders every
+    move first. The order is the same either way. Then captures and promotions, most valuable victim first and
     by the cheapest attacker among equals (`ordering.rs`, the order
     quiescence has used from the start); then the quiet moves, the two **killer moves** of the ply first and
     the rest in generation order; and last come the captures and promotions that lose material

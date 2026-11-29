@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 #[cfg(test)]
 use super::ordering::is_tactical;
 use super::ordering::{
-    Killers, captures_first, is_quiet, loses_material, table_move_first, tactical_first,
+    Killers, MovePicker, captures_first, is_quiet, loses_material, table_move_first, tactical_first,
 };
 use super::{
     Bound, DRAW, INFINITY, Limits, MATE, MATE_BOUND, MAX_PLY, SearchStats, TranspositionTable,
@@ -737,15 +737,14 @@ impl<'a> Search<'a> {
         let mut best = -INFINITY;
         let mut best_move = None;
         let mut any_legal = false;
-        // The table's move first, then captures and promotions, most
-        // valuable victim first, then this ply's killer moves: see
-        // `ordering.rs`.
-        let killers = self.killers[ply];
-        let moves = table_move_first(pos, &pseudo_legal_moves(pos), table_move, killers);
+        // The table's move first, before the other moves are generated,
+        // then captures and promotions, most valuable victim first, then
+        // this ply's killer moves: see `ordering.rs`.
+        let moves = MovePicker::new(pos, table_move, self.killers[ply]);
         // Late moves may be reduced, but not to get out of a check.
         let may_reduce = self.reductions && depth >= LMR_MIN_DEPTH && !pos.in_check();
         let mut searched = 0;
-        for &mv in &moves {
+        for mv in moves {
             self.keys.push(pos.hash());
             let mut next = pos.clone();
             let _undo = next.make_move(mv);

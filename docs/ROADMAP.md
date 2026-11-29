@@ -799,7 +799,7 @@ change of move order also gets a test that pins the order.
 
 6. [x] Quiescence sorts only the captures and promotions it will search,
    not every move (`captures_first`, outside check).
-7. [ ] The table's move tried before the other moves are generated and
+7. [x] The table's move tried before the other moves are generated and
    sorted, once checked to be a move the position allows; the order of
    all moves pinned by a test.
 8. [ ] Move ordering without the extra fixed-size lists it fills and
