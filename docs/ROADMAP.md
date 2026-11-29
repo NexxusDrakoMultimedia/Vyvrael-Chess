@@ -775,7 +775,7 @@ change is treated as a search change.
    commit names the old count (28,175) and the new one, and the docs that
    use the count as the "nothing changed" check say which set they mean.
    The pinned tests stay fast enough for CI.
-3. [ ] Perft speed on the reference positions (the start position,
+3. [x] Perft speed on the reference positions (the start position,
    Kiwipete and positions 3 to 5), both with make/unmake and with
    `--copy-make`, which is what the search uses.
 4. [ ] The three release builds (plain, `avx2`, `pext`) compared on both

@@ -46,4 +46,24 @@ How each row before that was measured, unless its notes say otherwise:
 | 2026-11-28 | `ca0a908` | Late move reductions: quiet moves from the fourth on, from depth 3, by `0.75 + ln(depth) * ln(move) / 2.25` plies (milestone 7, item 10) | 41,161 | 3,340,285 | not measured again | Search change, not exact: one pinned score changes (queen against two pawns at depth 4, +689 from +683). The effect grows with depth: `bench 6` counts 200,115 nodes, from 423,014, and `bench 8` 689,789, from 3,030,504. Start position at depth 10: 210,921 nodes, from 1,450,092. One run; the bench is far too short to time. |
 | 2026-11-28 | `71db5ab` | Reverse futility pruning: up to depth 6, margin 100 a ply (milestone 7, item 13) | 28,175 | 3,141,200 | not measured again | Search change, not exact; no pinned score or line changes. `bench 6` counts 126,942 nodes, from 200,115, and `bench 8` 406,666, from 689,789. Start position at depth 10: 191,706 nodes, from 210,921 (little, since neither side is ahead there). One run; the bench is far too short to time. |
 | 2026-11-28 | `d36ea97` | The verification of a null move searches real moves: no reverse futility pruning at the verified position, and at least one ply | 28,175 | 3,310,888 | not measured again | Search change in endgames with one piece left only, so the default bench is unchanged; `bench 6` counts 126,953 nodes, from 126,942, and `bench 8` 406,707, from 406,666. One pinned count changes (the rook endgame: 2,844 from 2,559), no score or line. Tested together with reverse futility pruning, in that item's SPRT. |
-| 2026-11-29 | (this commit) | The bench widened to forty positions at depth 9 (queued task 2); the seven old positions kept as the quick bench | 9,129,069 | 3,154,872 | not measured again | A new workload, not a search change: the quick bench still counts 28,175. Plain build, GNU toolchain, rustc 1.100.0, one run of about 2.9 s; the baseline of task 2, timed by the method above, follows in its own row. |
+| 2026-11-29 | `8091e2b` | The bench widened to forty positions at depth 9 (queued task 2); the seven old positions kept as the quick bench | 9,129,069 | 3,154,872 | not measured again | A new workload, not a search change: the quick bench still counts 28,175. Plain build, GNU toolchain, rustc 1.100.0, one run of about 2.9 s; the baseline of task 2, timed by the method above, follows in its own row. |
+| 2026-11-29 | `8091e2b` | The baseline of queued task 2, by the method above | 9,129,069 | 3,321,445 | 29,683,188 (4,011 ms) | Plain build, GNU toolchain, rustc 1.100.0; no match running (`tasklist`). Bench slowest 3,206,133, fastest 3,369,186. Perft on all the reference positions below. |
+
+## Perft on the reference positions
+
+The speed of move generation with make/unmake (`perft`) and with
+copy-make (`perft --copy-make`, what the search does), by the method
+above: five runs, the median, and the slowest and fastest. Each depth is
+chosen to take a second or more, except position 4, where depth 6 would
+take half a minute.
+
+| Date | Commit | Build | Position, depth | Nodes | Make/unmake (nodes/s) | Copy-make (nodes/s) |
+| --- | --- | --- | --- | --: | --: | --: |
+| 2026-11-29 | `8091e2b` | plain, GNU | Start position, 6 | 119,060,324 | 29,683,188 (29,090,527 to 30,164,574) | 30,847,048 (30,102,725 to 30,888,819) |
+| 2026-11-29 | `8091e2b` | plain, GNU | Kiwipete, 5 | 193,690,690 | 30,998,413 (30,726,483 to 31,064,813) | 29,993,971 (28,705,499 to 30,390,337) |
+| 2026-11-29 | `8091e2b` | plain, GNU | Position 3, 7 | 178,633,661 | 27,068,655 (26,761,379 to 27,553,636) | 26,296,418 (23,438,210 to 27,685,628) |
+| 2026-11-29 | `8091e2b` | plain, GNU | Position 4, 5 (about 0.5 s) | 15,833,292 | 29,346,382 (29,198,019 to 29,617,951) | 29,849,676 (29,151,486 to 30,157,060) |
+| 2026-11-29 | `8091e2b` | plain, GNU | Position 5, 5 | 89,941,194 | 29,684,987 (29,572,787 to 29,855,674) | 30,808,131 (29,936,918 to 31,154,820) |
+
+Copy-make is as fast as make/unmake, within the spread: copying the
+position costs about what undoing a move does.
