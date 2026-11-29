@@ -49,6 +49,11 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   promotions one at a time in their order, instead of copying them into a
   sorted list first. The bench runs about 8% faster on the Windows
   workstation; the search is unchanged (the same nodes everywhere).
+- **Faster moves after a double pawn push:** the position keeps the en
+  passant file its hash includes, so a move made from it no longer works
+  out again whether the en passant capture is legal. Perft runs 6 to 9%
+  faster on the Windows workstation; the bench is unchanged within its
+  spread, and so is every node count.
 - **Reverse futility pruning and the null move share one evaluation** of
   the position instead of evaluating it each. About 1% faster on the
   bench, at the edge of what the timing method can tell; the search is

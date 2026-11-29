@@ -35,6 +35,11 @@ pub struct Position {
     /// Zobrist hash of the placement, side to move, castling rights and
     /// (when capturable) en passant file. Always equals `compute_hash()`.
     pub(super) hash: u64,
+    /// The en passant file the hash includes, if any: always what
+    /// `hashed_en_passant_file()` gives. Kept so that a move made from
+    /// this position can take it out of the hash without working out
+    /// again whether the capture is legal.
+    pub(super) hashed_en_passant: Option<u8>,
 }
 
 impl Position {
@@ -55,6 +60,7 @@ impl Position {
             halfmove_clock: 0,
             fullmove_number: 1,
             hash: 0,
+            hashed_en_passant: None,
         }
     }
 
@@ -212,7 +218,7 @@ impl Position {
     ///
     /// Panics if the square is already occupied.
     pub fn put_piece(&mut self, square: Square, piece: Piece) {
-        let en_passant_before = self.hashed_en_passant_file();
+        let en_passant_before = self.hashed_en_passant;
         self.place(square, piece);
         self.rehash_en_passant(en_passant_before);
     }
@@ -226,7 +232,7 @@ impl Position {
     ///
     /// Panics if the square is empty.
     pub fn remove_piece(&mut self, square: Square) -> Piece {
-        let en_passant_before = self.hashed_en_passant_file();
+        let en_passant_before = self.hashed_en_passant;
         let piece = self.lift(square);
         self.rehash_en_passant(en_passant_before);
         piece
@@ -243,6 +249,14 @@ impl Position {
                 self.hash ^= zobrist::en_passant(file);
             }
         }
+        self.hashed_en_passant = after;
+    }
+
+    /// Works out the hash, and the en passant file it includes, from
+    /// scratch: for a position whose fields were set directly.
+    pub(super) fn rehash(&mut self) {
+        self.hashed_en_passant = self.hashed_en_passant_file();
+        self.hash = self.compute_hash();
     }
 
     /// Places `piece` on `square`, updating the placement views and the
@@ -297,7 +311,10 @@ impl Position {
             }
             union |= self.pieces(kind);
         }
-        if union != self.occupied() || self.hash != self.compute_hash() {
+        if union != self.occupied()
+            || self.hash != self.compute_hash()
+            || self.hashed_en_passant != self.hashed_en_passant_file()
+        {
             return false;
         }
         Square::all().all(|square| match self.piece_at(square) {

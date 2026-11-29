@@ -294,7 +294,7 @@ impl Position {
         }
 
         // Pieces were hashed as they were placed; fold in the state fields.
-        pos.hash = pos.compute_hash();
+        pos.rehash();
         validate(&pos)?;
         Ok(pos)
     }

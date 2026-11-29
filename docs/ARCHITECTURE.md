@@ -159,7 +159,11 @@ from `board`.
   That covers pins on either pawn, both pawns leaving the rank at once, and a
   check the capture does not answer. The test only runs when an en passant
   square exists and a pawn stands beside it, so it costs nothing in ordinary
-  positions. `Position::en_passant()`
+  positions. The position keeps the file its hash includes
+  (`hashed_en_passant`), worked out once when the double push is made, so
+  that each move made from it takes the key out of the hash without
+  deciding legality again; `is_consistent()` checks that the kept file is
+  what the rule gives. `Position::en_passant()`
   itself always reports the square after a double push, as FEN does.
 - **Make/unmake** (`makemove.rs`): `Position::make_move(mv)` plays a move in
   place and returns an `Undo`; `Position::unmake_move(mv, undo)` takes it

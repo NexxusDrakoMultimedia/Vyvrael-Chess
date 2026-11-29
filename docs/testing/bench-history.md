@@ -63,6 +63,8 @@ How each row before that was measured, unless its notes say otherwise:
 | 2026-11-29 | not committed | The evaluation in one pass (queued task 2, item 11): measured and dropped | 9,129,069 | (see notes) | not measured | Two versions, both giving the same scores (tested against the three separate functions in over 5,000 positions), timed five runs alternating with `47006bb`, twice. A pass over each of the twelve sets of pieces: 5,064,507 against 4,911,652 (-3.0%), then 5,206,871 against 5,127,787 (-1.5%). One walk over the occupied squares with no counting: 5,005,387 against 5,065,312 (+1.2%), then 5,040,265 against 5,017,969 (-0.4%). Within the spread, which was wide (a run of the build before fell to 4,452,280). Neither kept; see the roadmap, item 11. |
 | 2026-11-29 | (this commit) | Reverse futility pruning and the null move share one static evaluation (queued task 2, item 12) | 9,129,069 | 5,208,250 | not measured again (move generation is unchanged) | Pure speed: the same nodes in the bench, the quick bench and every pinned test. Plain build, GNU toolchain, Windows workstation, idle, five runs alternating with `1b3534c`, twice: 5,137,229 before (5,030,023 to 5,189,469) against 5,188,197 after (5,071,389 to 5,252,653), +1.0%; then 5,161,400 (5,142,298 to 5,190,289) against 5,208,250 (5,174,487 to 5,225,453), +0.9%. Small, at the edge of the method: the two rounds agree, but the spreads touch. Kept on the maintainer's decision. |
 | 2026-11-29 | not committed | The attack test for one side, stopping at the first attacker (queued task 2, item 9): measured and dropped | 9,129,069 | (see notes) | not measured | Same answers, tested against the full attacker set. Five runs alternating with `135028c`, twice: 5,185,632 against 5,164,988 (-0.4%), then 5,200,084 against 5,192,627 (-0.1%). Within the spread; not kept. See the roadmap, item 9. |
+| 2026-11-29 | not committed | "In check" worked out once per node (queued task 2, item 10): measured and dropped | 9,129,069 | (see notes) | not measured | Five runs alternating with `1ea25a0`, twice: 5,212,668 against 5,163,833 (-0.9%), then 5,185,481 against 5,081,541 (-2.0%). See the roadmap, item 10. |
+| 2026-11-29 | (this commit) | The position keeps the en passant file its hash includes (queued task 2, item 13) | 9,129,069 | 5,174,496 | 33,219,956 (3,584 ms) | Pure speed: the same nodes in the bench, the quick bench, perft and every pinned test. Bench, five runs alternating with the build before (`1ea25a0` with item 10, which touches other code), twice: 5,150,449 against 5,067,563 (-1.6%), then 5,169,044 against 5,174,496 (+0.1%): unchanged within the spread. Perft, five runs alternating, in the perft table below: 6 to 9% faster. |
 
 ## Perft on the reference positions
 
@@ -105,6 +107,11 @@ take half a minute.
 | 2026-11-29 | `a2ca075` | `pext`, Linux | Position 3, 7 | 178,633,661 | 16,388,409 (16,279,382 to 16,404,965) | 19,450,529 (19,345,209 to 19,495,107) |
 | 2026-11-29 | `a2ca075` | `pext`, Linux | Position 4, 5 (about 1 s) | 15,833,292 | 17,043,371 (16,684,185 to 17,080,142) | 20,999,061 (20,915,841 to 21,082,945) |
 | 2026-11-29 | `a2ca075` | `pext`, Linux | Position 5, 5 | 89,941,194 | 17,366,517 (17,269,815 to 17,403,482) | 21,358,631 (21,343,425 to 21,475,930) |
+
+| 2026-11-29 | (this commit) | plain, GNU, before (`1ea25a0` with item 10) | Start position, 6 | 119,060,324 | 31,021,450 (30,364,786 to 31,464,145) | 31,919,658 (31,834,311 to 32,388,554) |
+| 2026-11-29 | (this commit) | plain, GNU, after | Start position, 6 | 119,060,324 | 33,219,956 (32,187,165 to 33,575,951) | 34,925,293 (34,380,688 to 35,245,803) |
+| 2026-11-29 | (this commit) | plain, GNU, before (`1ea25a0` with item 10) | Kiwipete, 5 | 193,690,690 | 31,638,466 (28,462,996 to 32,083,931) | 32,817,806 (32,640,831 to 32,968,628) |
+| 2026-11-29 | (this commit) | plain, GNU, after | Kiwipete, 5 | 193,690,690 | 33,586,040 (32,052,075 to 33,797,014) | 35,031,776 (34,624,721 to 35,513,511) |
 
 On the Windows workstation's plain build copy-make is as fast as
 make/unmake, within the spread. With `avx2` and `pext`, copy-make, the

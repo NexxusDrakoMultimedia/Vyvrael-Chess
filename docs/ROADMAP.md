@@ -839,8 +839,12 @@ change of move order also gets a test that pins the order.
    the end and the sliders, the costly part, are looked up anyway. The
    change that would save them is not asking: legality from pins and
    checkers, medium risk, to be asked about first.
-10. [ ] Whether the side to move is in check worked out once per node and
-    passed down, instead of two or three times.
+10. [x] ~~Whether the side to move is in check worked out once per node
+    and passed down, instead of two or three times.~~ Measured and dropped
+    (2026-11-29): the same nodes, but 0.9% and 2.0% slower (five runs
+    alternating with `1ea25a0`, twice). The test sat last in each
+    condition, after the cheap ones, so many nodes never asked it; working
+    it out at the start of every node adds that work back.
 11. [x] ~~The evaluation in one pass over the pieces instead of three,
     with exactly the same result.~~ Measured and dropped (2026-11-29):
     both ways of doing it gave the same scores and no gain. One pass over
@@ -855,9 +859,14 @@ change of move order also gets a test that pins the order.
     to be asked about first.
 12. [x] Evaluated at most once per node: reverse futility pruning and the
     null move share one evaluation.
-13. [ ] Smaller items only if the profile shows them: bounds checks in the
+13. [x] Smaller items only if the profile shows them: bounds checks in the
     attack tables and Zobrist keys, the way the clock is counted, the size
-    of a position (208 bytes, copied at every node).
+    of a position (208 bytes, copied at every node). Done for the one the
+    profile showed, `hashed_en_passant_file` (2.2%): the position keeps the
+    en passant file its hash includes, so moves made after a double push
+    do not decide its legality again; perft 6 to 9% faster, the bench
+    unchanged within its spread. The others did not show in the profile
+    and were left alone.
 
 Medium-risk items wait until the profile shows they are needed, each
 asked about first: legality by pins and checkers before making a move, and
