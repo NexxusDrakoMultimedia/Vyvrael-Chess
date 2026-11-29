@@ -832,8 +832,18 @@ change of move order also gets a test that pins the order.
    stopping at the first attacker, instead of building every attacker.
 10. [ ] Whether the side to move is in check worked out once per node and
     passed down, instead of two or three times.
-11. [ ] The evaluation in one pass over the pieces instead of three, with
-    exactly the same result.
+11. [x] ~~The evaluation in one pass over the pieces instead of three,
+    with exactly the same result.~~ Measured and dropped (2026-11-29):
+    both ways of doing it gave the same scores and no gain. One pass over
+    the twelve sets of pieces was 3.0% and 1.5% slower (five runs
+    alternating with `47006bb`, twice); one walk over the occupied squares
+    adding each piece's value and phase weight, without counting, was
+    1.2% faster and 0.4% slower. What a single pass can save (the counts,
+    3.1% of the profile, and part of the board lookups) is about the
+    size of the noise; the rest of the evaluation's 16.9% is work any
+    recount does. Keeping material, phase and piece-square sums up to
+    date move by move is the change that would remove it: medium risk,
+    to be asked about first.
 12. [ ] Evaluated at most once per node: reverse futility pruning and the
     null move share one evaluation.
 13. [ ] Smaller items only if the profile shows them: bounds checks in the
