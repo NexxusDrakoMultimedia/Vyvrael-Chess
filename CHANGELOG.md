@@ -15,6 +15,9 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   them. The main search uses it to try the transposition table's move
   before it generates the other moves; the search is unchanged (the same
   nodes everywhere) and no faster on the bench.
+- **`movegen::noisy_moves` and `movegen::quiet_moves`:** the captures (en
+  passant included) and promotions, and the other pseudo-legal moves, each
+  exactly its part of `pseudo_legal_moves` in that list's order.
 
 ### Changed
 

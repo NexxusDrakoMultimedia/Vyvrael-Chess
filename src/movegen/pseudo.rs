@@ -11,6 +11,30 @@ use super::pawns::{is_pawn_move, pawn_moves};
 use crate::attacks::{bishop_attacks, king_attacks, knight_attacks, queen_attacks, rook_attacks};
 use crate::board::{Bitboard, Move, MoveKind, PieceKind, Position, Square};
 
+/// Which of the pseudo-legal moves a generator adds.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Wanted {
+    /// Every one.
+    All,
+    /// Captures (en passant included) and promotions: [`noisy_moves`].
+    Noisy,
+    /// The others: [`quiet_moves`].
+    Quiet,
+}
+
+impl Wanted {
+    /// The squares a piece of the side to move may move to for these
+    /// moves, out of those it attacks.
+    fn targets(self, pos: &Position) -> Bitboard {
+        let us = pos.side_to_move();
+        match self {
+            Wanted::All => !pos.occupied_by(us),
+            Wanted::Noisy => pos.occupied_by(us.flip()),
+            Wanted::Quiet => !pos.occupied(),
+        }
+    }
+}
+
 /// Adds a move from `from` to each square in `targets`: a capture where an
 /// enemy piece stands, a quiet move otherwise. `targets` must not contain
 /// squares occupied by the mover's own pieces.
@@ -25,29 +49,29 @@ fn push_piece_moves(list: &mut MoveList, from: Square, targets: Bitboard, enemie
     }
 }
 
-fn knight_moves(pos: &Position, list: &mut MoveList) {
+fn knight_moves(pos: &Position, list: &mut MoveList, wanted: Wanted) {
     let us = pos.side_to_move();
-    let own = pos.occupied_by(us);
+    let targets = wanted.targets(pos);
     let enemies = pos.occupied_by(us.flip());
     for from in pos.pieces_of(us, PieceKind::Knight) {
-        push_piece_moves(list, from, knight_attacks(from) & !own, enemies);
+        push_piece_moves(list, from, knight_attacks(from) & targets, enemies);
     }
 }
 
 /// King steps to the eight neighbouring squares. Castling is generated
 /// separately.
-fn king_moves(pos: &Position, list: &mut MoveList) {
+fn king_moves(pos: &Position, list: &mut MoveList, wanted: Wanted) {
     let us = pos.side_to_move();
-    let own = pos.occupied_by(us);
+    let targets = wanted.targets(pos);
     let enemies = pos.occupied_by(us.flip());
     for from in pos.pieces_of(us, PieceKind::King) {
-        push_piece_moves(list, from, king_attacks(from) & !own, enemies);
+        push_piece_moves(list, from, king_attacks(from) & targets, enemies);
     }
 }
 
 /// Bishop, rook and queen moves: slide until the edge or the first piece,
 /// capturing it if it is an enemy.
-fn slider_moves(pos: &Position, list: &mut MoveList) {
+fn slider_moves(pos: &Position, list: &mut MoveList, wanted: Wanted) {
     type Attacks = fn(Square, Bitboard) -> Bitboard;
     const SLIDERS: [(PieceKind, Attacks); 3] = [
         (PieceKind::Bishop, bishop_attacks),
@@ -55,14 +79,32 @@ fn slider_moves(pos: &Position, list: &mut MoveList) {
         (PieceKind::Queen, queen_attacks),
     ];
     let us = pos.side_to_move();
-    let own = pos.occupied_by(us);
+    let targets = wanted.targets(pos);
     let enemies = pos.occupied_by(us.flip());
     let occupied = pos.occupied();
     for (kind, attacks) in SLIDERS {
         for from in pos.pieces_of(us, kind) {
-            push_piece_moves(list, from, attacks(from, occupied) & !own, enemies);
+            push_piece_moves(list, from, attacks(from, occupied) & targets, enemies);
         }
     }
+}
+
+/// Adds the pseudo-legal moves of the side to move that are `wanted`, in
+/// the order of [`pseudo_legal_moves`]: each generator goes over the same
+/// pieces and squares in the same order whatever is wanted, and only
+/// leaves out the moves that are not, so [`noisy_moves`] and
+/// [`quiet_moves`] are exactly the two parts of the full list, each in
+/// its order.
+fn generate(pos: &Position, wanted: Wanted) -> MoveList {
+    let mut list = MoveList::new();
+    pawn_moves(pos, &mut list, wanted);
+    knight_moves(pos, &mut list, wanted);
+    king_moves(pos, &mut list, wanted);
+    if wanted != Wanted::Noisy {
+        castling_moves(pos, &mut list);
+    }
+    slider_moves(pos, &mut list, wanted);
+    list
 }
 
 /// Generates the pseudo-legal moves of the side to move.
@@ -76,13 +118,23 @@ fn slider_moves(pos: &Position, list: &mut MoveList) {
 /// generated castling move is always legal.
 #[must_use]
 pub fn pseudo_legal_moves(pos: &Position) -> MoveList {
-    let mut list = MoveList::new();
-    pawn_moves(pos, &mut list);
-    knight_moves(pos, &mut list);
-    king_moves(pos, &mut list);
-    castling_moves(pos, &mut list);
-    slider_moves(pos, &mut list);
-    list
+    generate(pos, Wanted::All)
+}
+
+/// The pseudo-legal captures (en passant included) and promotions of the
+/// side to move, in the order of [`pseudo_legal_moves`]: the moves of
+/// that list for which [`Move::is_capture`] holds or that promote.
+#[must_use]
+pub fn noisy_moves(pos: &Position) -> MoveList {
+    generate(pos, Wanted::Noisy)
+}
+
+/// The other pseudo-legal moves of the side to move (quiet moves, double
+/// pushes and castling), in the order of [`pseudo_legal_moves`]. With
+/// [`noisy_moves`] they make up that list.
+#[must_use]
+pub fn quiet_moves(pos: &Position) -> MoveList {
+    generate(pos, Wanted::Quiet)
 }
 
 /// Whether `mv` is one of the moves [`pseudo_legal_moves`] generates in
@@ -497,12 +549,10 @@ mod tests {
         moves
     }
 
-    /// `is_pseudo_legal` says yes to exactly the generated moves: every
-    /// encodable move is asked about in every position two plies from the
-    /// reference positions and in positions chosen for castling, en
-    /// passant and promotions, for both sides.
-    #[test]
-    fn is_pseudo_legal_agrees_with_the_generator() {
+    /// Positions up to two plies from the reference positions and from
+    /// positions chosen for castling, en passant and promotions, for both
+    /// sides: over 5,000 of them.
+    fn positions_near_the_roots() -> Vec<Position> {
         let roots = [
             "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
             "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
@@ -519,7 +569,6 @@ mod tests {
             "1n2k1n1/2P3P1/8/8/8/8/2p3p1/1N2K1N1 w - - 0 1",
             "1n2k1n1/2P3P1/8/8/8/8/2p3p1/1N2K1N1 b - - 0 1",
         ];
-        let candidates = every_move();
         let mut positions = Vec::new();
         for fen in roots {
             let root = Position::from_fen(fen).unwrap();
@@ -541,7 +590,16 @@ mod tests {
             }
         }
         assert!(positions.len() > 5_000, "{}", positions.len());
-        for pos in &positions {
+        positions
+    }
+
+    /// `is_pseudo_legal` says yes to exactly the generated moves: every
+    /// encodable move is asked about in every position of
+    /// [`positions_near_the_roots`].
+    #[test]
+    fn is_pseudo_legal_agrees_with_the_generator() {
+        let candidates = every_move();
+        for pos in &positions_near_the_roots() {
             let generated = pseudo_legal_moves(pos);
             let mut accepted = 0;
             for &mv in &candidates {
@@ -553,6 +611,30 @@ mod tests {
             // The candidates are all different, so as many accepted as
             // generated means every generated move was accepted too.
             assert_eq!(accepted, generated.len(), "{}", pos.to_fen());
+        }
+    }
+
+    /// `noisy_moves` and `quiet_moves` are the two parts of the full list,
+    /// each in its order, in every position near the roots.
+    #[test]
+    fn noisy_and_quiet_moves_split_the_full_list_in_order() {
+        let noisy = |mv: &Move| mv.is_capture() || mv.promotion().is_some();
+        for pos in &positions_near_the_roots() {
+            let all = pseudo_legal_moves(pos);
+            let expected: Vec<Move> = all.iter().copied().filter(noisy).collect();
+            assert_eq!(
+                noisy_moves(pos).as_slice(),
+                &expected[..],
+                "{}",
+                pos.to_fen()
+            );
+            let expected: Vec<Move> = all.iter().copied().filter(|mv| !noisy(mv)).collect();
+            assert_eq!(
+                quiet_moves(pos).as_slice(),
+                &expected[..],
+                "{}",
+                pos.to_fen()
+            );
         }
     }
 }

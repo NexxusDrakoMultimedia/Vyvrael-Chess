@@ -6,6 +6,7 @@
 //! they get their own generator.
 
 use super::MoveList;
+use super::pseudo::Wanted;
 use crate::attacks::pawn_attacks;
 use crate::board::{Bitboard, Color, Move, MoveKind, PieceKind, Position, Square};
 
@@ -133,14 +134,20 @@ pub(super) fn is_pawn_move(pos: &Position, mv: Move) -> bool {
     }
 }
 
-/// Adds the pseudo-legal pawn moves of the side to move.
-pub(super) fn pawn_moves(pos: &Position, list: &mut MoveList) {
+/// Adds the pseudo-legal pawn moves of the side to move that are
+/// `wanted`: the pushes are quiet, everything else is a capture or a
+/// promotion.
+pub(super) fn pawn_moves(pos: &Position, list: &mut MoveList, wanted: Wanted) {
     let us = pos.side_to_move();
     let pawns = pos.pieces_of(us, PieceKind::Pawn);
     let empty = !pos.occupied();
     let enemies = pos.occupied_by(us.flip());
-    pushes(us, pawns, empty, list);
-    captures(us, pawns, enemies, list);
-    promotions(us, pawns, empty, enemies, list);
-    en_passant(pos, us, pawns, list);
+    if wanted != Wanted::Noisy {
+        pushes(us, pawns, empty, list);
+    }
+    if wanted != Wanted::Quiet {
+        captures(us, pawns, enemies, list);
+        promotions(us, pawns, empty, enemies, list);
+        en_passant(pos, us, pawns, list);
+    }
 }
