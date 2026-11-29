@@ -281,21 +281,28 @@ reproducible: the same position and depth always give the same lines.
 cargo run --release -- bench [depth [threads [hash]]]
 ```
 
-searches the seven positions of `src/bench.rs` (an opening, middlegames
-with and without tactics, endgames) to depth 4, or the depth given, at full
-strength, each as a new search with iterative deepening and a new, empty
-transposition table of the default size (16 MiB), and prints one line:
+searches the forty positions of `src/bench.rs` (ten each of openings,
+middlegames, endgames and tactical positions, each with its source in a
+comment) to depth 9, or the depth given, at full strength, each as a new
+search with iterative deepening and a new, empty transposition table of
+the default size (16 MiB), and prints one line:
 
 ```
-28175 nodes 3141200 nps
+9129069 nodes 3154872 nps
 ```
+
+It takes about three seconds on the Windows workstation. No position takes
+more than about a tenth of the nodes (the largest, the Queen's Gambit
+Declined Exchange middlegame, 10.7% at depth 9); the endgames take 2.5%
+between them.
 
 - **The node count is the fingerprint of the search.** It depends on what
   the search does, not on the machine or the clock, so it is the same on
   every run of the same build: full-strength search draws no random
   numbers, which is what playing with `Seed` fixed and `Variety` 0 means.
   A pure speed change must leave it unchanged; a change that alters it is a
-  search change and needs its SPRT. `tests/bench.rs` pins it.
+  search change and needs its SPRT. `tests/bench.rs` pins it, and the
+  count of the quick bench below.
 - **The speed varies** with the machine and with what else it is doing.
   Compare speeds only on one machine, idle, over several runs, with one
   kind of build: the method is at the top of
@@ -309,7 +316,8 @@ transposition table of the default size (16 MiB), and prints one line:
   the range of the option `Hash`, is the size of the transposition table
   each position gets. The node count is the same on every run *with the
   same arguments*: a smaller table forgets more, so another size can give
-  another count (at depth 6, 127,170 with 1 MiB against 126,953 with 16). The bench
+  another count (at depth 6, 1,244,075 with 1 MiB against 1,243,048
+  with 16). The bench
   without arguments always uses 16 MiB, the engine's default, and that is
   the count that is pinned. If there is no memory for the size asked for,
   the command says so and ends with status 1.
@@ -319,11 +327,16 @@ transposition table of the default size (16 MiB), and prints one line:
   line above is what it expects. It also needs a makefile that builds the
   engine as `make EXE=<name>`, which this repository does not have.
 
-The positions and the depth were chosen when the main search had no move
-ordering and Kiwipete's depth 4 alone took about 25 seconds. With captures
-tried first the whole bench takes a fraction of a second. The set and the
-depth stay as they are through milestone 7, so that the counts of its
-commits can be compared; queued task 2 widens the set and deepens it.
+**The quick bench.** Until queued task 2 the bench was seven positions
+(an opening, middlegames with and without tactics, endgames) at depth 4,
+chosen when the main search had no move ordering and Kiwipete's depth 4
+alone took about 25 seconds. With the heuristics of milestone 7 it takes
+about 9 ms, too short to time, so queued task 2 replaced it with the forty
+positions above (2026-11-29). The seven stay in `src/bench.rs` as the
+quick bench (`QUICK_POSITIONS`, `QUICK_DEPTH`): `tests/bench.rs` pins its
+count, **28,175**, so that it can still be checked. Every bench count
+quoted in these docs from before 2026-11-29 (28,175 and the counts of
+milestone 7) is a count of these seven positions at depth 4.
 
 ## Integration tests
 
@@ -349,7 +362,7 @@ with `python3 -m unittest discover -s scripts/tests`.
 | `tests/uci.rs` | The real binary over real pipes. A whole conversation (`uci`, `isready`, `ucinewgame`, `position`, `go depth 3`, `quit`) gives the same node count and move as a direct library search, the name arrives in UTF-8, ten options are listed, nothing follows `quit` and nothing is written to stderr; during `go infinite` the first depth arrives at once, `isready` is answered and no `bestmove` is sent until `stop`, which is obeyed within five seconds; `quit` ends a running search and the process; the end of input lets a search finish; twelve lines of bad input (one blank, two not valid UTF-8, one `go` with no usable limit) and a `stop` produce ten refusals, leave the position unchanged and leave the engine alive; with arguments the binary is not a UCI engine. Reading blocks until a line arrives, so an engine that did not flush every line would hang these tests. `go searchmoves` answers with one of the moves named and reports a word that is no legal move. `go mate 2` answers by itself with `score mate 2`; `go mate 1 movetime 300` ends by the move time without such a line; `go mate 3` from the start position searches on, answering `isready`, until `stop`. |
 | `tests/uci_robustness.rs` | The UCI loop (`uci::run`, in the test process) under malformed and unexpected input from a seeded generator: eight streams of 400 lines, each from a generator drawn from the default seed's, of random bytes, scrambled words, `go` with odd limits, broken FENs, long random games and illegal moves, odd option values, commands cut short (some in the middle of a character), lines of up to about 300 KB and noise before a command. Nothing may panic on any thread, every `isready` is answered and every `go` gets exactly one `bestmove`; searches, refused FENs, illegal moves and unknown commands must each have occurred, so a generator that stopped producing them would fail. Each stream runs on a thread of its own with 180 seconds to finish: a hang fails the test and names the file the stream was kept in (every stream is written to Cargo's directory for test files, to be replayed with `vyvrael < file`); a second test shows that a stream that finishes passes and that its input is kept as sent. Beside each stream the test keeps a model of the position (a `position` command with anything wrong in it changes nothing, `ucinewgame` returns to the start) and checks every `bestmove`, in order, against the position of its `go`: a legal move of it, or `0000` when and only when it has none; more than 100 real moves and at least one `0000` are checked. A third test sends four streams of real sessions (the greeting, options with a fixed non-zero `Seed`, a new game, then a game's positions in order with a small search after each, by depth, nodes, move time or clock; `d`, `eval` and `isready` in between; the fifty-move counter at 99 and 120 and move number 65535 among the starts), an eighth of the lines damaged by a byte or two, one game in each stream of more than 1,200 plies. The engine is given a line at a time and each search with a small limit is waited for, others are stopped, so later depths, varied moves and weakened passes are reached. It checks the same things (no panic, every `isready` answered, every `bestmove` legal, more than 100 of them), that chances shown add up to 1000, and that statistics, a diagram, an evaluation, a varied move and a refused move list all occurred. Panics are counted on the engine's threads only, so one test failing does not fail another. A fourth test gives a 200-line malformed stream to the real binary over pipes, each pipe served by a thread of its own and the whole under the same watchdog (the process is killed if it is not done): it must leave with success, write nothing to standard error, answer every `isready`, end on `readyok`, and its moves are checked for legality like the others. |
 | `tests/parser_fuzz.rs` | The four parsers behind the UCI loop, called directly with generated text from the default seed, no engine in the way. Commands (30,000 lines of noise, damaged real commands and numbers in the wrong place): no panic, the same reading twice, only white space is empty, an unknown line is echoed whole, and all three of unknown, malformed and understood come up. FENs (30,000, damaged by up to three bytes or pure noise): what is accepted is consistent, writes itself as a FEN that reads back as the same position, and every legal move can be played; thousands are accepted and more than ten thousand refused. Move text (6,000 per position on seven positions): the answer is a legal move of the position or none. Option values (30,000, set one after another): a refusal changes nothing and is one line, and every value stays in its declared range. |
-| `tests/bench.rs` | The node count of `vyvrael bench` at its default depth, pinned (28,175 at depth 4 over seven positions); see "Bench". |
+| `tests/bench.rs` | The node count of `vyvrael bench` at its default depth, pinned (9,129,069 at depth 9 over forty positions), and that of the quick bench (28,175 at depth 4 over the seven positions of the bench before queued task 2); see "Bench". |
 | `tests/search_pins.rs` | The score, total node count and principal variation of fixed-depth searches on seven positions (the six perft positions and one queen-against-pawns ending), and that searching twice gives the same result. See "Pinned search results" above. |
 | `tests/consistency.rs` | Walks the legal move tree of nine positions (the perft reference positions and two with en passant at the root) three or four plies deep, more than 300,000 positions. At every node: `is_consistent()` (views agree, stored hash equals a recompute); the FEN parses back to an identical position; the side to move cannot capture the king; legal moves are a subset of pseudo-legal moves; each move's notation parses back to the same move; a capture is reported exactly when the move is a capture; the en passant square changes the hash exactly when an en passant capture is legal; unmaking restores the previous position exactly. |
 | `tests/board_games.rs` | Two complete games played from the start position in UCI notation: the Opera Game (Morphy, Paris 1858; 33 plies, queenside castling) and a constructed 20-ply game covering en passant, capturing promotions to queen and knight, a rook captured on its home square and kingside castling by both sides. After every ply the position must be consistent, its hash must equal a from-scratch recompute, and its FEN must parse back to an identical position. Seven checkpoint FENs, including both final positions, are compared exactly. Then every move is unmade and each earlier position must be restored exactly. |

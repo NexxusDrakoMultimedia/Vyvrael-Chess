@@ -763,12 +763,12 @@ change is treated as a search change.
 
 **A. Baseline, before any change to the engine:**
 
-1. [ ] TESTING.md: the timing method for every row from now on. One build
+1. [x] TESTING.md: the timing method for every row from now on. One build
    kind per comparison (plain, `avx2` or `pext`, and the same toolchain),
    an idle machine (no match running), runs of a second or more, five runs
    with the median and the spread. Most rows so far are single runs of a
    bench that takes about 9 ms, which is noise.
-2. [ ] A larger bench: 30 to 50 positions (opening, middlegame, endgame,
+2. [x] A larger bench: 30 to 50 positions (opening, middlegame, endgame,
    tactical), none taking more than about a fifth of the nodes, at a depth
    that takes one to five seconds. It is a new workload, not a search
    change, so it needs no SPRT, but it gives a new pinned node count: the

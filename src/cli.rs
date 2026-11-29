@@ -49,7 +49,7 @@ factor, how often the first move tried gave the cutoff, the share of the
 nodes in quiescence search and how often the transposition table knew a
 position or settled it.
 
-bench searches a fixed set of positions to a fixed depth (4 unless <depth> is
+bench searches a fixed set of positions to a fixed depth (9 unless <depth> is
 given) at full strength and prints `<nodes> nodes <nps> nps`. The node count
 is the same on every run of the same build with the same arguments; the
 speed is not. <threads> (1 only) and <hash> are accepted in the form other

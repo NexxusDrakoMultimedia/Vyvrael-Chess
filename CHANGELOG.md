@@ -8,6 +8,15 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ## [Unreleased]
 
+### Changed
+
+- **`vyvrael bench` searches forty positions at depth 9** (ten each of
+  openings, middlegames, endgames and tactical positions), where it
+  searched seven at depth 4: about three seconds instead of 9 ms, long
+  enough to time a speed change. It counts 9,129,069 nodes. The seven old
+  positions stay in the library as the quick bench, whose count, 28,175,
+  is still pinned.
+
 ### Fixed
 
 - **`stop`, `quit` and the clock now reach the first root move of the
