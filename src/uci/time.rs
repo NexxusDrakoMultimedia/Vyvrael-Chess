@@ -27,10 +27,12 @@ pub const MOVES_ASSUMED: u64 = 30;
 /// no move time (the search then runs to its depth or node limit, or until
 /// `stop`).
 ///
-/// `overhead` is the time kept back on every move for what the engine
-/// cannot measure: the GUI's own delay, the network, the operating system,
-/// and the search noticing its deadline only every thousand positions. It
-/// is the UCI option `Move Overhead`.
+/// `overhead` is the time set aside for what the engine cannot measure: the
+/// GUI's own delay, the network, the operating system, and the search
+/// reading the clock only every 1,024 positions (every 65,536 in its first
+/// depth). It comes off a `movetime`; with a clock it only caps a move at
+/// what is on the clock less the overhead, and an ordinary share is not
+/// shortened by it. It is the UCI option `Move Overhead`.
 ///
 /// - `movetime` is used as given, less the overhead.
 /// - With a clock, the share is `remaining / moves + 3/4 increment`, where
@@ -65,8 +67,7 @@ pub fn time_for_move(params: &GoParams, side: Color, overhead: Duration) -> Opti
 }
 
 /// The search limits for a `go` command received at `now` with `side` to
-/// move, keeping `overhead` back from any time limit (see
-/// [`time_for_move`]).
+/// move, with `overhead` applied as [`time_for_move`] applies it.
 ///
 /// `depth` and `nodes` are passed on as they are. `infinite` switches the
 /// clock off: only `stop` (or a depth or node limit sent with it) ends the

@@ -217,16 +217,18 @@ The Lichess Bots team membership is already done.
 
 ### Move overhead
 
-Two settings keep time back, and they add up:
+Two settings keep time back, and they work differently:
 
 - `engine: uci_options: Move Overhead` is Vyvræl's own option (see
-  [UCI.md](UCI.md)): milliseconds the engine keeps back from each time
-  limit. **Start at 100**, which is also lichess-bot's default. The engine's
+  [UCI.md](UCI.md)). It caps a move at what is on the clock less the
+  overhead, so at the bot's clocks it matters only when the clock is
+  nearly empty; it does not shorten an ordinary move. **Start at 100**, which is also lichess-bot's default. The engine's
   default of 30 suits a match tool on the same machine; a bot's moves cross
   the network twice.
 - `move_overhead` at the top level of `config.yml` is lichess-bot's: it
   takes that much off the clock before telling the engine how much time
-  there is. Its default is 2000.
+  there is. Its default is 2000. This is the setting that shortens every
+  move.
 
 Why err on the large side: a bot that loses on time is worse than one that
 thinks a little less, and in rare positions, with very many captures,
@@ -242,7 +244,7 @@ clock once the first root move of that depth is done, which can still take
 about 0.3 s, and with `UCI_LimitStrength` on its first pass over all the
 moves always completes. From the release after 0.2.0 the clock is looked at
 every 65,536 positions from the start of the first depth, in both
-searches. Either way `Move Overhead` and watching for losses on time are
+searches. Either way the two overheads and watching for losses on time are
 the whole mitigation.
 
 ## Anti-abuse
