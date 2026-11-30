@@ -20,7 +20,7 @@ them.
 | 7 | Search heuristics (move ordering, transposition table, null move, late move reductions), each accepted by SPRT | `milestone/7-search-heuristics` | done, merged into `main` on 2026-11-28; items 4, 7, 8, 11, 12 and 14 to 16 of its checklist are deferred beyond it. Its strength was measured in Ladder Baseline 3 ([results-0.2.0.md](testing/results-0.2.0.md)) and `UCI_Elo` calibrated again on that ladder's scale |
 | - | Extra features with and after milestone 7 (the [B] items) | within milestone 7, or a branch each | in progress: `Clear Hash`, `hashfull`, `go mate`, `searchmoves` and reverse futility pruning done in milestone 7; the other search features deferred beyond it (see its checklist); pondering and the `tune` tool not started |
 | - | Larger extra features (the [C] items), asked about first | a branch each | not started |
-| - | Small search items of milestone 7, tested at a fixed node count | `tooling/fixed-nodes`, then `task/small-search-items` | in progress: the method decided 2026-11-30 |
+| - | Small search items of milestone 7, tested at a fixed node count | `tooling/fixed-nodes`, then `task/small-search-items` | in progress: the method decided 2026-11-30; item 4 kept (H1) |
 | - | Queued task 2: benchmark and speed up | `task/2-benchmark` | done, merged into `main` on 2026-11-30: the bench about 55% faster with every node count unchanged; 59.1% against 0.2.0 in 400 games at 10+0.1 ([results-dev-9087760.md](testing/results-dev-9087760.md)) |
 | - | After 0.2.0: the second half of KI-12 and the rest of KI-10 | `task/ki12-ki10` | done, merged into `main`: KI-10 fixed; the overhead change measured and dropped, KI-12 kept as an accepted limit |
 | 8 | Open data tooling | `milestone/8-data` | not started |
@@ -1415,12 +1415,14 @@ before any item is built):
 
 **The items** (branch `task/small-search-items`), in this order:
 
-- [ ] Item 4, delta pruning in quiescence (the revert of `2bdb660`), also
+- [x] Item 4, delta pruning in quiescence (the revert of `2bdb660`), also
   a check of the method. Built 2026-11-30, ported by hand onto the
   quiescence search of task 2 (the same rule and tests as `4bfd377`):
   bench 8,655,084 nodes from 9,129,069, every pinned score and line
-  unchanged, the bench 1.2% faster in time though 4% slower a node. SPRT
-  awaited.
+  unchanged, the bench 1.2% faster in time though 4% slower a node
+  (`38ff0d6`). SPRT [0, 5] at 100,000 nodes a move: H1 accepted, +8.7
+  +/- 6.3 Elo in 8,465 games (run `07c6ded6c01f`), in line with the
+  undecided +5 of the deferred SPRT at 10+0.1.
 - [ ] Item 8, principal variation search.
 - [ ] Item 11, aspiration windows at the root.
 - [ ] Item 7, the history heuristic (from `db0d976`).
