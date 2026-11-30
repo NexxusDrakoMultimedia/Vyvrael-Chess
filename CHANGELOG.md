@@ -40,8 +40,9 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   where every move leads to a quiescence search. The bench counts
   7,181,839 nodes, from 8,655,084, and takes about 19% less time; the
   quick bench counts 20,772, from 24,588, with every pinned score and
-  line unchanged. SPRT at a fixed node count against the search before
-  it: see `docs/testing/sprt-history.md`.
+  line unchanged. SPRT [0, 5] at 100,000 nodes a move against the search
+  before it: H1 accepted, +19.6 +/- 10.6 Elo in 3,051 games (run
+  `eb97eeefa678`).
 - **Delta pruning in quiescence:** out of check, a capture that could not
   lift the score to alpha even if what it takes were won for nothing,
   with a margin of two pawns to spare, is not tried; captures that give
