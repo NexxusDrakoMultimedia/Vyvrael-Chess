@@ -446,6 +446,8 @@ class MatchPs1Test(Fixture, unittest.TestCase):
 
     def test_a_node_limit_is_refused_where_it_does_not_belong(self):
         self.refused(self.sprt("-Nodes", "100000", "-Tc", "5+0.05"), "-Tc and -Nodes cannot be used together")
+        # Given explicitly, the default clock is refused too.
+        self.refused(self.sprt("-Tc", "10+0.1", "-Nodes", "100000"), "-Tc and -Nodes cannot be used together")
         self.refused(self.sprt("-Nodes", "0"), "-Nodes must be a whole number above zero")
         self.refused(self.sprt("-Nodes", "1e5"), "-Nodes must be a whole number above zero")
         self.refused(self.gauntlet("-Nodes", "100000"), "-Nodes is for sprt and h2h modes")
