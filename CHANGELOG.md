@@ -33,6 +33,13 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ### Changed
 
+- **Delta pruning in quiescence:** out of check, a capture that could not
+  lift the score to alpha even if what it takes were won for nothing,
+  with a margin of two pawns to spare, is not tried; captures that give
+  check are tried all the same. The bench counts 8,655,084 nodes, from
+  9,129,069, and the quick bench 24,588, from 28,175, with every pinned
+  score and line unchanged. SPRT at a fixed node count against the
+  search before it: see `docs/testing/sprt-history.md`.
 - **`vyvrael bench` searches forty positions at depth 9** (ten each of
   openings, middlegames, endgames and tactical positions), where it
   searched seven at depth 4: about two seconds on the Windows

@@ -1416,7 +1416,11 @@ before any item is built):
 **The items** (branch `task/small-search-items`), in this order:
 
 - [ ] Item 4, delta pruning in quiescence (the revert of `2bdb660`), also
-  a check of the method.
+  a check of the method. Built 2026-11-30, ported by hand onto the
+  quiescence search of task 2 (the same rule and tests as `4bfd377`):
+  bench 8,655,084 nodes from 9,129,069, every pinned score and line
+  unchanged, the bench 1.2% faster in time though 4% slower a node. SPRT
+  awaited.
 - [ ] Item 8, principal variation search.
 - [ ] Item 11, aspiration windows at the root.
 - [ ] Item 7, the history heuristic (from `db0d976`).
