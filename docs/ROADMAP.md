@@ -1430,7 +1430,11 @@ before any item is built):
   it was a small and uneven gain (`ce730bf`). SPRT [0, 5] at 100,000
   nodes a move: H1 accepted, +19.6 +/- 10.6 Elo in 3,051 games (run
   `eb97eeefa678`).
-- [ ] Item 11, aspiration windows at the root.
+- [ ] Item 11, aspiration windows at the root. Built 2026-11-30
+  (`search_aspirated`, from depth 4, 25 on each side, doubling, opened
+  past 1,000 or on a mate score): bench 7,188,500 nodes from 7,181,839,
+  every pinned score and line unchanged, the bench the same in time
+  within the spread. SPRT awaited.
 - [ ] Item 7, the history heuristic (from `db0d976`).
 - [ ] Item 15, the countermove heuristic.
 - [ ] Item 16, continuation history.

@@ -33,6 +33,15 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ### Changed
 
+- **Aspiration windows:** from depth 4, each iteration first searches
+  the root with a window of 25 on each side of the score of the
+  iteration before, and widens the side that missed, twice as far each
+  time, until the score lands inside; a mate score, or a step past
+  1,000, opens that side completely. The bench counts 7,188,500 nodes,
+  from 7,181,839, and the quick bench 20,699, from 20,772, with every
+  pinned score and line unchanged; the bench takes the same time within
+  the spread. SPRT at a fixed node count against the search before it:
+  see `docs/testing/sprt-history.md`.
 - **Principal variation search:** every move after the first of a
   position, the root's included, is first only asked with a window of one
   point whether it beats the best so far, and searched again with the

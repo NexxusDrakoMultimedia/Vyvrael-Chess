@@ -42,7 +42,7 @@ dependencies, so the engine binary stays small and builds fast.
 | `suite` | implemented | `suite::run` searches every record of an EPD test suite for a depth, a node count or a time (`SuiteLimit`) and reports whether the move played is a `bm` move and not an `am` move; `suite::solve` does one line. A quick check of the search, not a measure of strength. |
 | `perft` | implemented | `perft`, `divide` and `perft_copy_make`: node counting for testing move generation. |
 | `eval` | implemented | Static evaluation: the `Evaluator` trait, `Score`, `relative_to`; material (`Material`, `piece_value`, `material_balance`); `game_phase`; `Tapered` scores; piece-square tables (`piece_square`, `piece_square_balance`); the `HandCrafted` evaluator with its `Breakdown`; `default_evaluator`; `report`, the evaluation and its parts as lines of text. |
-| `search` | implemented | Search core: score constants and mate-score arithmetic; fixed-depth negamax with alpha-beta; draw detection; the principal variation; limits and stopping; iterative deepening; quiescence search with ordered captures; weakened play for `UCI_LimitStrength` (`weakened_move`, `Weakening::for_elo`); the `Variety` choice (`varied_move`, `split_limits`). Since milestone 7: move ordering in the main search (the table's move, captures by MVV-LVA, killer moves, losing captures last), the transposition table (`TranspositionTable`, `Bound`, `Entry`, `Search::with_table`), static exchange evaluation (`see`, `exchange_value`), null-move pruning, late move reductions, reverse futility pruning, principal variation search, search statistics (`SearchStats`, `stats_lines`), a mate limit (`Limits::mate`) and a restriction to some root moves (`Search::with_root_moves`). |
+| `search` | implemented | Search core: score constants and mate-score arithmetic; fixed-depth negamax with alpha-beta; draw detection; the principal variation; limits and stopping; iterative deepening; quiescence search with ordered captures; weakened play for `UCI_LimitStrength` (`weakened_move`, `Weakening::for_elo`); the `Variety` choice (`varied_move`, `split_limits`). Since milestone 7: move ordering in the main search (the table's move, captures by MVV-LVA, killer moves, losing captures last), the transposition table (`TranspositionTable`, `Bound`, `Entry`, `Search::with_table`), static exchange evaluation (`see`, `exchange_value`), null-move pruning, late move reductions, reverse futility pruning, principal variation search, aspiration windows, search statistics (`SearchStats`, `stats_lines`), a mate limit (`Limits::mate`) and a restriction to some root moves (`Search::with_root_moves`). |
 | `uci` | implemented | The UCI protocol: command parsing, output formatting, time management, options, and the engine session with the search on its own thread. |
 
 ## Board representation
@@ -713,12 +713,35 @@ time, each accepted by an SPRT.
     table's move or the best capture) with the static evaluation as its
     score. An interrupted first iteration is not reported.
   - An interrupted later iteration is discarded.
+  - **Aspiration windows** (`search_aspirated` in `negamax.rs`, since
+    the small search items). From depth 4 (`ASPIRATION_MIN_DEPTH`) an
+    iteration expects a score close to the one before, so the root is
+    first searched with a window of 25 on each side of it
+    (`ASPIRATION_WINDOW`); a narrower window cuts off more. If the score
+    falls outside, the side it missed on is widened from the score
+    returned, by a step that doubles each time (50, 100, ...), and the
+    root is searched again, until the score lands inside the window.
+    - A step past 1,000 (`ASPIRATION_MAX_STEP`), or a mate score, opens
+      that side completely. After a mate score the next iteration is
+      searched with the whole window.
+    - The root fails soft like every other node: a search that missed
+      low has only an upper bound and its first move, and is not stored
+      in the table, whose move from the search before is the better
+      guess for the next; one that missed high stops at the move that
+      did and stores it as a lower bound, so that move is tried first.
+    - Only the search that lands inside the window is reported. A limit
+      that stops a widened search discards the iteration, as above.
+    - Like principal variation search it can change a score through the
+      window-dependent prunings, and without them only the work (a test
+      compares the two). `Search::aspiration` switches it off, for the
+      tests only.
   - It ends early when the root has no legal move, and when a forced mate
     has been found within the depth searched, since a deeper search cannot
     find a shorter one, and when the mate asked for with `go mate` has
     been found.
   - Without a transposition table, iterating to depth N gives exactly the
-    result of a direct depth-N search; a test relies on that. With a
+    result of a direct depth-N search up to depth 3, before aspiration
+    windows start; a test relies on that. With a
     table (below) the earlier iterations leave what they found, which is
     the point of iterating, and the node counts differ.
 - **Transposition table** (`search/tt.rs`, since milestone 7). The same

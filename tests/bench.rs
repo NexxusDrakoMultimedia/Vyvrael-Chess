@@ -14,13 +14,13 @@ use vyvrael::bench::{
 
 /// The count of `vyvrael bench` at the default depth, over the forty
 /// positions of queued task 2 (from 2026-11-29).
-const BENCH_NODES: u64 = 7_181_839;
+const BENCH_NODES: u64 = 7_188_500;
 
 /// The count of the quick bench, the seven positions at depth 4 that were
 /// the bench until queued task 2. It was 16,611,416 from 2026-11-22 until
 /// milestone 7 began to change the search; `docs/testing/bench-history.md`
 /// has every value since.
-const QUICK_NODES: u64 = 20_772;
+const QUICK_NODES: u64 = 20_699;
 
 #[test]
 fn the_bench_node_count_is_pinned() {
