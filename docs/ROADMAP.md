@@ -20,6 +20,7 @@ them.
 | 7 | Search heuristics (move ordering, transposition table, null move, late move reductions), each accepted by SPRT | `milestone/7-search-heuristics` | done, merged into `main` on 2026-11-28; items 4, 7, 8, 11, 12 and 14 to 16 of its checklist are deferred beyond it. Its strength was measured in Ladder Baseline 3 ([results-0.2.0.md](testing/results-0.2.0.md)) and `UCI_Elo` calibrated again on that ladder's scale |
 | - | Extra features with and after milestone 7 (the [B] items) | within milestone 7, or a branch each | in progress: `Clear Hash`, `hashfull`, `go mate`, `searchmoves` and reverse futility pruning done in milestone 7; the other search features deferred beyond it (see its checklist); pondering and the `tune` tool not started |
 | - | Larger extra features (the [C] items), asked about first | a branch each | not started |
+| - | Small search items of milestone 7, tested at a fixed node count | `tooling/fixed-nodes`, then `task/small-search-items` | in progress: the method decided 2026-11-30 |
 | - | Queued task 2: benchmark and speed up | `task/2-benchmark` | done, merged into `main` on 2026-11-30: the bench about 55% faster with every node count unchanged; 59.1% against 0.2.0 in 400 games at 10+0.1 ([results-dev-9087760.md](testing/results-dev-9087760.md)) |
 | - | After 0.2.0: the second half of KI-12 and the rest of KI-10 | `task/ki12-ki10` | done, merged into `main`: KI-10 fixed; the overhead change measured and dropped, KI-12 kept as an accepted limit |
 | 8 | Open data tooling | `milestone/8-data` | not started |
@@ -54,7 +55,9 @@ What follows 0.2.0 was confirmed by the maintainer on 2026-11-29:
    "Queued work", section 2. Done on 2026-11-30.
 8. **A pass over the deferred small search items** of milestone 7 (items
    4, 7, 8, 11, 12, 14, 15 and 16). How to test them cheaply is proposed
-   first and decided by the maintainer before anything is built.
+   first and decided by the maintainer before anything is built: decided
+   on 2026-11-30 ([proposals/small-search-items.md](proposals/small-search-items.md);
+   checklist under "Small search items (after task 2)").
 9. **Pondering**, on a branch of its own.
 10. **Milestone 8:** open data tooling, KI-2 first, with a reproducible
     builder of a Polyglot opening book from the Lichess database.
@@ -1379,6 +1382,52 @@ Pondering and the `tune` tool of the [B] list are not in this milestone:
 pondering touches time management and the search thread and gets a
 branch of its own, and the tuner waits for the maintainer's word on
 where it fits.
+
+## Small search items (after task 2)
+
+The eight items milestone 7 deferred, tested as decided on 2026-11-30
+([proposals/small-search-items.md](proposals/small-search-items.md)):
+each its own commit and its own SPRT against the commit before it, at a
+fixed 100,000 nodes a move (`-Nodes 100000`), up to 14 games at once on
+the Windows workstation, bounds [0, 5], `alpha` and `beta` 0.05, a cap
+of 30,000 games; undecided at the cap counts as dropped. Each item also
+gets the bench speed check of task 2. The maintainer runs every match;
+the agent gives the command with `-DryRun` first.
+
+**Tooling first** (branch `tooling/fixed-nodes`, merged into `main`
+before any item is built):
+
+- [x] `-Nodes N` in `match.ps1` and `--nodes N` in `match.sh`:
+  `tc=inf nodes=N` for cutechess-cli in place of the clock, written in
+  the run notes; with it, `-Concurrency` may go up to the logical
+  processors.
+- [x] `record_sprt.py` writes the node limit in the time-control column.
+- [x] Script tests and docs (TESTING.md, AGENTS.md).
+- [x] A short trial run by the maintainer to measure the real speed
+  before the first SPRT. Done 2026-11-30: the build of `9087760` against
+  itself, `-Nodes 100000 -Concurrency 14`, 200 games in 53 seconds
+  (about 225 games a minute, fifteen times the rate at 10+0.1), a median
+  depth of 9 and 0.03 s a move, no failures. So 20,000 games take about
+  an hour and a half, the cap of 30,000 about two and a quarter. With
+  `-Deterministic` the two games of each opening were move for move the
+  same with colours swapped (all 100 pairs), so self-play scores exactly
+  50% by construction: such a run checks the setup, not the engine.
+
+**The items** (branch `task/small-search-items`), in this order:
+
+- [ ] Item 4, delta pruning in quiescence (the revert of `2bdb660`), also
+  a check of the method.
+- [ ] Item 8, principal variation search.
+- [ ] Item 11, aspiration windows at the root.
+- [ ] Item 7, the history heuristic (from `db0d976`).
+- [ ] Item 15, the countermove heuristic.
+- [ ] Item 16, continuation history.
+- [ ] Item 14, internal iterative reduction.
+- [ ] Item 12, check extensions.
+- [ ] The confirmation: the build with every kept item against `main`
+  from before the pass, SPRT at 10+0.1, bounds [0, 5].
+- [ ] Docs drift pass, an independent review, the merge into `main`,
+  and the report.
 
 ## After 0.2.0: KI-12 and KI-10
 
