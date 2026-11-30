@@ -33,6 +33,15 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ### Changed
 
+- **The history heuristic:** the main search tries the quiet moves that
+  are not killers by how often each, by side and squares, has cut the
+  search off, the best first (built in milestone 7 and deferred, brought
+  back onto today's staged move picker). The bench counts 6,413,409
+  nodes, from 7,188,500, and takes 5 to 7% less time; the quick bench
+  counts 20,290, from 20,699. One pinned score changes back to what it
+  was before late move reductions: the queen against two pawns is worth
+  +683 by `e1d2 e8e7 e2e4 e7e6`, from +689. SPRT at a fixed node count
+  against the search before it: see `docs/testing/sprt-history.md`.
 - **Aspiration windows:** from depth 4, each iteration first searches
   the root with a window of 25 on each side of the score of the
   iteration before, and widens the side that missed, twice as far each

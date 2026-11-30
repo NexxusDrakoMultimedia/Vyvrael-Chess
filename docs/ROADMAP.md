@@ -1438,7 +1438,14 @@ before any item is built):
   H1 accepted, +19.2 +/- 10.4 Elo in 3,159 games (run `d5d6b432f58d`),
   though the bench showed no saving: the gain is in the moves chosen,
   not in the nodes counted.
-- [ ] Item 7, the history heuristic (from `db0d976`).
+- [ ] Item 7, the history heuristic (from `db0d976`). Built 2026-11-30,
+  ported onto the staged move picker (the history handed to
+  `MovePicker::pick` at each call, the quiet moves sorted by it when
+  they are generated): bench 6,413,409 nodes from 7,188,500, the bench
+  5 to 7% faster in time though 4 to 6% slower a node. One pinned score
+  and line change: the queen against two pawns +683 by
+  `e1d2 e8e7 e2e4 e7e6`, as before late move reductions, from +689. SPRT
+  awaited.
 - [ ] Item 15, the countermove heuristic.
 - [ ] Item 16, continuation history.
 - [ ] Item 14, internal iterative reduction.

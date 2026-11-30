@@ -14,6 +14,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use super::history::{History, bonus};
 #[cfg(test)]
 use super::ordering::is_tactical;
 use super::ordering::{
@@ -104,6 +105,9 @@ pub struct Search<'a> {
     /// that last cut off the search at ply `p`. They last for one search,
     /// through all its iterations, and start empty in the next.
     killers: Vec<Killers>,
+    /// How well each quiet move has done in this search, wherever it was
+    /// played (see `history.rs`). Like the killers it lasts for one search.
+    history: History,
     /// `no_null[p]` is set while the position at ply `p` must not try a
     /// null move: it was reached by one, or it is being searched to verify
     /// one.
@@ -305,6 +309,7 @@ impl<'a> Search<'a> {
             stats: SearchStats::ZERO,
             table: None,
             killers: vec![Killers::NONE; MAX_PLY],
+            history: History::new(),
             no_null: vec![false; MAX_PLY + 2],
             verifying: vec![false; MAX_PLY + 2],
             null_moves: true,
@@ -539,6 +544,7 @@ impl<'a> Search<'a> {
         self.seldepth = 0;
         self.stats = SearchStats::ZERO;
         self.killers.fill(Killers::NONE);
+        self.history.clear();
         self.no_null.fill(false);
         self.verifying.fill(false);
         self.nulls = NullCounts::default();
@@ -685,7 +691,10 @@ impl<'a> Search<'a> {
             .as_deref()
             .and_then(|table| table.probe(key, 0))
             .and_then(|known| known.best);
-        // No killer moves at the root: nothing cuts off there.
+        // No killer moves at the root, and the quiet moves as generated:
+        // nothing cuts off there, and a root order that changed from one
+        // iteration to the next would change which of two equally good
+        // moves is found first.
         let moves = table_move_first(pos, &pseudo_legal_moves(pos), table_move, Killers::NONE);
         let restricted = !self.root_moves.is_empty();
         // The move to play if the first iteration is cut short before any
@@ -864,12 +873,15 @@ impl<'a> Search<'a> {
         let mut any_legal = false;
         // The table's move first, before the other moves are generated,
         // then captures and promotions, most valuable victim first, then
-        // this ply's killer moves: see `ordering.rs`.
-        let moves = MovePicker::new(pos, table_move, self.killers[ply]);
+        // this ply's killer moves, then the other quiet moves by their
+        // history: see `ordering.rs`.
+        let mut moves = MovePicker::new(pos, table_move, self.killers[ply]);
         // Late moves may be reduced, but not to get out of a check.
         let may_reduce = self.reductions && depth >= LMR_MIN_DEPTH && !pos.in_check();
         let mut searched = 0;
-        for mv in moves {
+        // The quiet moves searched here that did not cut off.
+        let mut quiet_failures = MoveList::new();
+        while let Some(mv) = moves.pick(Some(&self.history)) {
             self.keys.push(pos.hash());
             let mut next = pos.clone();
             let _undo = next.make_move(mv);
@@ -915,10 +927,20 @@ impl<'a> Search<'a> {
                         self.stats.first_move_cutoffs += u64::from(first);
                         if is_quiet(pos, mv) {
                             self.killers[ply].remember(mv);
+                            // The move that cut off gains, and the quiet
+                            // moves tried in vain before it lose as much.
+                            let (side, step) = (pos.side_to_move(), bonus(depth));
+                            self.history.reward(side, mv, step);
+                            for &earlier in &quiet_failures {
+                                self.history.punish(side, earlier, step);
+                            }
                         }
                         break;
                     }
                 }
+            }
+            if is_quiet(pos, mv) {
+                quiet_failures.push(mv);
             }
         }
 
@@ -2494,6 +2516,37 @@ mod tests {
         assert_eq!(searcher.killers, first);
         searcher.fixed_depth(&fen(ROOK_ENDGAME), 1);
         assert!(searcher.killers.iter().all(|at| *at == Killers::NONE));
+    }
+
+    /// The history table fills during a search, with rewards and with
+    /// punishments, for both sides, and lasts for that search only.
+    #[test]
+    fn history_is_gathered_during_a_search_and_kept_for_one() {
+        let pos = fen(crate::board::START_FEN);
+        let mut searcher = Search::new(&HandCrafted);
+        assert_eq!(searcher.history, History::new());
+        searcher.fixed_depth(&pos, 5);
+        // Every first move of either side, by what the search made of it.
+        let values = |searcher: &Search, pos: &Position| -> Vec<i32> {
+            legal_moves(pos)
+                .iter()
+                .map(|&mv| searcher.history.value(pos.side_to_move(), mv))
+                .collect()
+        };
+        let mut black = pos.clone();
+        let _undo = black.make_move(legal_moves(&pos).as_slice()[0]);
+        for side in [&pos, &black] {
+            let found = values(&searcher, side);
+            assert!(found.iter().any(|&value| value > 0), "{found:?}");
+            assert!(found.iter().any(|&value| value < 0), "{found:?}");
+        }
+        // The same search gathers the same history, and the next search
+        // of anything starts without it.
+        let first = searcher.history.clone();
+        searcher.fixed_depth(&pos, 5);
+        assert_eq!(searcher.history, first);
+        searcher.fixed_depth(&fen("7k/8/8/8/8/8/8/K7 w - - 0 1"), 1);
+        assert_eq!(searcher.history, History::new());
     }
 
     #[test]
