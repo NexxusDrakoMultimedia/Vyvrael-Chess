@@ -14,7 +14,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use super::history::{History, bonus};
+use super::history::{CounterMoves, History, bonus};
 #[cfg(test)]
 use super::ordering::is_tactical;
 use super::ordering::{
@@ -108,6 +108,13 @@ pub struct Search<'a> {
     /// How well each quiet move has done in this search, wherever it was
     /// played (see `history.rs`). Like the killers it lasts for one search.
     history: History,
+    /// The quiet move that last refuted each move, by the piece that moved
+    /// and where it went (see `history.rs`). It lasts for one search.
+    counters: CounterMoves,
+    /// `played[p]` is the move being searched at ply `p`, so that the
+    /// position at ply `p + 1` knows the move that led to it; `None` for
+    /// a null move.
+    played: Vec<Option<Move>>,
     /// `no_null[p]` is set while the position at ply `p` must not try a
     /// null move: it was reached by one, or it is being searched to verify
     /// one.
@@ -310,6 +317,8 @@ impl<'a> Search<'a> {
             table: None,
             killers: vec![Killers::NONE; MAX_PLY],
             history: History::new(),
+            counters: CounterMoves::new(),
+            played: vec![None; MAX_PLY + 2],
             no_null: vec![false; MAX_PLY + 2],
             verifying: vec![false; MAX_PLY + 2],
             null_moves: true,
@@ -545,6 +554,8 @@ impl<'a> Search<'a> {
         self.stats = SearchStats::ZERO;
         self.killers.fill(Killers::NONE);
         self.history.clear();
+        self.counters.clear();
+        self.played.fill(None);
         self.no_null.fill(false);
         self.verifying.fill(false);
         self.nulls = NullCounts::default();
@@ -714,6 +725,7 @@ impl<'a> Search<'a> {
             let first = !any_legal;
             any_legal = true;
             first_legal = first_legal.or(Some(mv));
+            self.played[0] = Some(mv);
             // As everywhere else, a move after the first is first asked
             // whether it beats the best so far (see `search_later`). Root
             // moves are not reduced.
@@ -874,8 +886,11 @@ impl<'a> Search<'a> {
         // The table's move first, before the other moves are generated,
         // then captures and promotions, most valuable victim first, then
         // this ply's killer moves, then the other quiet moves by their
-        // history: see `ordering.rs`.
-        let mut moves = MovePicker::new(pos, table_move, self.killers[ply]);
+        // history: see `ordering.rs`. The countermove, the quiet move that
+        // last refuted the move that led here, comes after the killers.
+        let previous = ply.checked_sub(1).and_then(|before| self.played[before]);
+        let counter = previous.and_then(|before| self.counters.reply(pos, before));
+        let mut moves = MovePicker::new(pos, table_move, self.killers[ply]).with_counter(counter);
         // Late moves may be reduced, but not to get out of a check.
         let may_reduce = self.reductions && depth >= LMR_MIN_DEPTH && !pos.in_check();
         let mut searched = 0;
@@ -891,6 +906,7 @@ impl<'a> Search<'a> {
             }
             let first = !any_legal;
             any_legal = true;
+            self.played[ply] = Some(mv);
             // The first move is searched with the whole window; every later
             // one is first only asked whether it beats alpha (see
             // `search_later`), less deep if it is a late quiet move.
@@ -933,6 +949,9 @@ impl<'a> Search<'a> {
                             self.history.reward(side, mv, step);
                             for &earlier in &quiet_failures {
                                 self.history.punish(side, earlier, step);
+                            }
+                            if let Some(before) = previous {
+                                self.counters.remember(pos, before, mv);
                             }
                         }
                         break;
@@ -1129,6 +1148,7 @@ impl Search<'_> {
         let reduced = depth.saturating_sub(1 + null_reduction(depth));
         let mut next = pos.clone();
         next.make_null_move();
+        self.played[ply] = None;
         self.nulls.tried += 1;
         self.keys.push(pos.hash());
         self.no_null[ply + 1] = true;
@@ -2547,6 +2567,32 @@ mod tests {
         assert_eq!(searcher.history, first);
         searcher.fixed_depth(&fen("7k/8/8/8/8/8/8/K7 w - - 0 1"), 1);
         assert_eq!(searcher.history, History::new());
+    }
+
+    /// Countermoves are learned during a search: after the start position
+    /// at depth 5 some of White's first moves have a reply. The same
+    /// search learns the same ones, and the next search starts without
+    /// any.
+    #[test]
+    fn countermoves_are_learned_during_a_search_and_kept_for_one() {
+        let start = fen(crate::board::START_FEN);
+        let mut searcher = Search::new(&HandCrafted);
+        assert_eq!(searcher.counters, CounterMoves::new());
+        searcher.fixed_depth(&start, 5);
+        let answered = legal_moves(&start)
+            .iter()
+            .filter(|&&white| {
+                let mut after = start.clone();
+                let _undo = after.make_move(white);
+                searcher.counters.reply(&after, white).is_some()
+            })
+            .count();
+        assert!(answered > 0);
+        let first = searcher.counters.clone();
+        searcher.fixed_depth(&start, 5);
+        assert_eq!(searcher.counters, first);
+        searcher.fixed_depth(&fen("7k/8/8/8/8/8/8/K7 w - - 0 1"), 1);
+        assert_eq!(searcher.counters, CounterMoves::new());
     }
 
     #[test]

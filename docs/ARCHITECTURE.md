@@ -42,7 +42,7 @@ dependencies, so the engine binary stays small and builds fast.
 | `suite` | implemented | `suite::run` searches every record of an EPD test suite for a depth, a node count or a time (`SuiteLimit`) and reports whether the move played is a `bm` move and not an `am` move; `suite::solve` does one line. A quick check of the search, not a measure of strength. |
 | `perft` | implemented | `perft`, `divide` and `perft_copy_make`: node counting for testing move generation. |
 | `eval` | implemented | Static evaluation: the `Evaluator` trait, `Score`, `relative_to`; material (`Material`, `piece_value`, `material_balance`); `game_phase`; `Tapered` scores; piece-square tables (`piece_square`, `piece_square_balance`); the `HandCrafted` evaluator with its `Breakdown`; `default_evaluator`; `report`, the evaluation and its parts as lines of text. |
-| `search` | implemented | Search core: score constants and mate-score arithmetic; fixed-depth negamax with alpha-beta; draw detection; the principal variation; limits and stopping; iterative deepening; quiescence search with ordered captures; weakened play for `UCI_LimitStrength` (`weakened_move`, `Weakening::for_elo`); the `Variety` choice (`varied_move`, `split_limits`). Since milestone 7: move ordering in the main search (the table's move, captures by MVV-LVA, killer moves, the history heuristic, losing captures last), the transposition table (`TranspositionTable`, `Bound`, `Entry`, `Search::with_table`), static exchange evaluation (`see`, `exchange_value`), null-move pruning, late move reductions, reverse futility pruning, principal variation search, aspiration windows, search statistics (`SearchStats`, `stats_lines`), a mate limit (`Limits::mate`) and a restriction to some root moves (`Search::with_root_moves`). |
+| `search` | implemented | Search core: score constants and mate-score arithmetic; fixed-depth negamax with alpha-beta; draw detection; the principal variation; limits and stopping; iterative deepening; quiescence search with ordered captures; weakened play for `UCI_LimitStrength` (`weakened_move`, `Weakening::for_elo`); the `Variety` choice (`varied_move`, `split_limits`). Since milestone 7: move ordering in the main search (the table's move, captures by MVV-LVA, killer moves, countermoves, the history heuristic, losing captures last), the transposition table (`TranspositionTable`, `Bound`, `Entry`, `Search::with_table`), static exchange evaluation (`see`, `exchange_value`), null-move pruning, late move reductions, reverse futility pruning, principal variation search, aspiration windows, search statistics (`SearchStats`, `stats_lines`), a mate limit (`Limits::mate`) and a restriction to some root moves (`Search::with_root_moves`). |
 | `uci` | implemented | The UCI protocol: command parsing, output formatting, time management, options, and the engine session with the search on its own thread. |
 
 ## Board representation
@@ -519,8 +519,9 @@ time, each accepted by an SPRT.
     (at the root, the best move of the iteration before). Then captures and
     promotions, most valuable victim first and by the cheapest attacker
     among equals (`ordering.rs`, the order quiescence has used from the
-    start); then the quiet moves, the two **killer moves** of the ply first
-    and the rest by their **history** (at the root in generation order);
+    start); then the quiet moves, the two **killer moves** of the ply first,
+    then the **countermove**, and the rest by their **history** (at the
+    root in generation order);
     and last come the captures and
     promotions that lose material by the static exchange evaluation, such as
     queen takes defended pawn. Below the root the moves are handed out in
@@ -528,8 +529,9 @@ time, each accepted by an SPRT.
     before the other moves are generated, once `is_pseudo_legal` has shown
     the position has it, so a cutoff by it costs no generation or sort. The
     picker then generates and sorts only the captures and promotions
-    (`noisy_moves`), tries the killers, each once `is_pseudo_legal` shows it
-    is a quiet move of the position, and generates the quiet moves
+    (`noisy_moves`), tries the killers and then the countermove, each once
+    `is_pseudo_legal` shows it is a quiet move of the position, and
+    generates the quiet moves
     (`quiet_moves`) only after both, sorting them by the history as it
     stands then; a cutoff at any stage saves the later ones. The root
     generates and orders every move first. The order is the same either
@@ -570,6 +572,19 @@ time, each accepted by an SPRT.
       moves stay as generated: nothing cuts off there, and an order that
       changed between iterations would change which of two equally good
       root moves is found first.
+  - **Countermoves** (`CounterMoves` in `history.rs`, since the small
+    search items). For each move, by the piece that moved (colour and
+    kind) and its destination square, the search keeps the quiet move
+    that last cut it off in reply. The position after a move tries that
+    reply right after the killers, if it has it as a quiet move and it is
+    not the table's move or a killer already. The killers are kept by
+    distance from the root and the history by squares; a countermove is
+    kept by the move it answers, wherever in the tree that move was
+    played.
+    - The search notes the move it is searching at each ply
+      (`Search::played`), so a position knows the move that led to it.
+      After a null move there is none, and nor is there at the root.
+    - Like the killers and the history, the table lasts for one search.
   - **Null-move pruning** (`null_move_cutoff` in `negamax.rs`, since
     milestone 7). Before a position's moves are searched, the search
     asks what would happen if the side to move passed

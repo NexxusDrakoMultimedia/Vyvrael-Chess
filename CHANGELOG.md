@@ -33,6 +33,13 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ### Changed
 
+- **Countermoves:** for each move, by the piece that moved and where it
+  went, the search remembers the quiet move that last refuted it, and
+  the position after that move tries the reply right after the killers.
+  The bench counts 6,752,603 nodes, from 6,413,409 (more, not fewer),
+  and the quick bench 20,198, from 20,290; every pinned search is
+  unchanged. SPRT at a fixed node count against the search before it:
+  see `docs/testing/sprt-history.md`.
 - **The history heuristic:** the main search tries the quiet moves that
   are not killers by how often each, by side and squares, has cut the
   search off, the best first (built in milestone 7 and deferred, brought

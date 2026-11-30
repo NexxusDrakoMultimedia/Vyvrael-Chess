@@ -18,9 +18,11 @@
 //!
 //! Among the quiet moves the **killer moves** come first: the quiet moves
 //! that last cut off the search in another position at the same distance
-//! from the root ([`Killers`]). The rest follow by how well they have done
-//! in the search so far ([`History`]), and as generated where that does
-//! not tell them apart.
+//! from the root ([`Killers`]). Then the **countermove**: the quiet move
+//! that last refuted the opponent's move that led here
+//! ([`CounterMoves`](super::history::CounterMoves)). The rest follow by
+//! how well they have done in the search so far ([`History`]), and as
+//! generated where that does not tell them apart.
 //!
 //! "By their gain" looks only at what is taken. A capture that loses
 //! material once the opponent takes back (queen takes defended pawn) is
@@ -209,7 +211,7 @@ pub(super) fn tactical_first(pos: &Position, moves: &MoveList) -> MoveList {
 /// lose material.
 #[cfg(test)]
 pub(super) fn losing_captures_last(pos: &Position, moves: &MoveList) -> MoveList {
-    main_search_order(pos, moves, Killers::NONE, None)
+    main_search_order(pos, moves, Killers::NONE, None, None)
 }
 
 /// The distance between the groups of moves in [`main_search_order`]: far
@@ -219,17 +221,20 @@ const BAND: i32 = 1 << 20;
 
 /// [`losing_captures_last`] with the quiet moves put in order: captures
 /// and promotions that do not lose material, then the killers, the newer
-/// first, then the other quiet moves, the one with the best `history`
-/// first and as generated among equals (all of them as generated without
-/// a `history`), then the captures that lose material.
+/// first, then the `counter` move, then the other quiet moves, the one
+/// with the best `history` first and as generated among equals (all of
+/// them as generated without a `history`), then the captures that lose
+/// material.
 ///
-/// A killer comes from another position. It counts only if this position
-/// has it and it is a quiet move here: one that is a capture here keeps
-/// its place among the captures.
+/// A killer or a countermove comes from another position. It counts only
+/// if this position has it and it is a quiet move here: one that is a
+/// capture here keeps its place among the captures. A countermove that is
+/// also a killer is tried as a killer.
 fn main_search_order(
     pos: &Position,
     moves: &MoveList,
     killers: Killers,
+    counter: Option<Move>,
     history: Option<&History>,
 ) -> MoveList {
     let side = pos.side_to_move();
@@ -241,6 +246,8 @@ fn main_search_order(
             key - BAND
         } else if let Some(killer) = killers.key(mv) {
             BAND / 2 + killer
+        } else if Some(mv) == counter {
+            BAND / 2 - 1
         } else {
             history.map_or(0, |history| history.value(side, mv))
         }
@@ -303,20 +310,21 @@ pub(super) fn table_move_first(
     first: Option<Move>,
     killers: Killers,
 ) -> MoveList {
-    ordered_for_search(pos, moves, first, killers, None)
+    ordered_for_search(pos, moves, first, killers, None, None)
 }
 
-/// [`table_move_first`] with the quiet moves that are not killers by their
-/// `history`, the best first: the order in which [`MovePicker::pick`]
-/// hands out the moves of the main search.
+/// [`table_move_first`] with the `counter` move after the killers and the
+/// other quiet moves by their `history`, the best first: the order in
+/// which [`MovePicker::pick`] hands out the moves of the main search.
 fn ordered_for_search(
     pos: &Position,
     moves: &MoveList,
     first: Option<Move>,
     killers: Killers,
+    counter: Option<Move>,
     history: Option<&History>,
 ) -> MoveList {
-    let sorted = main_search_order(pos, moves, killers, history);
+    let sorted = main_search_order(pos, moves, killers, counter, history);
     let Some(first) = first.filter(|mv| sorted.contains(mv)) else {
         return sorted;
     };
@@ -413,8 +421,8 @@ impl Iterator for QuiescencePicker<'_> {
 /// A move handed out at one stage is passed over at the later ones. The
 /// order is that of `ordered_for_search` because its keys keep these
 /// groups apart (in bands of [`BAND`]: the captures and promotions that do
-/// not lose material, the killers, the other quiet moves by their history,
-/// and those that lose material), each group is sorted the same way (the
+/// not lose material, the killers, the countermove, the other quiet moves
+/// by their history, and those that lose material), each group is sorted the same way (the
 /// quiet moves by a stable sort on their history value when they are
 /// generated), and the two generators give the moves in the order of the
 /// full list. A cutoff in one stage saves the generating and sorting of
@@ -434,6 +442,9 @@ pub(super) struct MovePicker<'a> {
     /// The table's move, if the position has it.
     first: Option<Move>,
     killers: Killers,
+    /// The countermove, tried after the killers (see
+    /// [`MovePicker::with_counter`]).
+    counter: Option<Move>,
     stage: Stage,
     /// The captures and promotions, sorted, and how many of them come
     /// first (those that do not lose material), once they are needed.
@@ -450,6 +461,7 @@ enum Stage {
     Table,
     Good,
     Killers,
+    Counter,
     Quiets,
     Losing,
     Done,
@@ -468,11 +480,22 @@ impl<'a> MovePicker<'a> {
             pos,
             first: first.filter(|&mv| is_pseudo_legal(pos, mv)),
             killers,
+            counter: None,
             stage: Stage::Table,
             noisy: None,
             quiets: None,
             index: 0,
         }
+    }
+
+    /// The same picker with `counter`, the quiet move that last refuted
+    /// the move that led to the position, tried right after the killers,
+    /// if the position has it as a quiet move and it is not the table's
+    /// move or a killer already.
+    #[must_use]
+    pub(super) const fn with_counter(mut self, counter: Option<Move>) -> Self {
+        self.counter = counter;
+        self
     }
 }
 
@@ -524,7 +547,18 @@ impl MovePicker<'_> {
                             return Some(mv);
                         }
                     } else {
-                        (self.stage, self.index) = (Stage::Quiets, 0);
+                        self.stage = Stage::Counter;
+                    }
+                }
+                Stage::Counter => {
+                    (self.stage, self.index) = (Stage::Quiets, 0);
+                    if let Some(mv) = self.counter
+                        && Some(mv) != self.first
+                        && self.killers.key(mv).is_none()
+                        && !is_noisy(mv)
+                        && is_pseudo_legal(pos, mv)
+                    {
+                        return Some(mv);
                     }
                 }
                 Stage::Quiets => {
@@ -540,7 +574,10 @@ impl MovePicker<'_> {
                     });
                     if let Some(&mv) = quiets.as_slice().get(self.index) {
                         self.index += 1;
-                        if Some(mv) != self.first && self.killers.key(mv).is_none() {
+                        if Some(mv) != self.first
+                            && Some(mv) != self.counter
+                            && self.killers.key(mv).is_none()
+                        {
                             return Some(mv);
                         }
                     } else {
@@ -998,7 +1035,7 @@ mod tests {
         // The other side's history does not count.
         history.reward(side.flip(), bad, 1_200);
 
-        let ordered = ordered_for_search(&pos, &moves, None, killers, Some(&history));
+        let ordered = ordered_for_search(&pos, &moves, None, killers, None, Some(&history));
         let last = ordered.len() - 1;
         assert_eq!(ordered.as_slice()[..4], [wins, killer, better, good]);
         assert_eq!(ordered.as_slice()[last - 1..], [bad, loses]);
@@ -1023,10 +1060,43 @@ mod tests {
         assert_eq!(picked[..], ordered[..]);
     }
 
-    /// With a history, the picker hands out the order of the full sort,
-    /// whatever the table's move and the killers, on positions where the
-    /// history has been filled by a search-like mix of rewards and
-    /// punishments, some of them for moves the position does not have.
+    /// The countermove comes right after the killers, ahead of a quiet
+    /// move with the best history; one that is a killer too is tried once,
+    /// as a killer; one that is no quiet move here changes nothing.
+    #[test]
+    fn the_countermove_comes_after_the_killers() {
+        let pos = Position::from_fen("4k3/2p5/1p3r2/8/3Q4/8/8/4K3 w - - 0 1").unwrap();
+        let moves = pseudo_legal_moves(&pos);
+        let plain = losing_captures_last(&pos, &moves);
+        let named = |text: &str| *plain.iter().find(|mv| mv.to_string() == text).unwrap();
+        let (wins, killer, counter, better) =
+            (named("d4f6"), named("e1e2"), named("d4h4"), named("d4a1"));
+        let mut killers = Killers::NONE;
+        killers.remember(killer);
+        let mut history = History::new();
+        history.reward(pos.side_to_move(), better, 1_200);
+        let order = |counter: Option<Move>| {
+            ordered_for_search(&pos, &moves, None, killers, counter, Some(&history))
+        };
+        let with = order(Some(counter));
+        assert_eq!(with.as_slice()[..4], [wins, killer, counter, better]);
+        assert_eq!(with.len(), plain.len());
+        let without = order(None);
+        assert_eq!(without.as_slice()[..3], [wins, killer, better]);
+        // A countermove that is a killer, or a capture here.
+        assert_eq!(order(Some(killer)), without);
+        let recast = Move::new(wins.from(), wins.to(), MoveKind::Quiet);
+        assert_eq!(order(Some(recast)), without);
+        assert_eq!(order(Some(wins)), without);
+    }
+
+    /// With a history and a countermove, the picker hands out the order of
+    /// the full sort, whatever the table's move, the killers and the
+    /// countermove (none, each quiet move, the killers among them, a
+    /// capture, a move of another position and a quiet move recast as a
+    /// capture), on positions where the history has been filled by a
+    /// search-like mix of rewards and punishments, some of them for moves
+    /// the position does not have.
     #[test]
     fn the_picker_orders_the_quiet_moves_by_history_as_the_full_sort_does() {
         let positions = [
@@ -1064,13 +1134,42 @@ mod tests {
             }
             let mut firsts: Vec<Option<Move>> = vec![None];
             firsts.extend(moves.iter().map(|&mv| Some(mv)));
+            let mut counters: Vec<Option<Move>> = vec![None];
+            counters.extend(quiet.iter().map(|&mv| Some(mv)));
+            counters.extend(
+                moves
+                    .iter()
+                    .copied()
+                    .find(|mv| !is_quiet(&pos, *mv))
+                    .map(Some),
+            );
+            counters.push(Some(Move::new(Square::A1, Square::H8, MoveKind::Quiet)));
+            counters.extend(
+                quiet
+                    .first()
+                    .map(|mv| Some(Move::new(mv.from(), mv.to(), MoveKind::Capture))),
+            );
             for killers in [Killers::NONE, killers] {
-                for &first in &firsts {
-                    let mut picker = MovePicker::new(&pos, first, killers);
-                    let picked: Vec<Move> =
-                        std::iter::from_fn(|| picker.pick(Some(&history))).collect();
-                    let expected = ordered_for_search(&pos, &moves, first, killers, Some(&history));
-                    assert_eq!(picked[..], expected[..], "{fen}, first {first:?}");
+                for &counter in &counters {
+                    for &first in &firsts {
+                        let mut picker =
+                            MovePicker::new(&pos, first, killers).with_counter(counter);
+                        let picked: Vec<Move> =
+                            std::iter::from_fn(|| picker.pick(Some(&history))).collect();
+                        let expected = ordered_for_search(
+                            &pos,
+                            &moves,
+                            first,
+                            killers,
+                            counter,
+                            Some(&history),
+                        );
+                        assert_eq!(
+                            picked[..],
+                            expected[..],
+                            "{fen}, first {first:?}, counter {counter:?}"
+                        );
+                    }
                 }
             }
         }

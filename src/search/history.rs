@@ -11,8 +11,12 @@
 //! them, by the side that moves and the squares moved between, with a
 //! number that says how well the move has done. The main search tries the
 //! quiet moves that are not killers in the order of that number.
+//!
+//! The **countermove** table ([`CounterMoves`]) is the third such memory:
+//! for each move the opponent can make, by the piece that moved and the
+//! square it went to, the quiet move that last refuted it.
 
-use crate::board::{Color, Move};
+use crate::board::{Color, Move, PieceKind, Position};
 
 /// No history value ever leaves `-HISTORY_MAX..=HISTORY_MAX`.
 pub(super) const HISTORY_MAX: i32 = 16_384;
@@ -83,10 +87,100 @@ impl History {
     }
 }
 
+/// For each move of the opponent, the quiet move that last refuted it
+/// (the "countermove"): one per piece, by colour and kind, and
+/// destination square.
+///
+/// The killer moves are kept by distance from the root and the history by
+/// squares alone; a countermove is kept by the move it answers. A reply
+/// that refuted a knight landing on d5 is likely to refute it again
+/// wherever in the tree the knight lands there. Like the killers it
+/// belongs to one search, through all its iterations.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct CounterMoves {
+    replies: Box<[[Option<Move>; 64]; 2 * PieceKind::COUNT]>,
+}
+
+impl CounterMoves {
+    /// A table that knows no reply.
+    pub(super) fn new() -> CounterMoves {
+        CounterMoves {
+            replies: Box::new([[None; 64]; 2 * PieceKind::COUNT]),
+        }
+    }
+
+    /// Forgets every reply.
+    pub(super) fn clear(&mut self) {
+        *self.replies = [[None; 64]; 2 * PieceKind::COUNT];
+    }
+
+    /// Where the reply to `previous`, the move that led to `pos`, is kept:
+    /// by the piece that now stands on its destination square. `None` if
+    /// nothing stands there, which a legal move never leaves.
+    fn slot(pos: &Position, previous: Move) -> Option<(usize, usize)> {
+        let piece = pos.piece_at(previous.to())?;
+        let index = piece.color.index() * PieceKind::COUNT + piece.kind.index();
+        Some((index, previous.to().index()))
+    }
+
+    /// The quiet move that last refuted `previous`, the move that led to
+    /// `pos`, if any did.
+    pub(super) fn reply(&self, pos: &Position, previous: Move) -> Option<Move> {
+        let (piece, square) = Self::slot(pos, previous)?;
+        self.replies[piece][square]
+    }
+
+    /// Notes that the quiet move `reply` refuted `previous`, the move that
+    /// led to `pos`. It replaces the reply known before.
+    pub(super) fn remember(&mut self, pos: &Position, previous: Move, reply: Move) {
+        if let Some((piece, square)) = Self::slot(pos, previous) {
+            self.replies[piece][square] = Some(reply);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::board::{MoveKind, Square};
+
+    /// A reply is kept by the piece that moved, its colour and its
+    /// destination, not by where it came from; a newer reply replaces it.
+    #[test]
+    fn a_countermove_answers_a_piece_on_a_square() {
+        let mut counters = CounterMoves::new();
+        // After 1. Nf3: a white knight on f3.
+        let start = Position::startpos();
+        let knight = start.parse_move("g1f3").unwrap();
+        let mut after = start.clone();
+        let _undo = after.make_move(knight);
+        let reply = after.parse_move("d7d5").unwrap();
+        assert_eq!(counters.reply(&after, knight), None);
+        counters.remember(&after, knight, reply);
+        assert_eq!(counters.reply(&after, knight), Some(reply));
+        // Another knight move to f3 is answered the same way.
+        let other = Position::from_fen("4k3/8/8/8/8/8/3N4/4K3 w - - 0 1").unwrap();
+        let to_f3 = other.parse_move("d2f3").unwrap();
+        let mut there = other.clone();
+        let _undo = there.make_move(to_f3);
+        assert_eq!(counters.reply(&there, to_f3), Some(reply));
+        // A pawn to f3, or a black knight to f3, is not.
+        let pawn = start.parse_move("f2f3").unwrap();
+        let mut pushed = start.clone();
+        let _undo = pushed.make_move(pawn);
+        assert_eq!(counters.reply(&pushed, pawn), None);
+        let black = Position::from_fen("4k3/8/8/8/8/8/3n4/4K3 b - - 0 1").unwrap();
+        let to_f3 = black.parse_move("d2f3").unwrap();
+        let mut there = black.clone();
+        let _undo = there.make_move(to_f3);
+        assert_eq!(counters.reply(&there, to_f3), None);
+        // A newer reply replaces the older one; clearing forgets it.
+        let newer = after.parse_move("e7e5").unwrap();
+        counters.remember(&after, knight, newer);
+        assert_eq!(counters.reply(&after, knight), Some(newer));
+        counters.clear();
+        assert_eq!(counters, CounterMoves::new());
+    }
 
     fn quiet(from: Square, to: Square) -> Move {
         Move::new(from, to, MoveKind::Quiet)

@@ -1450,7 +1450,11 @@ before any item is built):
   it was undecided: the reductions, principal variation search and
   aspiration windows added since all make the order of the quiet moves
   count for more.
-- [ ] Item 15, the countermove heuristic.
+- [ ] Item 15, the countermove heuristic. Built 2026-11-30
+  (`CounterMoves`, by the piece that moved and its destination, tried
+  after the killers): bench 6,752,603 nodes from 6,413,409, 5% more,
+  every pinned search unchanged, the bench the same to 6% slower in
+  time. SPRT awaited.
 - [ ] Item 16, continuation history.
 - [ ] Item 14, internal iterative reduction.
 - [ ] Item 12, check extensions.
