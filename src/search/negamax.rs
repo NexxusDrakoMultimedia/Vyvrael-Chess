@@ -130,6 +130,15 @@ pub struct Search<'a> {
     /// of them had to be searched again in full. For the tests, like
     /// `nulls`.
     reduced: (u64, u64),
+    /// Whether a move after the first is asked with a window of one point
+    /// before it is searched for its value (principal variation search).
+    /// Always true outside the tests, which compare the search with and
+    /// without it.
+    zero_window: bool,
+    /// How many moves beat alpha with a window of one point without
+    /// reaching beta, and were searched again with the whole window. For
+    /// the tests.
+    pvs_researches: u64,
 }
 
 /// Counts of null-move pruning in one search.
@@ -184,6 +193,14 @@ const RFP_MAX_DEPTH: u32 = 6;
 /// reverse futility pruning: about a pawn for each move the opponent has
 /// to change things with.
 const RFP_MARGIN: Score = 100;
+
+/// Principal variation search asks with a window of one point from this
+/// depth up. At depth 1 every move leads to a quiescence search, where a
+/// bound costs hardly less than the value, so a move that beat alpha
+/// would be searched twice for almost nothing saved; there every move
+/// gets the whole window, and the search never visits more positions
+/// than plain minimax (a test checks it).
+const PVS_MIN_DEPTH: u32 = 2;
 
 /// A null move is tried from this depth up. Below it the reduced search
 /// would be a quiescence search of a position hardly different from the
@@ -274,6 +291,8 @@ impl<'a> Search<'a> {
             futile: 0,
             reductions: true,
             reduced: (0, 0),
+            zero_window: true,
+            pvs_researches: 0,
         }
     }
 
@@ -491,6 +510,7 @@ impl<'a> Search<'a> {
         self.verifying.fill(false);
         self.nulls = NullCounts::default();
         self.reduced = (0, 0);
+        self.pvs_researches = 0;
         self.futile = 0;
     }
 
@@ -604,9 +624,17 @@ impl<'a> Search<'a> {
                 self.keys.pop();
                 continue;
             }
+            let first = !any_legal;
             any_legal = true;
             first_legal = first_legal.or(Some(mv));
-            let score = -self.negamax(&next, depth - 1, 1, -INFINITY, -alpha);
+            // As everywhere else, a move after the first is first asked
+            // whether it beats the best so far (see `search_later`). Root
+            // moves are not reduced.
+            let score = if first {
+                -self.negamax(&next, depth - 1, 1, -INFINITY, -alpha)
+            } else {
+                self.search_later(&next, depth, 0, alpha, INFINITY, 0)
+            };
             self.keys.pop();
             if self.stopped {
                 // This move was not searched to the end; its score means
@@ -757,12 +785,22 @@ impl<'a> Search<'a> {
             }
             let first = !any_legal;
             any_legal = true;
-            let reduce =
-                may_reduce && searched >= LMR_FULL_MOVES && is_quiet(pos, mv) && !next.in_check();
-            let score = if reduce {
-                self.search_reduced(&next, depth, ply, alpha, beta, searched)
-            } else {
+            // The first move is searched with the whole window; every later
+            // one is first only asked whether it beats alpha (see
+            // `search_later`), less deep if it is a late quiet move.
+            let score = if first {
                 -self.negamax(&next, depth - 1, ply + 1, -beta, -alpha)
+            } else {
+                let reduce = may_reduce
+                    && searched >= LMR_FULL_MOVES
+                    && is_quiet(pos, mv)
+                    && !next.in_check();
+                let reduction = if reduce {
+                    late_move_reduction(depth, searched)
+                } else {
+                    0
+                };
+                self.search_later(&next, depth, ply, alpha, beta, reduction)
             };
             searched += 1;
             self.keys.pop();
@@ -812,33 +850,42 @@ impl<'a> Search<'a> {
 }
 
 impl Search<'_> {
-    /// Late move reductions: the value, for the side that moved, of the
-    /// position `next` after a late quiet move, searched less deep than
-    /// the `depth - 1` plies an early move gets (see
-    /// [`late_move_reduction`]).
+    /// Principal variation search and late move reductions: the value, for
+    /// the side that moved, of the position `next` after a move that is
+    /// not the first of its position, searched `reduction` plies less deep
+    /// than the `depth - 1` plies the first move gets.
     ///
     /// The moves are tried best first as far as the search can tell: the
-    /// table's move, the captures that win, the killers. A quiet move that
-    /// comes after `searched` others is unlikely to be the best, so it is
-    /// first only asked, at reduced depth and with a window of one point,
-    /// whether it beats alpha. Usually it does not and the rest of its
-    /// subtree is saved. If it does, the doubt was wrong and the move is
-    /// searched again at full depth with the whole window, so a good late
-    /// move costs time but is not missed for being late.
+    /// table's move, the captures that win, the killers. Once the first
+    /// move has set alpha, a later one is expected not to beat it, so it is
+    /// first only asked, with a window of one point, whether it does: a
+    /// question that needs a proof of one bound, which costs less than
+    /// the value. Usually the answer is no, and that answer is final.
+    ///
+    /// - **Late move reductions:** a late quiet move (see
+    ///   [`late_move_reduction`]) is asked first at reduced depth. If it
+    ///   beats alpha there, the doubt was wrong and it is asked again at
+    ///   full depth, so a good late move costs time but is not missed for
+    ///   being late.
+    /// - **Principal variation search:** a move that beats alpha at full
+    ///   depth is searched again with the whole window for its value,
+    ///   unless it already reached beta. With a window of one point
+    ///   (alpha one below beta), beating alpha is reaching beta, so outside
+    ///   the principal variation there is nothing to search again. Not
+    ///   below [`PVS_MIN_DEPTH`].
     ///
     /// The caller does not reduce captures and promotions, moves that
     /// give check, moves out of check, the first moves of a position, or
     /// anything at low depth.
-    fn search_reduced(
+    fn search_later(
         &mut self,
         next: &Position,
         depth: u32,
         ply: usize,
         alpha: Score,
         beta: Score,
-        searched: u32,
+        reduction: u32,
     ) -> Score {
-        let reduction = late_move_reduction(depth, searched);
         if reduction > 0 {
             self.reduced.0 += 1;
             let shallow = depth - 1 - reduction;
@@ -848,6 +895,14 @@ impl Search<'_> {
             }
             self.reduced.1 += 1;
         }
+        if !self.zero_window || depth < PVS_MIN_DEPTH {
+            return -self.negamax(next, depth - 1, ply + 1, -beta, -alpha);
+        }
+        let score = -self.negamax(next, depth - 1, ply + 1, -alpha - 1, -alpha);
+        if self.stopped || score <= alpha || score >= beta {
+            return score;
+        }
+        self.pvs_researches += 1;
         -self.negamax(next, depth - 1, ply + 1, -beta, -alpha)
     }
 
@@ -2608,6 +2663,66 @@ mod tests {
             ("3q2k1/5ppp/8/8/Q7/8/6K1/4R3 w - - 0 1", 5),
         ] {
             let [(with, _, _), (without, _, _)] = with_and_without_reductions(text, depth);
+            assert!(crate::search::is_mate_score(without.score), "{text}");
+            assert_eq!(with.score, without.score, "{text}");
+            assert_eq!(with.best_move, without.best_move, "{text}");
+        }
+    }
+
+    /// A fixed-depth search with and without principal variation search,
+    /// the rest of the search as `prunings` says (null moves, reverse
+    /// futility pruning, late move reductions): the outcome, the nodes and
+    /// the number of moves searched again with the whole window.
+    fn with_and_without_zero_windows(
+        text: &str,
+        depth: u32,
+        prunings: bool,
+    ) -> [(Outcome, u64, u64); 2] {
+        [true, false].map(|zero_window| {
+            let mut searcher = Search::new(&HandCrafted);
+            (searcher.null_moves, searcher.futility, searcher.reductions) =
+                (prunings, prunings, prunings);
+            searcher.zero_window = zero_window;
+            let outcome = searcher.fixed_depth(&fen(text), depth);
+            (outcome, searcher.nodes(), searcher.pvs_researches)
+        })
+    }
+
+    /// Without the prunings that depend on the window, asking a move first
+    /// whether it beats alpha changes the work but not the answer: the
+    /// root's value is the same, and so is its move. Some moves do beat
+    /// alpha and are searched again; without it none is.
+    #[test]
+    fn principal_variation_search_keeps_the_value() {
+        for (text, depth) in [
+            (crate::board::START_FEN, 5),
+            (KIWIPETE, 4),
+            (ROOK_ENDGAME, 6),
+            (
+                "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10",
+                4,
+            ),
+        ] {
+            let [(with, _, again), (without, _, none)] =
+                with_and_without_zero_windows(text, depth, false);
+            assert_eq!(with.score, without.score, "{text}");
+            assert_eq!(with.best_move, without.best_move, "{text}");
+            assert!(again > 0, "{text}");
+            assert_eq!(none, 0, "{text}");
+        }
+    }
+
+    /// With every pruning on, mates are found with the same score and
+    /// move: a move that might mate is searched again for its value.
+    #[test]
+    fn principal_variation_search_does_not_change_what_mates_are_found() {
+        for (text, depth) in [
+            ("7k/8/8/8/8/8/R7/1R4K1 w - - 0 1", 5),
+            ("7k/1R6/8/8/8/8/R7/6K1 b - - 0 1", 4),
+            ("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", 3),
+            ("3q2k1/5ppp/8/8/Q7/8/6K1/4R3 w - - 0 1", 5),
+        ] {
+            let [(with, _, _), (without, _, _)] = with_and_without_zero_windows(text, depth, true);
             assert!(crate::search::is_mate_score(without.score), "{text}");
             assert_eq!(with.score, without.score, "{text}");
             assert_eq!(with.best_move, without.best_move, "{text}");

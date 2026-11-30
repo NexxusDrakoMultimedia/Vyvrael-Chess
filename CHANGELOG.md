@@ -33,6 +33,15 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ### Changed
 
+- **Principal variation search:** every move after the first of a
+  position, the root's included, is first only asked with a window of one
+  point whether it beats the best so far, and searched again with the
+  whole window only if it does without reaching beta; not at depth 1,
+  where every move leads to a quiescence search. The bench counts
+  7,181,839 nodes, from 8,655,084, and takes about 19% less time; the
+  quick bench counts 20,772, from 24,588, with every pinned score and
+  line unchanged. SPRT at a fixed node count against the search before
+  it: see `docs/testing/sprt-history.md`.
 - **Delta pruning in quiescence:** out of check, a capture that could not
   lift the score to alpha even if what it takes were won for nothing,
   with a margin of two pawns to spare, is not tried; captures that give

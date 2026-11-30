@@ -42,7 +42,7 @@ dependencies, so the engine binary stays small and builds fast.
 | `suite` | implemented | `suite::run` searches every record of an EPD test suite for a depth, a node count or a time (`SuiteLimit`) and reports whether the move played is a `bm` move and not an `am` move; `suite::solve` does one line. A quick check of the search, not a measure of strength. |
 | `perft` | implemented | `perft`, `divide` and `perft_copy_make`: node counting for testing move generation. |
 | `eval` | implemented | Static evaluation: the `Evaluator` trait, `Score`, `relative_to`; material (`Material`, `piece_value`, `material_balance`); `game_phase`; `Tapered` scores; piece-square tables (`piece_square`, `piece_square_balance`); the `HandCrafted` evaluator with its `Breakdown`; `default_evaluator`; `report`, the evaluation and its parts as lines of text. |
-| `search` | implemented | Search core: score constants and mate-score arithmetic; fixed-depth negamax with alpha-beta; draw detection; the principal variation; limits and stopping; iterative deepening; quiescence search with ordered captures; weakened play for `UCI_LimitStrength` (`weakened_move`, `Weakening::for_elo`); the `Variety` choice (`varied_move`, `split_limits`). Since milestone 7: move ordering in the main search (the table's move, captures by MVV-LVA, killer moves, losing captures last), the transposition table (`TranspositionTable`, `Bound`, `Entry`, `Search::with_table`), static exchange evaluation (`see`, `exchange_value`), null-move pruning, late move reductions, reverse futility pruning, search statistics (`SearchStats`, `stats_lines`), a mate limit (`Limits::mate`) and a restriction to some root moves (`Search::with_root_moves`). |
+| `search` | implemented | Search core: score constants and mate-score arithmetic; fixed-depth negamax with alpha-beta; draw detection; the principal variation; limits and stopping; iterative deepening; quiescence search with ordered captures; weakened play for `UCI_LimitStrength` (`weakened_move`, `Weakening::for_elo`); the `Variety` choice (`varied_move`, `split_limits`). Since milestone 7: move ordering in the main search (the table's move, captures by MVV-LVA, killer moves, losing captures last), the transposition table (`TranspositionTable`, `Bound`, `Entry`, `Search::with_table`), static exchange evaluation (`see`, `exchange_value`), null-move pruning, late move reductions, reverse futility pruning, principal variation search, search statistics (`SearchStats`, `stats_lines`), a mate limit (`Limits::mate`) and a restriction to some root moves (`Search::with_root_moves`). |
 | `uci` | implemented | The UCI protocol: command parsing, output formatting, time management, options, and the engine session with the search on its own thread. |
 
 ## Board representation
@@ -576,15 +576,37 @@ time, each accepted by an SPRT.
     bound. When it was added, `bench 7` counted 1,026,110 nodes with it,
     from 4,598,039 (218,088 now, with the reductions and pruning added
     after it).
-  - **Late move reductions** (`search_reduced` and
+  - **Principal variation search** (`search_later` in `negamax.rs`,
+    since the small search items). The first move of a position, the
+    root included, is searched with the whole window. Every later move
+    is expected not to beat it, so it is first only asked, with a window
+    of one point at alpha, whether it does: proving a bound costs less
+    than finding the value. If the answer is no, it is final. If the
+    move beats alpha without reaching beta, it is searched again with
+    the whole window for its value. Outside the principal variation the
+    window is already one point wide, so there beating alpha is reaching
+    beta and nothing is searched again.
+    - Like the rest of the search it is fail-soft: an answer of "no"
+      carries a bound, which the table keeps as an upper bound.
+    - Asked with a narrower window, the window-dependent prunings
+      (null moves, reverse futility pruning, delta pruning) can answer
+      differently, so it can change a score; without them it changes
+      only the work (a test compares the two searches).
+    - Not at depth 1 (`PVS_MIN_DEPTH`): there every move leads to a
+      quiescence search, where a bound costs hardly less than the value,
+      and a move searched twice would make the search visit more
+      positions than plain minimax does.
+    - `Search::zero_window` switches it off, for the tests only: the
+      search is then the one before it, node for node.
+  - **Late move reductions** (`search_later` and
     `late_move_reduction` in `negamax.rs`, since milestone 7). The
     moves of a position are tried best first as far as the search can
     tell, so a quiet move far down the list is unlikely to be the best.
     Such a move is first searched less deep, with a window of one point
     at alpha: "does it beat what there is?". Usually it does not, and
-    the rest of its subtree is saved. If it does, it is searched again
-    at full depth with the whole window, so a good late move costs time
-    but is not missed.
+    the rest of its subtree is saved. If it does, it is asked again at
+    full depth, and then searched with the whole window as above, so a
+    good late move costs time but is not missed.
     - The reduction is `0.75 + ln(depth) * ln(moves before it) / 2.25`
       plies, rounded down, and at least one ply is always left: one ply
       for the first late moves at low depth, three for the eleventh move

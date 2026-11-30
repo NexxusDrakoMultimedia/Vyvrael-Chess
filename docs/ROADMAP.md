@@ -1423,7 +1423,11 @@ before any item is built):
   (`38ff0d6`). SPRT [0, 5] at 100,000 nodes a move: H1 accepted, +8.7
   +/- 6.3 Elo in 8,465 games (run `07c6ded6c01f`), in line with the
   undecided +5 of the deferred SPRT at 10+0.1.
-- [ ] Item 8, principal variation search.
+- [ ] Item 8, principal variation search. Built 2026-11-30
+  (`search_later`, at the root too, not at depth 1): bench 7,181,839
+  nodes from 8,655,084, every pinned score and line unchanged, the bench
+  about 19% faster in time and 2% faster a node, where in milestone 7
+  it was a small and uneven gain. SPRT awaited.
 - [ ] Item 11, aspiration windows at the root.
 - [ ] Item 7, the history heuristic (from `db0d976`).
 - [ ] Item 15, the countermove heuristic.
