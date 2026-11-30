@@ -33,6 +33,15 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ### Changed
 
+- **Continuation history:** a quiet move that is not a killer is now
+  ordered by its history plus how well it has done after the opponent's
+  last move and after the side's own move before that, each move known
+  by the piece that made it and its destination square. The bench
+  counts 7,043,088 nodes, from 6,413,409 (more, not fewer), and takes
+  13 to 15% more time; the quick bench counts 20,273, from 20,290; two
+  pinned node counts change, and no score or line. SPRT at a fixed node
+  count against the search before it: see
+  `docs/testing/sprt-history.md`.
 - **The history heuristic:** the main search tries the quiet moves that
   are not killers by how often each, by side and squares, has cut the
   search off, the best first (built in milestone 7 and deferred, brought

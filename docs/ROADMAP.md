@@ -1459,7 +1459,12 @@ before any item is built):
   heuristic in place, a fixed slot after the killers gains nothing; a
   countermove that only adds to a move's history would be a new change
   with an SPRT of its own.
-- [ ] Item 16, continuation history.
+- [ ] Item 16, continuation history. Built 2026-11-30
+  (`ContinuationHistory`, by piece and destination of each move of a
+  pair, after the moves one and two plies before, added to the
+  history): bench 7,043,088 nodes from 6,413,409, 10% more, the bench
+  13 to 15% slower in time and 3 to 5% slower a node; two pinned node
+  counts change, no score or line. SPRT awaited.
 - [ ] Item 14, internal iterative reduction.
 - [ ] Item 12, check extensions.
 - [ ] The confirmation: the build with every kept item against `main`
