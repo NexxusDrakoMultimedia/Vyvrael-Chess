@@ -40,8 +40,9 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   1,000, opens that side completely. The bench counts 7,188,500 nodes,
   from 7,181,839, and the quick bench 20,699, from 20,772, with every
   pinned score and line unchanged; the bench takes the same time within
-  the spread. SPRT at a fixed node count against the search before it:
-  see `docs/testing/sprt-history.md`.
+  the spread. SPRT [0, 5] at 100,000 nodes a move against the search
+  before it: H1 accepted, +19.2 +/- 10.4 Elo in 3,159 games (run
+  `d5d6b432f58d`).
 - **Principal variation search:** every move after the first of a
   position, the root's included, is first only asked with a window of one
   point whether it beats the best so far, and searched again with the
