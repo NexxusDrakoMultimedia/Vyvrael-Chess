@@ -40,8 +40,9 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   nodes, from 7,188,500, and takes 5 to 7% less time; the quick bench
   counts 20,290, from 20,699. One pinned score changes back to what it
   was before late move reductions: the queen against two pawns is worth
-  +683 by `e1d2 e8e7 e2e4 e7e6`, from +689. SPRT at a fixed node count
-  against the search before it: see `docs/testing/sprt-history.md`.
+  +683 by `e1d2 e8e7 e2e4 e7e6`, from +689. SPRT [0, 5] at 100,000
+  nodes a move against the search before it: H1 accepted, +57.0 +/- 19.0
+  Elo in 971 games (run `ec9d077023ec`).
 - **Aspiration windows:** from depth 4, each iteration first searches
   the root with a window of 25 on each side of the score of the
   iteration before, and widens the side that missed, twice as far each

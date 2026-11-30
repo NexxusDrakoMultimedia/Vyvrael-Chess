@@ -20,7 +20,7 @@ them.
 | 7 | Search heuristics (move ordering, transposition table, null move, late move reductions), each accepted by SPRT | `milestone/7-search-heuristics` | done, merged into `main` on 2026-11-28; items 4, 7, 8, 11, 12 and 14 to 16 of its checklist are deferred beyond it. Its strength was measured in Ladder Baseline 3 ([results-0.2.0.md](testing/results-0.2.0.md)) and `UCI_Elo` calibrated again on that ladder's scale |
 | - | Extra features with and after milestone 7 (the [B] items) | within milestone 7, or a branch each | in progress: `Clear Hash`, `hashfull`, `go mate`, `searchmoves` and reverse futility pruning done in milestone 7; the other search features deferred beyond it (see its checklist); pondering and the `tune` tool not started |
 | - | Larger extra features (the [C] items), asked about first | a branch each | not started |
-| - | Small search items of milestone 7, tested at a fixed node count | `tooling/fixed-nodes`, then `task/small-search-items` | in progress: the method decided 2026-11-30; items 4, 8 and 11 kept (H1) |
+| - | Small search items of milestone 7, tested at a fixed node count | `tooling/fixed-nodes`, then `task/small-search-items` | in progress: the method decided 2026-11-30; items 4, 8, 11 and 7 kept (H1) |
 | - | Queued task 2: benchmark and speed up | `task/2-benchmark` | done, merged into `main` on 2026-11-30: the bench about 55% faster with every node count unchanged; 59.1% against 0.2.0 in 400 games at 10+0.1 ([results-dev-9087760.md](testing/results-dev-9087760.md)) |
 | - | After 0.2.0: the second half of KI-12 and the rest of KI-10 | `task/ki12-ki10` | done, merged into `main`: KI-10 fixed; the overhead change measured and dropped, KI-12 kept as an accepted limit |
 | 8 | Open data tooling | `milestone/8-data` | not started |
@@ -1438,14 +1438,18 @@ before any item is built):
   H1 accepted, +19.2 +/- 10.4 Elo in 3,159 games (run `d5d6b432f58d`),
   though the bench showed no saving: the gain is in the moves chosen,
   not in the nodes counted.
-- [ ] Item 7, the history heuristic (from `db0d976`). Built 2026-11-30,
+- [x] Item 7, the history heuristic (from `db0d976`). Built 2026-11-30,
   ported onto the staged move picker (the history handed to
   `MovePicker::pick` at each call, the quiet moves sorted by it when
   they are generated): bench 6,413,409 nodes from 7,188,500, the bench
   5 to 7% faster in time though 4 to 6% slower a node. One pinned score
   and line change: the queen against two pawns +683 by
-  `e1d2 e8e7 e2e4 e7e6`, as before late move reductions, from +689. SPRT
-  awaited.
+  `e1d2 e8e7 e2e4 e7e6`, as before late move reductions, from +689
+  (`beea05e`). SPRT [0, 5] at 100,000 nodes a move: H1 accepted, +57.0
+  +/- 19.0 Elo in 971 games (run `ec9d077023ec`), where in milestone 7
+  it was undecided: the reductions, principal variation search and
+  aspiration windows added since all make the order of the quiet moves
+  count for more.
 - [ ] Item 15, the countermove heuristic.
 - [ ] Item 16, continuation history.
 - [ ] Item 14, internal iterative reduction.
