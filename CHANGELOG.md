@@ -10,6 +10,12 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ### Added
 
+- **`Position::from_fen_repaired` and `board::Repairs` (known issue KI-2,
+  fixed):** an opt-in repair mode for FENs from other tools. A castling
+  right whose king or rook is not on its home square, and an en passant
+  square that no double pawn push explains, are dropped instead of
+  refused, and the repairs are reported; every other problem is still an
+  error. `Position::from_fen` stays strict and unchanged.
 - **`go ponder` and `ponderhit`:** the engine searches the position the
   GUI sets up (after the move it expects its opponent to play) without
   the clock, and answers only after `ponderhit` or `stop`. Depth, nodes,

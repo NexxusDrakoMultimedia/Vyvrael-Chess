@@ -116,8 +116,12 @@ from `board`.
   with a double push by the side that just moved (correct rank, target square
   and the pawn's starting square empty, that side's pawn directly beyond the
   target). These are the invariants make/unmake relies on. Rejecting rather
-  than repairing means a bad input is noticed instead of silently changed; an
-  opt-in repair mode is planned for later (known issue KI-2). A position where
+  than repairing is the default, so a bad input is noticed instead of
+  silently changed. `Position::from_fen_repaired` is the opt-in repair mode
+  for other tools' FENs: it drops a castling right whose king or rook is
+  not at home and an en passant square no double push explains, works the
+  hash out again, and returns the `Repairs` it made; every other problem
+  is an error there too, the same one. A position where
   the side not to move is in check is rejected too
   (`FenError::OpponentInCheck`), since the side to move could capture the king
   and no legal game reaches that. An en passant square is kept whenever a

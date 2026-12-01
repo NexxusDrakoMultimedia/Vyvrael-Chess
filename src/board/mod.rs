@@ -22,7 +22,7 @@ pub mod zobrist;
 pub use bitboard::{Bitboard, BitboardIter};
 pub use castling::{CastlingRights, ParseCastlingError};
 pub use color::Color;
-pub use fen::{FenError, START_FEN};
+pub use fen::{FenError, Repairs, START_FEN};
 pub use makemove::Undo;
 pub use mv::{Move, MoveKind};
 pub use notation::ParseMoveError;
