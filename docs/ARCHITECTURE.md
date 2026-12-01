@@ -656,6 +656,23 @@ time, each accepted by an SPRT.
     position's static evaluation: whichever needs it first works it out
     and the other reads it (a local `Option<Score>` that lives for one
     node, filled by `Search::static_eval`), so a position is evaluated at most once for both.
+  - **Internal iterative reduction** (`internal_reduction` in
+    `negamax.rs`, since the small search items). A position 4 or more
+    plies from the horizon that the transposition table knows no move
+    for is searched a ply shallower: it has not been searched before, or
+    its entry was replaced, so its moves are ordered by guesswork alone.
+    The shallower search costs less where the order is worst and leaves
+    a move in the table, which the next iteration, reaching the position
+    a ply deeper, tries first. The reduction comes after the table probe
+    and before reverse futility pruning and the null move, which see the
+    reduced depth, and the position is stored at the depth it was
+    searched to. Without a table nothing is reduced (no position would
+    ever have a move from it).
+    - The bench counts 4,873,072 nodes with it, from 6,413,409.
+    - It ties the depth searched to the table's size: a table too small
+      to remember much leaves most positions without a move and so
+      searches them shallower. On the bench at depth 8 a table of one
+      slot visits two thirds of the nodes of the default 16 MiB.
   - **Correctness is tested against plain minimax**, which has no pruning to
     get wrong: on nine positions, two or three plies deep, the two must return
     the same score, and the move alpha-beta names must lead to that score.

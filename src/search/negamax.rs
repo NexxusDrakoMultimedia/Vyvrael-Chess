@@ -151,6 +151,13 @@ pub struct Search<'a> {
     /// How many times an iteration missed its window and the root was
     /// searched again with a wider one. For the tests.
     aspiration_researches: u64,
+    /// Whether a position the table knows no move for is searched a ply
+    /// shallower (internal iterative reduction). Always true outside the
+    /// tests, which compare the search with and without it.
+    iir: bool,
+    /// How many positions were searched a ply shallower for it in this
+    /// search. For the tests.
+    iir_reductions: u64,
 }
 
 /// Counts of null-move pruning in one search.
@@ -213,6 +220,11 @@ const RFP_MARGIN: Score = 100;
 /// gets the whole window, and the search never visits more positions
 /// than plain minimax (a test checks it).
 const PVS_MIN_DEPTH: u32 = 2;
+
+/// Internal iterative reduction applies from this depth up. Below it a
+/// ply saved is little work, and a shallow position without a move from
+/// the table is common and cheap to order anyway.
+const IIR_MIN_DEPTH: u32 = 4;
 
 /// Aspiration windows are used from this depth up. The first iterations
 /// are cheap and their scores still move a lot from one depth to the
@@ -322,6 +334,8 @@ impl<'a> Search<'a> {
             pvs_researches: 0,
             aspiration: true,
             aspiration_researches: 0,
+            iir: true,
+            iir_reductions: 0,
         }
     }
 
@@ -552,6 +566,7 @@ impl<'a> Search<'a> {
         self.pvs_researches = 0;
         self.aspiration_researches = 0;
         self.futile = 0;
+        self.iir_reductions = 0;
     }
 
     /// What the current or most recent search has counted: cutoffs, how
@@ -848,6 +863,11 @@ impl<'a> Search<'a> {
             }
         }
 
+        // Internal iterative reduction: with no move from the table to try
+        // first, this deep a position is searched a ply shallower (see
+        // `internal_reduction`).
+        let depth = depth - self.internal_reduction(depth, table_move);
+
         // The static evaluation, worked out at most once for the two
         // prunings below, and only if one of them gets as far as asking.
         let mut static_eval = None;
@@ -966,6 +986,27 @@ impl<'a> Search<'a> {
 }
 
 impl Search<'_> {
+    /// Internal iterative reduction: how many plies less deep to search a
+    /// position at `depth` whose table entry gave `table_move`. One ply if
+    /// a table is lent, it knows no move for the position, and the depth
+    /// is at least [`IIR_MIN_DEPTH`]; none otherwise.
+    ///
+    /// A position deep in the tree that the table knows no move for has
+    /// not been searched before, or its entry was replaced, and its moves
+    /// are ordered by guesswork alone. Searching it a ply shallower costs
+    /// less where the order is worst, and leaves a move in the table for
+    /// the next iteration, which reaches the position again one ply
+    /// deeper and starts with that move. Without a table no position ever
+    /// has a move from it, so nothing is reduced.
+    fn internal_reduction(&mut self, depth: u32, table_move: Option<Move>) -> u32 {
+        if self.iir && self.table.is_some() && table_move.is_none() && depth >= IIR_MIN_DEPTH {
+            self.iir_reductions += 1;
+            1
+        } else {
+            0
+        }
+    }
+
     /// Principal variation search and late move reductions: the value, for
     /// the side that moved, of the position `next` after a move that is
     /// not the first of its position, searched `reduction` plies less deep
@@ -3042,6 +3083,84 @@ mod tests {
             ("3q2k1/5ppp/8/8/Q7/8/6K1/4R3 w - - 0 1", 5),
         ] {
             let [(with, _, _), (without, _, _)] = with_and_without_futility(text, depth);
+            assert!(crate::search::is_mate_score(without.score), "{text}");
+            assert_eq!(with.score, without.score, "{text}");
+            assert_eq!(with.best_move, without.best_move, "{text}");
+        }
+    }
+
+    /// Each condition of internal iterative reduction.
+    #[test]
+    fn internal_iterative_reduction_needs_depth_a_table_and_no_move_from_it() {
+        let known = legal_moves(&fen(crate::board::START_FEN))[0];
+        // Without a table nothing is reduced, however deep.
+        let mut alone = Search::new(&HandCrafted);
+        assert_eq!(alone.internal_reduction(20, None), 0);
+        let mut table = TranspositionTable::new(1).unwrap();
+        let mut searcher = Search::new(&HandCrafted).with_table(&mut table);
+        // One ply, from the least depth up.
+        assert_eq!(searcher.internal_reduction(IIR_MIN_DEPTH, None), 1);
+        assert_eq!(searcher.internal_reduction(20, None), 1);
+        assert_eq!(searcher.internal_reduction(IIR_MIN_DEPTH - 1, None), 0);
+        // Not with a move from the table.
+        assert_eq!(searcher.internal_reduction(20, Some(known)), 0);
+        assert_eq!(searcher.iir_reductions, 2);
+        // Switched off.
+        searcher.iir = false;
+        assert_eq!(searcher.internal_reduction(20, None), 0);
+        assert_eq!(searcher.iir_reductions, 2);
+    }
+
+    /// Deepening with a table, with and without internal iterative
+    /// reduction: the outcome, the nodes and the positions it reduced.
+    fn with_and_without_iir(text: &str, depth: u32) -> [(Outcome, u64, u64); 2] {
+        [true, false].map(|iir| {
+            let mut table = TranspositionTable::new(1).unwrap();
+            let mut searcher = Search::new(&HandCrafted)
+                .with_limits(Limits::depth(depth))
+                .with_table(&mut table);
+            searcher.iir = iir;
+            let outcome = searcher.iterate(&fen(text), &mut |_| {});
+            (outcome, searcher.nodes(), searcher.iir_reductions)
+        })
+    }
+
+    /// Positions are reduced, and over four positions the searches with
+    /// it visit fewer nodes than those without.
+    #[test]
+    fn internal_iterative_reduction_saves_work() {
+        let (mut fewer, mut more) = (0, 0);
+        for (text, depth) in [
+            (crate::board::START_FEN, 7),
+            (KIWIPETE, 6),
+            (ROOK_ENDGAME, 9),
+            (
+                "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10",
+                6,
+            ),
+        ] {
+            let [(with, nodes_with, reduced), (without, nodes_without, none)] =
+                with_and_without_iir(text, depth);
+            assert_eq!(none, 0, "{text}");
+            assert!(reduced > 0, "{text}");
+            assert!(with.best_move.is_some() && without.best_move.is_some());
+            fewer += nodes_with;
+            more += nodes_without;
+        }
+        assert!(fewer < more, "{fewer} with, {more} without");
+    }
+
+    /// Mates are found with the same score and move with internal
+    /// iterative reduction as without it.
+    #[test]
+    fn internal_iterative_reduction_does_not_change_what_mates_are_found() {
+        for (text, depth) in [
+            ("7k/8/8/8/8/8/R7/1R4K1 w - - 0 1", 5),
+            ("7k/1R6/8/8/8/8/R7/6K1 b - - 0 1", 4),
+            ("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", 3),
+            ("3q2k1/5ppp/8/8/Q7/8/6K1/4R3 w - - 0 1", 5),
+        ] {
+            let [(with, _, _), (without, _, _)] = with_and_without_iir(text, depth);
             assert!(crate::search::is_mate_score(without.score), "{text}");
             assert_eq!(with.score, without.score, "{text}");
             assert_eq!(with.best_move, without.best_move, "{text}");

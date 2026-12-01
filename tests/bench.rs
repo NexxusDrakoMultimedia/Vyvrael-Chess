@@ -14,7 +14,7 @@ use vyvrael::bench::{
 
 /// The count of `vyvrael bench` at the default depth, over the forty
 /// positions of queued task 2 (from 2026-11-29).
-const BENCH_NODES: u64 = 6_413_409;
+const BENCH_NODES: u64 = 4_873_072;
 
 /// The count of the quick bench, the seven positions at depth 4 that were
 /// the bench until queued task 2. It was 16,611,416 from 2026-11-22 until

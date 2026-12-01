@@ -1470,7 +1470,13 @@ before any item is built):
   (`b4f5102`). The gain in the moves chosen is likely real but small,
   and the time it costs would likely take more than that back at a
   clock; see "Ideas for later".
-- [ ] Item 14, internal iterative reduction.
+- [ ] Item 14, internal iterative reduction. Built 2026-12-01
+  (`internal_reduction`: one ply from depth 4 up when the table gives no
+  move, only with a table): bench 4,873,072 nodes from 6,413,409, the
+  bench 24% faster in time and the same a node; the quick bench and
+  every pinned search unchanged. A test that a table of one slot visits
+  more nodes at depth 5 now checks that it visits fewer: with almost no
+  move from the table almost every position is reduced. SPRT awaited.
 - [ ] Item 12, check extensions.
 - [ ] The confirmation: the build with every kept item against `main`
   from before the pass, SPRT at 10+0.1, bounds [0, 5].
