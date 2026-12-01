@@ -1181,7 +1181,8 @@ and option is listed in [UCI.md](UCI.md).
     hold the answer until `stop` (`infinite`, or no limit at all). Nothing is restarted: the search keeps what it has found. A
     ponder miss is `stop`, then a new `position` and `go`. With the option
     `Ponder` on, a full-strength `bestmove` names the second move of its
-    line as the reply to ponder on (`bestmove_ponder_line`).
+    line as the reply to ponder on (`bestmove_ponder_line`), except while
+    `Variety` applies.
   - **Limited strength.** With `UCI_LimitStrength` on, `go` runs
     `search::weakened_move` instead of the ordinary search. The engine keeps
     one generator, `Rng::stream(seed, stream::STRENGTH)`, on the command
