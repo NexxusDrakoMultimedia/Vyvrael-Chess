@@ -20,7 +20,7 @@ them.
 | 7 | Search heuristics (move ordering, transposition table, null move, late move reductions), each accepted by SPRT | `milestone/7-search-heuristics` | done, merged into `main` on 2026-11-28; items 4, 7, 8, 11, 12 and 14 to 16 of its checklist are deferred beyond it. Its strength was measured in Ladder Baseline 3 ([results-0.2.0.md](testing/results-0.2.0.md)) and `UCI_Elo` calibrated again on that ladder's scale |
 | - | Extra features with and after milestone 7 (the [B] items) | within milestone 7, or a branch each | in progress: `Clear Hash`, `hashfull`, `go mate`, `searchmoves` and reverse futility pruning done in milestone 7; the other search features deferred beyond it (see its checklist); pondering and the `tune` tool not started |
 | - | Larger extra features (the [C] items), asked about first | a branch each | not started |
-| - | Small search items of milestone 7, tested at a fixed node count | `tooling/fixed-nodes`, then `task/small-search-items` | in progress: the method decided 2026-11-30; items 4, 8, 11, 7, 14 and 12 kept (H1), items 15 (H0) and 16 (undecided) reverted; the confirmation at 10+0.1 next |
+| - | Small search items of milestone 7, tested at a fixed node count | `tooling/fixed-nodes`, then `task/small-search-items` | in progress: the method decided 2026-11-30; items 4, 8, 11, 7, 14 and 12 kept (H1), items 15 (H0) and 16 (undecided) reverted; confirmed at 10+0.1 against `99f99ad` (+218.5 +/- 43.3 Elo, H1); the docs pass, review and merge next |
 | - | Queued task 2: benchmark and speed up | `task/2-benchmark` | done, merged into `main` on 2026-11-30: the bench about 55% faster with every node count unchanged; 59.1% against 0.2.0 in 400 games at 10+0.1 ([results-dev-9087760.md](testing/results-dev-9087760.md)) |
 | - | After 0.2.0: the second half of KI-12 and the rest of KI-10 | `task/ki12-ki10` | done, merged into `main`: KI-10 fixed; the overhead change measured and dropped, KI-12 kept as an accepted limit |
 | 8 | Open data tooling | `milestone/8-data` | not started |
@@ -1492,8 +1492,11 @@ before any item is built):
   100,000 nodes a move: H1 accepted, +14.3 +/- 8.8 Elo in 4,172 games (run `1a3c23a2abb1`), though the
   extension spends nodes on forcing lines that the fixed budget takes
   from everywhere else.
-- [ ] The confirmation: the build with every kept item against `main`
-  from before the pass, SPRT at 10+0.1, bounds [0, 5].
+- [x] The confirmation: the build with every kept item against `main`
+  from before the pass, SPRT at 10+0.1, bounds [0, 5]. `e0265e6` (the
+  code of `726cf28`) against `99f99ad`, Hash 64, 6 games at once:
+  H1 accepted, +218.5 +/- 43.3 Elo in 244 games (run `1bd5ac913cb9`). The six items at a fixed node count add up to about +139;
+  with a clock the nodes they save also buy depth.
 - [ ] Docs drift pass, an independent review, the merge into `main`,
   and the report.
 

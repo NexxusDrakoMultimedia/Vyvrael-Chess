@@ -33,6 +33,10 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ### Changed
 
+- **The small search items, confirmed together:** the search with the
+  history heuristic, internal iterative reduction, check extensions and
+  the other kept items of the pass (4, 8, 11, 7, 14 and 12) against
+  `main` from before it, SPRT [0, 5] at 10+0.1: H1 accepted, +218.5 +/- 43.3 Elo in 244 games (run `1bd5ac913cb9`).
 - **Check extensions:** a position whose side to move is in check is
   searched a ply deeper, so a line of checks no longer stops a ply short
   and a position in check is never left to the quiescence search from
