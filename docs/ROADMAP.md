@@ -1563,7 +1563,7 @@ ponder hit (both would change strength and need an SPRT).
 - [x] `refactor(uci)`: the answer to an infinite search held by a shared
   flag, so that it can be released while the search runs.
 - [x] `feat(uci)`: `go ponder` holds its answer until `stop`.
-- [ ] `feat(uci)`: `ponderhit` starts the clock (and a `test(uci)`
+- [x] `feat(uci)`: `ponderhit` starts the clock (and a `test(uci)`
   commit for the integration tests if it goes over about 300 lines).
 - [ ] `feat(uci)`: the option `Ponder` and `bestmove X ponder Y`; the
   fuzz test checks Y is legal after X.

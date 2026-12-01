@@ -1127,7 +1127,17 @@ and option is listed in [UCI.md](UCI.md).
     `make_move`.
   - **`go infinite`** (and a `go` with no limit at all) answers only after
     `stop`, as the protocol requires, even when the search itself ended at
-    once.
+    once. The search thread holds its `bestmove` while a flag the engine
+    shares with it (`hold`) is raised.
+  - **Pondering.** `go ponder` starts a search with no clock, with `hold`
+    raised and two deadline cells (`search::DeadlineCell`): one for the
+    ordinary or weakened search, one for the checks of a varied move.
+    `ponderhit` works out the time a plain `go` would get at that moment
+    from the `go ponder`'s parameters (kept as `Pondering`), counted from
+    the `ponderhit`, sets the cells (the search's to two thirds when
+    `Variety` applies), then lowers `hold` unless nothing limits the
+    search. Nothing is restarted: the search keeps what it has found. A
+    ponder miss is `stop`, then a new `position` and `go`.
   - **Limited strength.** With `UCI_LimitStrength` on, `go` runs
     `search::weakened_move` instead of the ordinary search. The engine keeps
     one generator, `Rng::stream(seed, stream::STRENGTH)`, on the command

@@ -10,11 +10,13 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ### Added
 
-- **`go ponder`:** the engine searches the position the GUI sets up
-  (after the move it expects its opponent to play) without the clock,
-  and answers only after `stop`. Depth, nodes, `mate` and
-  `searchmoves` still limit it. The first part of pondering;
-  `ponderhit` and the option `Ponder` follow.
+- **`go ponder` and `ponderhit`:** the engine searches the position the
+  GUI sets up (after the move it expects its opponent to play) without
+  the clock, and answers only after `ponderhit` or `stop`. Depth, nodes,
+  `mate` and `searchmoves` still limit it. At `ponderhit` the search
+  goes on with the time a plain `go` would get at that moment, counted
+  from the `ponderhit`; nothing is restarted. The option `Ponder`
+  follows.
 - **Matches at a fixed node count:** `match.ps1 -Nodes N` and `match.sh
   --nodes N` (SPRT and head to head) give every move N nodes and no
   clock, may run as many games at once as there are logical processors,

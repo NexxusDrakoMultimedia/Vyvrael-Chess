@@ -68,6 +68,7 @@ package name needs one.
 | `position [startpos \| fen <fen>] [moves ...]` | implemented | Ends any running search first (it reports its `bestmove`). Sets up the position and plays the listed moves. See "Bad input" below. The positions passed through become the game history, which the search uses to see repetitions. |
 | `go` | implemented | Starts a search on its own thread and finishes with `bestmove`. Parameters below. A `go` sent while a search is running ends that search first (it reports its `bestmove`), then starts the new one. |
 | `stop` | implemented | Ends the search as soon as possible; the search then prints `bestmove`. Without a search running it does nothing. The first depth is finished first, unless it is a very long one (see "The first depth" below). |
+| `ponderhit` | implemented | The move the engine pondered on (`go ponder`) was played. The ponder search goes on, now with the time a plain `go` with the same parameters would get at this moment, counted from the `ponderhit` (`Move Overhead` still covers the delay of the messages); the time spent pondering is not taken from it. A ponder search that is already over answers at once; one with no time limit (`infinite`, or nothing at all) still answers only at `stop`. Without a ponder search it is reported with `info string ponderhit: no ponder search; ignored`. |
 | `setoption name <name> [value <value>]` | implemented | Sets one of the options below. An unknown name is reported with `info string`. |
 | `quit` | implemented | Ends any search (which reports its `bestmove`) and exits. |
 
@@ -99,7 +100,7 @@ info string key: <16 hexadecimal digits>
 info string checkers: -
 ```
 
-Not offered: `debug`, `register`, `ponderhit`. They are answered with
+Not offered: `debug`, `register`. They are answered with
 `info string unknown command: <line>`, which echoes the line.
 
 ### `go` parameters
@@ -114,7 +115,7 @@ Not offered: `debug`, `register`, `ponderhit`. They are answered with
 | `infinite` | implemented | Search until `stop`. The clocks are ignored. `bestmove` is sent only after `stop`, even if the search has nothing left to look at. A `go` with no parameters at all behaves the same way (also one left with none once what is not offered is ignored). |
 | `searchmoves` | implemented | Search only the moves that follow, up to the next parameter: `go depth 12 searchmoves e2e4 d2d4`. The answer is the best of them. A word that is not a legal move of the position is reported with `info string` and left out; if none is left, every move is searched. A restricted search does not record the position's result in the hash table, where it would pass for the result of all moves. Not used with `UCI_LimitStrength` (said with `info string`), and `Variety` does not apply to a restricted search. |
 | `mate` | implemented | `go mate 3` searches for a mate in 3 moves or fewer for the side to move and answers as soon as an iteration shows one, however deep it had to look. It is one more limit: with `depth`, `nodes`, `movetime` or the clocks the search also ends where they say, and with none of them it goes on until that mate is found, until the search has proved a forced mate within its depth (a longer one than asked for, or one against the side to move: the search takes it as the shortest, and every search ends there, though reductions can hide a shorter one, known issue KI-16), or until `stop` comes. A mate that is merely seen against the side to move, or a longer one, ends nothing early. With `UCI_LimitStrength` no mate is looked for: the weakened search does its passes and answers, and a `go mate` alone does not wait for `stop`. The engine's search is selective, so it does not prove that there is no mate in that many moves. |
-| `ponder` | implemented | Ponder: the GUI has set up the position after the move the engine expects its opponent to play, and the engine searches it on the opponent's time. The clocks and `movetime` sent with it do not limit the search; `depth`, `nodes`, `mate` and `searchmoves` do. `bestmove` is sent only after `stop` (or the end of the input, `quit`, `position`, `ucinewgame` or another `go`), even if the search has nothing left to look at. `ponderhit` is not offered yet. |
+| `ponder` | implemented | Ponder: the GUI has set up the position after the move the engine expects its opponent to play, and the engine searches it on the opponent's time. The clocks and `movetime` sent with it do not limit the search; `depth`, `nodes`, `mate` and `searchmoves` do. `bestmove` is sent only after `stop` (or the end of the input, `quit`, `position`, `ucinewgame` or another `go`), even if the search has nothing left to look at. At `ponderhit` the clocks start (see that command); after `stop` the GUI sends the position actually reached and a new `go`. |
 
 Several limits may be combined; the search stops at whichever comes first.
 

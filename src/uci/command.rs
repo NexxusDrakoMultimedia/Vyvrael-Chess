@@ -60,6 +60,9 @@ pub enum Command {
     Go(GoParams),
     /// `stop`: end the search and report the best move.
     Stop,
+    /// `ponderhit`: the move the engine pondered on was played; the ponder
+    /// search goes on, now on the engine's own clock.
+    PonderHit,
     /// `setoption`: change an option.
     SetOption {
         /// The option's name as sent; it may contain spaces.
@@ -112,6 +115,7 @@ pub fn parse(line: &str) -> Command {
             "position" => parse_position(rest),
             "go" => Command::Go(parse_go(rest)),
             "stop" => Command::Stop,
+            "ponderhit" => Command::PonderHit,
             "setoption" => parse_setoption(rest),
             "quit" => Command::Quit,
             _ => continue,
@@ -253,6 +257,7 @@ mod tests {
         assert_eq!(parse("isready"), Command::IsReady);
         assert_eq!(parse("ucinewgame"), Command::NewGame);
         assert_eq!(parse("stop"), Command::Stop);
+        assert_eq!(parse("ponderhit"), Command::PonderHit);
         assert_eq!(parse("quit"), Command::Quit);
     }
 
