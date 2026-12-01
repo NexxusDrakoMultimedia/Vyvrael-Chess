@@ -1134,6 +1134,82 @@ the release check uses the games of the release's measurement
 ([results-0.1.0.md](testing/results-0.1.0.md),
 [results-0.2.0.md](testing/results-0.2.0.md)).
 
+## Pondering in real games (cutechess-cli)
+
+Pondering (`go ponder`, `ponderhit` and the option `Ponder`) is checked
+in complete games, not by an SPRT: it changes when the engine thinks,
+not what it thinks, and strength matches run with pondering off (see
+"What every match uses, and why"). The match scripts have no switch for
+it, on purpose, so that a strength match cannot ponder by accident: the
+games are a hand-written `cutechess-cli` command, run from the
+repository root after `cargo build --release`. The maintainer runs them.
+
+With pondering both engines of a game think at once, so run half as
+many games at a time as a strength match does, rounded down (3 on the
+Windows workstation, 1 on the Linux machine). Give the opening file's
+location in `BOOK` (the `OPENINGS=` line of `install_tools.py
+--openings`); the output folder `matches/` is git-ignored. `-debug`
+writes every line the engines send and receive to the log, which is
+what the checks below read.
+
+**A. Self-play at 10+0.1, both sides pondering** (100 games):
+
+```sh
+cutechess-cli \
+  -engine name="Vyvrael ponder" cmd=target/release/vyvrael \
+  -engine name="Vyvrael ponder (2)" cmd=target/release/vyvrael \
+  -each proto=uci tc=10+0.1 ponder option.Hash=64 option.Threads=1 \
+  -openings file="$BOOK" format=epd order=random \
+  -games 2 -repeat -rounds 50 \
+  -resign movecount=3 score=700 twosided=true \
+  -draw movenumber=34 movecount=10 score=20 \
+  -recover -concurrency 3 -srand 822286742 \
+  -pgnout matches/ponder-selfplay.pgn -debug > matches/ponder-selfplay.log
+```
+
+On Windows, in PowerShell from the repository root:
+
+```powershell
+$BOOK = "<the path of the OPENINGS= line>"
+cutechess-cli `
+  -engine name="Vyvrael ponder" cmd=target\release\vyvrael.exe `
+  -engine name="Vyvrael ponder (2)" cmd=target\release\vyvrael.exe `
+  -each proto=uci tc=10+0.1 ponder option.Hash=64 option.Threads=1 `
+  -openings file="$BOOK" format=epd order=random `
+  -games 2 -repeat -rounds 50 `
+  -resign movecount=3 score=700 twosided=true `
+  -draw movenumber=34 movecount=10 score=20 `
+  -recover -concurrency 3 -srand 822286742 `
+  -pgnout matches\ponder-selfplay.pgn -debug > matches\ponder-selfplay.log
+```
+
+**B. A fast clock, for races** (100 games): the same with `tc=1+0.01`
+and `ponder-stress` in place of `ponder-selfplay`. Messages then follow
+each other within milliseconds, so a `ponderhit` can arrive before the
+ponder search has started properly, or just after it has ended.
+
+**What passes:**
+
+1. Every game in the PGN is complete, read as for the release check
+   above: no "loses on time", "makes an illegal move", "disconnects" or
+   "connection stalls", and no game missing from the count.
+2. In the log, Cute Chess sends `setoption name Ponder value true` (it
+   does so when the engine declares `Ponder` and pondering is on; if it
+   does not, add `option.Ponder=true` to `-each` and say so with the
+   result), and both `go ponder` and `ponderhit` appear: the engines
+   really pondered, and some guesses were right.
+3. Vyvræl never writes `unknown command` or `ponderhit: no ponder
+   search` in the log: every `ponderhit` reached a ponder search.
+
+**What to record**, under a dated heading here: the commit and build,
+the machine, the games and how each ended (as in the release check's
+tables), and from the log the number of `go ponder` commands, of
+`ponderhit` (guesses that were right) and the share of `bestmove` lines
+that name a reply. In PowerShell, for example,
+`(Select-String -Path matches\ponder-selfplay.log -Pattern ': ponderhit' -SimpleMatch).Count`.
+
+**Result:** not run yet.
+
 ## Strength matches, SPRT and ratings
 
 Search, evaluation and network changes are accepted only when a sequential

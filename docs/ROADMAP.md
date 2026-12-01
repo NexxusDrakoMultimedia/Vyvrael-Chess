@@ -1567,7 +1567,7 @@ ponder hit (both would change strength and need an SPRT).
   commit for the integration tests if it goes over about 300 lines).
 - [x] `feat(uci)`: the option `Ponder` and `bestmove X ponder Y`; the
   fuzz test checks Y is legal after X.
-- [ ] `docs`: real games with pondering in TESTING.md (self-play at
+- [x] `docs`: real games with pondering in TESTING.md (self-play at
   10+0.1 and a fast-clock stress run, run by the maintainer), and
   lichess-bot's `ponder` in LICHESS.md (documentation only; nothing
   touches Lichess).
