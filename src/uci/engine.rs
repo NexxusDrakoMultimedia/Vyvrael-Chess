@@ -2004,21 +2004,50 @@ mod tests {
         assert_eq!(best_moves(&captured), 1);
     }
 
-    /// A ponder search ignores the clock it is sent: one with a millisecond
-    /// left, which a plain `go` answers after the first depth, still waits
-    /// for `stop`, at full strength and weakened alike.
+    /// Waits up to ten seconds for a line starting with `prefix`.
+    fn wait_for_line(captured: &Captured, prefix: &str) {
+        let started = Instant::now();
+        while !captured.lines().iter().any(|line| line.starts_with(prefix)) {
+            assert!(
+                started.elapsed() < Duration::from_secs(10),
+                "no `{prefix}` line: {:?}",
+                captured.lines()
+            );
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// A ponder search ignores the clock it is sent. With a millisecond
+    /// left a plain `go` searches the first depth only (and a weakened one
+    /// its first pass); a ponder search goes on past it, to depth 5 at full
+    /// strength and through every pass of the strongest weakening, and
+    /// still waits for `stop`.
     #[test]
     fn go_ponder_runs_without_the_clock() {
-        for limited in [false, true] {
-            let (mut engine, captured) = engine();
-            engine.handle(&format!("setoption name UCI_LimitStrength value {limited}"));
-            engine.handle("go ponder wtime 1 btime 1");
-            wait_for_output(&captured);
-            thread::sleep(Duration::from_millis(100));
-            assert_eq!(best_moves(&captured), 0, "{:?}", captured.lines());
-            engine.handle("stop");
-            assert_eq!(best_moves(&captured), 1, "{:?}", captured.lines());
-        }
+        let (mut engine, captured) = engine();
+        engine.handle("go ponder wtime 1 btime 1");
+        wait_for_line(&captured, "info depth 5 ");
+        assert_eq!(best_moves(&captured), 0, "{:?}", captured.lines());
+        engine.handle("stop");
+        assert_eq!(best_moves(&captured), 1, "{:?}", captured.lines());
+
+        let deepest = Weakening::for_elo(ELO_MAX).depth;
+        assert!(deepest >= 2, "{deepest}");
+        let (mut engine, captured) = self::engine();
+        engine.handle("setoption name UCI_LimitStrength value true");
+        engine.handle(&format!("setoption name UCI_Elo value {ELO_MAX}"));
+        engine.handle("go ponder wtime 1 btime 1");
+        // A weakened search reports once, when its passes are over.
+        wait_for_output(&captured);
+        assert!(
+            captured.lines()[0].starts_with(&format!("info depth {deepest} ")),
+            "{:?}",
+            captured.lines()
+        );
+        thread::sleep(Duration::from_millis(20));
+        assert_eq!(best_moves(&captured), 0, "{:?}", captured.lines());
+        engine.handle("stop");
+        assert_eq!(best_moves(&captured), 1, "{:?}", captured.lines());
     }
 
     /// Whatever ends a ponder search ends it with one `bestmove`: a new
@@ -2097,6 +2126,28 @@ mod tests {
         assert_eq!(captured.lines().last().unwrap(), "bestmove a1a8");
     }
 
+    /// A ponder search that a plain `go` would not hold (a depth, node or
+    /// mate limit, with no clock) answers by itself after `ponderhit`,
+    /// without `stop`.
+    #[test]
+    fn ponderhit_releases_a_search_with_any_limit() {
+        for go in [
+            "go ponder depth 2",
+            "go ponder nodes 5000",
+            "go ponder mate 1",
+        ] {
+            let (mut engine, captured) = engine();
+            engine.handle("position fen 6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1");
+            engine.handle(go);
+            wait_for_output(&captured);
+            thread::sleep(Duration::from_millis(50));
+            assert_eq!(best_moves(&captured), 0, "{go}");
+            engine.handle("ponderhit");
+            wait_for_best_move(&captured, 1);
+            assert_eq!(captured.lines().last().unwrap(), "bestmove a1a8", "{go}");
+        }
+    }
+
     /// With `infinite`, or nothing at all to end it, the search still
     /// answers only at `stop` after `ponderhit`.
     #[test]
@@ -2153,9 +2204,12 @@ mod tests {
         assert_eq!(best_moves(&captured), 1);
     }
 
-    /// The clock that `ponderhit` starts reaches a weakened search and the
-    /// checks of a varied move too: each answers in its time. Without it,
-    /// the varied search, which has no depth limit, would never answer.
+    /// After `ponderhit` a weakened search and a varied one answer once,
+    /// without `stop`. The varied search has no depth limit, so it answers
+    /// only because the clock `ponderhit` starts reaches it. That the
+    /// weakened passes and the checks of a varied move read a deadline cell
+    /// is tested in `search::weaken` and `search::variety`; this test does
+    /// not time them.
     #[test]
     fn ponderhit_reaches_weakened_and_varied_searches() {
         for option in [
