@@ -1253,14 +1253,17 @@ same input and arguments give the same output.
   do. A command given `-` for its input reads standard input, so that
   Lichess's compressed files are piped in (`zstd -dc FILE |
   vyvrael-data ...`).
-- **PGN** (`pgn.rs`): `parse_tag` reads a tag pair (`\"` and `\`
+- **PGN** (`pgn.rs`): `parse_tag` reads a tag pair (`\"` and `\\`
   escapes); `parse_movetext` reads the main line's moves in SAN, as
-  written, and the result, passing over comments (`{...}`, `;` to the end
-  of the line, where Lichess keeps `[%eval]` and `[%clk]`), variations,
-  annotation glyphs and move numbers (`12.`, `12...`, `12.e4`). An
-  unclosed comment, unbalanced or too deep variations, a token or comment
-  over its limit (`MAX_TOKEN`, `MAX_COMMENT`, `MAX_VARIATION_DEPTH`) or
-  anything after the result is an error for that game.
+  written (with their marks, `!`, `?`, `+`, `#`, which `find_san_move`
+  reads past), and the result, passing over comments (`{...}`, `;` to the
+  end of the line, where Lichess keeps `[%eval]` and `[%clk]`), escape
+  lines starting with `%`, variations, annotation glyphs and move numbers
+  (`12.`, `12...`, `12.e4`). An unclosed comment, a `}` that closes none,
+  unbalanced or too deep variations, a null move (`--`), a token or
+  comment over its limit (`MAX_TOKEN`, `MAX_COMMENT`,
+  `MAX_VARIATION_DEPTH`), or a move or variation after the result is an
+  error for that game; white space and comments after the result are not.
 - **Games** (`games.rs`): `GameReader` reads a PGN file as a stream, one
   game in memory at a time. A game is its tag lines and the movetext up to
   the next tag line outside a comment, or up to a blank line after its
@@ -1282,8 +1285,11 @@ same input and arguments give the same output.
   at one of the `speeds` and, unless `include_bots`, no player titled
   `BOT`. The speed follows Lichess's rule: base time plus 40 times the
   increment, under 30 seconds ultrabullet, 3 minutes bullet, 8 blitz, 25
-  rapid, else classical; `-` is correspondence. A missing or unreadable
-  tag turns the game down, with the first `Rejection` that applies. The
+  rapid, else classical; `-` is correspondence. A game whose result after
+  its moves is not its `Result` tag's is turned down too. A missing or
+  unreadable `Result`, `Termination`, `Event`, `WhiteElo`, `BlackElo` or
+  `TimeControl` tag turns the game down (a missing `Variant` counts as
+  standard), with the first `Rejection` that applies. The
   default is the book's (decision 4 of milestone 8): 2000, blitz, rapid
   and classical, no bots.
 - **Arguments** (`args.rs`): `Parsed::read` takes positional arguments,

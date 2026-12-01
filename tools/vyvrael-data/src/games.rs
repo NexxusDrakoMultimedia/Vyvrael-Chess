@@ -262,6 +262,10 @@ impl Scan {
     /// Takes in one line of movetext. `{`, `}` and `;` are ASCII, so bytes
     /// that are not text are passed over like any other.
     fn line(&mut self, bytes: &[u8]) {
+        if !self.in_comment && bytes.first() == Some(&b'%') {
+            // An escape line is passed over whole.
+            return;
+        }
         let mut token = Vec::new();
         let finish = |token: &mut Vec<u8>, ended: &mut bool| {
             if !token.is_empty() {

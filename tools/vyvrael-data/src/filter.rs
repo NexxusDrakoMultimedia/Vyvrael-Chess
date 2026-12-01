@@ -93,6 +93,8 @@ pub enum Rejection {
     SetUp,
     /// Unfinished (`*`), or no result at all.
     Unfinished,
+    /// The result after the moves is not the `Result` tag's.
+    ResultMismatch,
     /// Abandoned, a rules infraction, or not ended: anything but a normal
     /// end or a loss on time.
     Termination,
@@ -113,6 +115,7 @@ impl fmt::Display for Rejection {
             Rejection::Variant => "variant",
             Rejection::SetUp => "set-up position",
             Rejection::Unfinished => "unfinished",
+            Rejection::ResultMismatch => "result mismatch",
             Rejection::Termination => "termination",
             Rejection::Unrated => "unrated",
             Rejection::Rating => "rating",
@@ -167,6 +170,13 @@ impl Filter {
         let result = game.tag("Result").and_then(GameResult::from_token);
         if matches!(result, None | Some(GameResult::Unknown)) {
             return Err(Rejection::Unfinished);
+        }
+        if game
+            .movetext
+            .result
+            .is_some_and(|written| Some(written) != result)
+        {
+            return Err(Rejection::ResultMismatch);
         }
         if !matches!(game.tag("Termination"), Some("Normal" | "Time forfeit")) {
             return Err(Rejection::Termination);
@@ -314,6 +324,12 @@ mod tests {
             );
         }
         assert_eq!(Rejection::Bot.to_string(), "bot");
+        // The result after the moves must be the tag's, when it is written.
+        let mut mismatch = game(&KEPT);
+        mismatch.movetext.result = Some(GameResult::BlackWins);
+        assert_eq!(filter.check(&mismatch), Err(Rejection::ResultMismatch));
+        mismatch.movetext.result = Some(GameResult::WhiteWins);
+        assert_eq!(filter.check(&mismatch), Ok(()));
     }
 
     #[test]

@@ -6,10 +6,11 @@
 //! The reader keeps what the tools need, the tags and the moves of the main
 //! line in standard algebraic notation, and passes over the rest: comments
 //! (`{...}` and `;` to the end of the line, where Lichess keeps `[%eval]`
-//! and `[%clk]`), variations (`(...)`, however deep), numeric annotation
-//! glyphs (`$1`), move numbers (`12.`, `12...`, also run into the move as
-//! `12.e4`) and the marks after a move (`!`, `?`, `+`, `#`), which
-//! [`vyvrael::movegen::find_san_move`] reads past anyway.
+//! and `[%clk]`), variations (`(...)`, up to [`MAX_VARIATION_DEPTH`] deep), numeric annotation
+//! glyphs (`$1`), escape lines (starting with `%`) and move numbers (`12.`,
+//! `12...`, also run into the move as `12.e4`). The marks after a move (`!`,
+//! `?`, `+`, `#`) stay in the move as written;
+//! [`vyvrael::movegen::find_san_move`] reads past them.
 //!
 //! It is strict where a wrong reading would put a wrong move in a book and
 //! forgiving where nothing is lost. Input it cannot read is an error for
@@ -69,6 +70,10 @@ pub enum PgnError {
     TooLong,
     /// Something after the result.
     AfterResult,
+    /// A `}` that closes no comment.
+    StrayBrace,
+    /// A null move (`--`), which is not a move of the game.
+    NullMove,
 }
 
 impl fmt::Display for PgnError {
@@ -80,6 +85,8 @@ impl fmt::Display for PgnError {
             PgnError::TooDeep => "variations nest too deep",
             PgnError::TooLong => "a token or comment is too long",
             PgnError::AfterResult => "something follows the result",
+            PgnError::StrayBrace => "a comment is closed that was never opened",
+            PgnError::NullMove => "a null move (--)",
         })
     }
 }
@@ -155,12 +162,21 @@ pub fn parse_movetext(text: &str) -> Result<Movetext, PgnError> {
                 }
                 continue;
             }
+            // A `;` comment, or a `%` escape line, runs to the end of the
+            // line.
             ';' => {
                 while chars.peek().is_some_and(|&(_, c)| c != '\n') {
                     chars.next();
                 }
                 continue;
             }
+            '%' if start == 0 || text[..start].ends_with('\n') => {
+                while chars.peek().is_some_and(|&(_, c)| c != '\n') {
+                    chars.next();
+                }
+                continue;
+            }
+            '}' => return Err(PgnError::StrayBrace),
             _ if result.is_some() => return Err(PgnError::AfterResult),
             '(' => {
                 depth += 1;
@@ -184,6 +200,9 @@ pub fn parse_movetext(text: &str) -> Result<Movetext, PgnError> {
                 }
                 if depth > 0 {
                     continue;
+                }
+                if token == "--" {
+                    return Err(PgnError::NullMove);
                 }
                 if let Some(ended) = GameResult::from_token(token) {
                     result = Some(ended);
@@ -266,6 +285,9 @@ mod tests {
         ] {
             assert_eq!(parse_movetext(text).unwrap().result, result, "{text}");
         }
+        // An escape line, starting with `%`, is passed over.
+        let read = parse_movetext("1. e4\n% an escape { here\ne5 *").unwrap();
+        assert_eq!(read.moves, ["e4", "e5"]);
         // A comment may hold anything but its closing brace, lines too.
         let read = parse_movetext("1. e4 {a ( b ; c\n[Event \"x\"]} e5").unwrap();
         assert_eq!(read.moves, ["e4", "e5"]);
@@ -279,6 +301,8 @@ mod tests {
             ("1. e4 )", PgnError::UnbalancedVariation),
             ("1. e4 1-0 e5", PgnError::AfterResult),
             ("1. e4 1-0 (1. d4)", PgnError::AfterResult),
+            ("1. e4 } e5", PgnError::StrayBrace),
+            ("1. e4 -- 2. d4", PgnError::NullMove),
         ] {
             assert_eq!(parse_movetext(text), Err(error), "{text}");
         }
