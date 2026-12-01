@@ -149,8 +149,8 @@ pub const BENCH_POSITIONS: [&str; 40] = [
 pub const QUICK_DEPTH: u32 = 4;
 
 /// The quick bench: the seven positions of the bench before queued task 2,
-/// kept so that its node count, 28,175 at [`QUICK_DEPTH`], can still be
-/// checked in a fraction of a second. It is too short to time.
+/// kept so that its node count at [`QUICK_DEPTH`] (pinned in
+/// `tests/bench.rs`) can still be checked in a fraction of a second. It is too short to time.
 pub const QUICK_POSITIONS: [&str; 7] = [
     // The start position.
     "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
@@ -294,8 +294,9 @@ mod tests {
     /// almost no position has a move from it, and internal iterative
     /// reduction searches almost every position from depth 4 up a ply
     /// shallower. From depth 5 that outweighs what is lost by remembering
-    /// nothing (at depth 8 the one slot visits two thirds of the plain
-    /// bench); at depth 4 it still visits more. Before internal iterative
+    /// nothing (at depth 8 the one slot visited two thirds of the plain
+    /// bench when this was measured, before check extensions); at depth 4
+    /// it still visited more. Before internal iterative
     /// reduction the one slot visited far more from depth 5 up.
     #[test]
     fn the_hash_size_is_used() {

@@ -394,8 +394,9 @@ impl Iterator for QuiescencePicker<'_> {
     }
 }
 
-/// The moves of a position in exactly the order of [`table_move_first`],
-/// produced in stages as the search asks for them: the main search's move
+/// The moves of a position in exactly the order of [`ordered_for_search`]
+/// ([`table_move_first`] with the quiet moves by their history), produced
+/// in stages as the search asks for them: the main search's move
 /// order.
 ///
 /// 1. **The table's move**, once [`is_pseudo_legal`] has shown that the
@@ -406,8 +407,9 @@ impl Iterator for QuiescencePicker<'_> {
 /// 3. **The killer moves**, the newer first, each once it is shown to be
 ///    a quiet move the position has, still without generating the quiet
 ///    moves.
-/// 4. **The other quiet moves**, now generated ([`quiet_moves`]), in
-///    generation order.
+/// 4. **The other quiet moves**, now generated ([`quiet_moves`]), the
+///    best history first and in generation order among equals (all in
+///    generation order without a history).
 /// 5. **The captures and promotions that lose material.**
 ///
 /// A move handed out at one stage is passed over at the later ones. The

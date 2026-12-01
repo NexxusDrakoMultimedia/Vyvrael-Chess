@@ -39,7 +39,9 @@ pub struct Outcome {
     pub best_move: Option<Move>,
     /// The principal variation: the line of best play for both sides that
     /// the score comes from, starting with `best_move`. It is shorter than
-    /// the search depth when the line ends early in a mate or a draw.
+    /// the search depth when the line ends early in a mate or a draw, and
+    /// can be longer where a position in check was searched a ply deeper
+    /// (check extensions).
     pub pv: Vec<Move>,
 }
 
@@ -604,8 +606,9 @@ impl<'a> Search<'a> {
         self.nodes
     }
 
-    /// Searches `pos` exactly `depth` plies deep and returns the score and
-    /// the best move. The position is not modified: each move is played on
+    /// Searches `pos` to `depth` plies (lines can go deeper through check
+    /// extensions and the quiescence search, or shallower through
+    /// reductions and pruning) and returns the score and the best move. The position is not modified: each move is played on
     /// a copy ("copy-make"), which measured slightly faster here than making
     /// and unmaking moves in place.
     ///
@@ -717,9 +720,9 @@ impl<'a> Search<'a> {
             .and_then(|table| table.probe(key, 0))
             .and_then(|known| known.best);
         // No killer moves at the root, and the quiet moves as generated:
-        // nothing cuts off there, and a root order that changed from one
-        // iteration to the next would change which of two equally good
-        // moves is found first.
+        // a root order that changed from one iteration to the next would
+        // change which of two equally good moves is found first (the root
+        // cuts off only when an aspiration window fails high).
         let moves = table_move_first(pos, &pseudo_legal_moves(pos), table_move, Killers::NONE);
         let restricted = !self.root_moves.is_empty();
         // The move to play if the first iteration is cut short before any
@@ -1048,7 +1051,8 @@ impl Search<'_> {
     /// than the `depth - 1` plies the first move gets.
     ///
     /// The moves are tried best first as far as the search can tell: the
-    /// table's move, the captures that win, the killers. Once the first
+    /// table's move, the captures that win, the killers, then the other
+    /// quiet moves by their history. Once the first
     /// move has set alpha, a later one is expected not to beat it, so it is
     /// first only asked, with a window of one point, whether it does: a
     /// question that needs a proof of one bound, which costs less than
