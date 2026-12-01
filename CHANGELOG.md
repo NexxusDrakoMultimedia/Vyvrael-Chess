@@ -140,7 +140,10 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   trust the transposition table's values; if it finds a shorter mate,
   that one is reported for the same depth and played. The ordinary
   search is unchanged: the bench counts the same 5,248,883 nodes. SPRT
-  [-5, 0] at 100,000 nodes a move against the search before it: awaited.
+  [-5, 0] at 100,000 nodes a move against the search before it: H1
+  accepted, 6754 - 6754 - 6093 in 19,601 games, Elo 0.0 +/- 4.0 (the two
+  builds played near-identical games: a mate seldom comes inside the
+  depth before resign adjudication, so this shows no loss, not a gain).
 - **`seldepth` covers the whole iteration again.** Since aspiration
   windows, an iteration whose window missed reported the selective depth
   of its last root search only; it now reports the deepest ply of all of
