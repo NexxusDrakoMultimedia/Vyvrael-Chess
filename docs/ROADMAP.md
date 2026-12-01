@@ -20,7 +20,7 @@ them.
 | 7 | Search heuristics (move ordering, transposition table, null move, late move reductions), each accepted by SPRT | `milestone/7-search-heuristics` | done, merged into `main` on 2026-11-28; items 4, 7, 8, 11, 12 and 14 to 16 of its checklist are deferred beyond it. Its strength was measured in Ladder Baseline 3 ([results-0.2.0.md](testing/results-0.2.0.md)) and `UCI_Elo` calibrated again on that ladder's scale |
 | - | Extra features with and after milestone 7 (the [B] items) | within milestone 7, or a branch each | in progress: `Clear Hash`, `hashfull`, `go mate`, `searchmoves` and reverse futility pruning done in milestone 7; the other search features deferred beyond it (see its checklist); pondering and the `tune` tool not started |
 | - | Larger extra features (the [C] items), asked about first | a branch each | not started |
-| - | Small search items of milestone 7, tested at a fixed node count | `tooling/fixed-nodes`, then `task/small-search-items` | in progress: the method decided 2026-11-30; items 4, 8, 11 and 7 kept (H1), item 15 reverted (H0) |
+| - | Small search items of milestone 7, tested at a fixed node count | `tooling/fixed-nodes`, then `task/small-search-items` | in progress: the method decided 2026-11-30; items 4, 8, 11 and 7 kept (H1), items 15 (H0) and 16 (undecided) reverted |
 | - | Queued task 2: benchmark and speed up | `task/2-benchmark` | done, merged into `main` on 2026-11-30: the bench about 55% faster with every node count unchanged; 59.1% against 0.2.0 in 400 games at 10+0.1 ([results-dev-9087760.md](testing/results-dev-9087760.md)) |
 | - | After 0.2.0: the second half of KI-12 and the rest of KI-10 | `task/ki12-ki10` | done, merged into `main`: KI-10 fixed; the overhead change measured and dropped, KI-12 kept as an accepted limit |
 | 8 | Open data tooling | `milestone/8-data` | not started |
@@ -1459,7 +1459,17 @@ before any item is built):
   heuristic in place, a fixed slot after the killers gains nothing; a
   countermove that only adds to a move's history would be a new change
   with an SPRT of its own.
-- [ ] Item 16, continuation history.
+- [x] Item 16, continuation history. Built 2026-11-30
+  (`ContinuationHistory`, by piece and destination of each move of a
+  pair, after the moves one and two plies before, added to the
+  history): bench 7,043,088 nodes from 6,413,409, 10% more, the bench
+  13 to 15% slower in time and 3 to 5% slower a node; two pinned node
+  counts change, no score or line (`a12220f`). SPRT [0, 5] at 100,000
+  nodes a move: undecided at the cap, +3.9 +/- 3.4 Elo in 30,000 games,
+  LLR 2.47 (run `f20f15927a60`), so it was dropped and reverted
+  (`b4f5102`). The gain in the moves chosen is likely real but small,
+  and the time it costs would likely take more than that back at a
+  clock; see "Ideas for later".
 - [ ] Item 14, internal iterative reduction.
 - [ ] Item 12, check extensions.
 - [ ] The confirmation: the build with every kept item against `main`
@@ -1700,7 +1710,12 @@ Not commitments; candidates to evaluate (each needs SPRT evidence):
 - Aggression tuning: king-safety and king-attack terms, mobility, initiative.
 - Search: aspiration windows, principal variation search, singular
   extensions, futility and reverse futility pruning, SEE-based pruning,
-  continuation history.
+  continuation history. Continuation history was tried in the small
+  search items (item 16, 2026-11-30): +3.9 +/- 3.4 Elo at 100,000 nodes
+  a move, undecided after 30,000 games, and 13 to 15% more bench time,
+  so it was reverted. Worth trying again once the evaluation costs more
+  a node (NNUE), which makes the table's cost smaller beside it, or with
+  a table that is not cleared at every search.
 - Lazy SMP for `Threads > 1`.
 - Time management tuned by self-play.
 - Chess960 (Fischer random) support.
