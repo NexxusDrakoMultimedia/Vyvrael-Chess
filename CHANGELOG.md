@@ -39,8 +39,8 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   takes 24% less time; the quick bench and every pinned search are
   unchanged (they search too shallow, or without a table). With a very
   small Hash the search is shallower, since few positions then have a
-  move from the table. SPRT at a fixed node count against the search
-  before it: see `docs/testing/sprt-history.md`.
+  move from the table. SPRT [0, 5] at 100,000 nodes a move against the
+  search before it: H1 accepted, +20.1 +/- 10.7 Elo in 2,887 games (run `e1633397666a`).
 - **The history heuristic:** the main search tries the quiet moves that
   are not killers by how often each, by side and squares, has cut the
   search off, the best first (built in milestone 7 and deferred, brought

@@ -20,7 +20,7 @@ them.
 | 7 | Search heuristics (move ordering, transposition table, null move, late move reductions), each accepted by SPRT | `milestone/7-search-heuristics` | done, merged into `main` on 2026-11-28; items 4, 7, 8, 11, 12 and 14 to 16 of its checklist are deferred beyond it. Its strength was measured in Ladder Baseline 3 ([results-0.2.0.md](testing/results-0.2.0.md)) and `UCI_Elo` calibrated again on that ladder's scale |
 | - | Extra features with and after milestone 7 (the [B] items) | within milestone 7, or a branch each | in progress: `Clear Hash`, `hashfull`, `go mate`, `searchmoves` and reverse futility pruning done in milestone 7; the other search features deferred beyond it (see its checklist); pondering and the `tune` tool not started |
 | - | Larger extra features (the [C] items), asked about first | a branch each | not started |
-| - | Small search items of milestone 7, tested at a fixed node count | `tooling/fixed-nodes`, then `task/small-search-items` | in progress: the method decided 2026-11-30; items 4, 8, 11 and 7 kept (H1), items 15 (H0) and 16 (undecided) reverted |
+| - | Small search items of milestone 7, tested at a fixed node count | `tooling/fixed-nodes`, then `task/small-search-items` | in progress: the method decided 2026-11-30; items 4, 8, 11, 7 and 14 kept (H1), items 15 (H0) and 16 (undecided) reverted |
 | - | Queued task 2: benchmark and speed up | `task/2-benchmark` | done, merged into `main` on 2026-11-30: the bench about 55% faster with every node count unchanged; 59.1% against 0.2.0 in 400 games at 10+0.1 ([results-dev-9087760.md](testing/results-dev-9087760.md)) |
 | - | After 0.2.0: the second half of KI-12 and the rest of KI-10 | `task/ki12-ki10` | done, merged into `main`: KI-10 fixed; the overhead change measured and dropped, KI-12 kept as an accepted limit |
 | 8 | Open data tooling | `milestone/8-data` | not started |
@@ -1470,13 +1470,15 @@ before any item is built):
   (`b4f5102`). The gain in the moves chosen is likely real but small,
   and the time it costs would likely take more than that back at a
   clock; see "Ideas for later".
-- [ ] Item 14, internal iterative reduction. Built 2026-12-01
+- [x] Item 14, internal iterative reduction. Built 2026-12-01
   (`internal_reduction`: one ply from depth 4 up when the table gives no
   move, only with a table): bench 4,873,072 nodes from 6,413,409, the
   bench 24% faster in time and the same a node; the quick bench and
   every pinned search unchanged. A test that a table of one slot visits
   more nodes at depth 5 now checks that it visits fewer: with almost no
-  move from the table almost every position is reduced. SPRT awaited.
+  move from the table almost every position is reduced (`687d9ed`).
+  SPRT [0, 5] at 100,000 nodes a move: H1 accepted, +20.1 +/- 10.7 Elo in 2,887 games (run `e1633397666a`). The search
+  needs no more time a node, so the gain should hold at a clock.
 - [ ] Item 12, check extensions.
 - [ ] The confirmation: the build with every kept item against `main`
   from before the pass, SPRT at 10+0.1, bounds [0, 5].
