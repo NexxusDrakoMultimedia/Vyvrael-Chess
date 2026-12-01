@@ -73,9 +73,11 @@ pub struct Options {
     /// them in any case and never reads them.
     pub search_stats: bool,
     /// `Ponder`: whether the GUI may let the engine ponder. When on, a
-    /// full-strength `bestmove` names the reply it expects (`bestmove X
-    /// ponder Y`). Pondering itself (`go ponder`) works either way, and
-    /// the option changes nothing about how time is used.
+    /// full-strength `bestmove` names the reply its line expects (`bestmove
+    /// X ponder Y`) when the line has one; a weakened answer, or a move
+    /// chosen by `Variety`, names none. Pondering itself (`go ponder`)
+    /// works either way, and the option changes nothing about how time is
+    /// used.
     pub ponder: bool,
 }
 

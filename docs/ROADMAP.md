@@ -18,7 +18,7 @@ them.
 | 6 | Strength testing | `milestone/6-strength-testing` | done, merged into `main` |
 | - | Preparation before milestone 7: diagnostics, a suite runner and small UCI features (the [A] items of "Extra features and QoL") | `task/pre-7-tooling-and-qol` | done, merged into `main`; the second half of KI-12 was measured after 0.2.0 and dropped |
 | 7 | Search heuristics (move ordering, transposition table, null move, late move reductions), each accepted by SPRT | `milestone/7-search-heuristics` | done, merged into `main` on 2026-11-28; items 4, 7, 8, 11, 12 and 14 to 16 of its checklist were deferred beyond it and taken up in the small search items (row below). Its strength was measured in Ladder Baseline 3 ([results-0.2.0.md](testing/results-0.2.0.md)) and `UCI_Elo` calibrated again on that ladder's scale |
-| - | Extra features with and after milestone 7 (the [B] items) | within milestone 7, or a branch each | in progress: `Clear Hash`, `hashfull`, `go mate`, `searchmoves` and reverse futility pruning done in milestone 7; the other search features deferred beyond it and taken up in the small search items (row below); pondering planned on `task/pondering` (2026-12-01); the `tune` tool not started |
+| - | Extra features with and after milestone 7 (the [B] items) | within milestone 7, or a branch each | in progress: `Clear Hash`, `hashfull`, `go mate`, `searchmoves` and reverse futility pruning done in milestone 7; the other search features deferred beyond it and taken up in the small search items (row below); pondering built on `task/pondering` (2026-12-01; real games passed, the review and the merge to come); the `tune` tool not started |
 | - | Larger extra features (the [C] items), asked about first | a branch each | not started |
 | - | Small search items of milestone 7, tested at a fixed node count | `tooling/fixed-nodes`, then `task/small-search-items` | done, merged into `main` on 2026-12-01: the method decided 2026-11-30; items 4, 8, 11, 7, 14 and 12 kept (H1), items 15 (H0) and 16 (undecided) reverted; confirmed at 10+0.1 against `99f99ad` (+218.5 +/- 43.3 Elo, H1); the review's findings fixed, and one limit recorded as KI-16 |
 | - | KI-16: check a mate before deepening stops | `task/ki16-mate-stop` | done, merged into `main` on 2026-12-01: the check of a mate (decided 2026-12-01); SPRT [-5, 0] at 100,000 nodes a move against `b6e4f6e`: H1, 0.0 +/- 4.0 Elo in 19,601 games of near-identical play; the review's findings fixed |
@@ -64,7 +64,9 @@ What follows 0.2.0 was confirmed by the maintainer on 2026-11-29:
    decided 2026-12-01: a check of the mate with no reductions or pruning
    on a guess), merged on 2026-12-01.
 9. **Pondering**, on a branch of its own (`task/pondering`). Planned
-   2026-12-01: see "Pondering (after the small search items)".
+   2026-12-01: see "Pondering (after the small search items)". Built and
+   checked by real games the same day (both runs pass, TESTING.md
+   "Pondering in real games"); the review and the merge to come.
 10. **Milestone 8:** open data tooling, KI-2 first, with a reproducible
     builder of a Polyglot opening book from the Lichess database.
 11. **The opening book for the Lichess bot**: documentation and
@@ -1533,8 +1535,9 @@ message delay); with `infinite`, or no limit at all, the answer stays
 held until `stop`. A ponder miss is `stop` (one `bestmove`), then the
 real `position` and `go`. `ponderhit` with no ponder search is answered
 with an `info string` only. With `Ponder` false and no `go ponder`, the
-search, the time plan and the output are byte-identical, shown by an
-unchanged bench node count in every commit.
+search, the time plan and every search's output are byte-identical
+(the `uci` reply has one more option line), shown by an unchanged bench
+node count in every commit.
 
 **Decisions** (the maintainer, 2026-12-01):
 

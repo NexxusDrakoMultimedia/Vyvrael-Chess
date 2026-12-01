@@ -889,7 +889,8 @@ lichess-bot next steps (manual by design):
      directory, which a reinstall replaces.
   4. Edit config.yml as the checklist in docs/LICHESS.md says BEFORE the
      first start: casual games only, conservative time controls, ponder
-     off, and only UCI options Vyvræl has.
+     set for the release (off up to 0.2.0), and only UCI options Vyvræl
+     has.
   5. Then run once, from a terminal:
        vyvrael-lichess-bot -u
      That upgrades the account to BOT. It is IRREVERSIBLE, and the bot may

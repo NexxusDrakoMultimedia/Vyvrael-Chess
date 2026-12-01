@@ -6,9 +6,11 @@
 //!
 //! Two threads take part. The one that calls [`Engine::handle`] reads the
 //! GUI's commands; `go` starts the search on a second thread, so that
-//! `stop`, `isready` and `quit` are answered while the engine thinks. They
-//! share the output (one line at a time, flushed) and a flag that ends the
-//! search.
+//! `stop`, `ponderhit`, `isready` and `quit` are answered while the engine
+//! thinks. They share the output (one line at a time, flushed), the
+//! transposition table, a flag that ends the search, a flag that holds its
+//! answer (`hold`) and, for a ponder search, the deadlines `ponderhit`
+//! sets.
 
 use std::io::{self, BufRead, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -72,7 +74,8 @@ struct Pondering {
     /// Whether `Variety` applies, which gives the ordinary search part of
     /// the time and its checks the rest.
     varying: bool,
-    /// The ordinary search's deadline (or the weakened search's).
+    /// The ordinary (full-strength) search's deadline: two thirds of the
+    /// time when `varying`, else the whole of it.
     search: Arc<DeadlineCell>,
     /// The deadline of the checks of a varied move, and of a weakened
     /// search: the whole of the time.
@@ -99,9 +102,9 @@ pub struct Engine {
     /// The search thread, if a `go` has been given. It may have finished.
     worker: Option<JoinHandle<()>>,
     /// Whether the running search may never end by itself: it reports only
-    /// when told to stop (`go infinite`), or when it has found the mate it
-    /// was sent for and nothing else limits it. [`Engine::wait`] stops
-    /// such a search.
+    /// when told to stop (`go infinite`, or `go ponder` until `ponderhit`),
+    /// or when it has found the mate it was sent for and nothing else
+    /// limits it. [`Engine::wait`] stops such a search.
     until_stopped: bool,
     /// The values of the UCI options.
     options: Options,
@@ -274,7 +277,8 @@ impl Engine {
     }
 
     /// Waits for the running search to finish by itself and report. A
-    /// search that only reports when stopped (`go infinite`) is stopped.
+    /// search that only reports when stopped (`go infinite`, `go ponder`
+    /// before `ponderhit`, or a search for nothing but a mate) is stopped.
     /// Used when the input ends without `quit`, so that a script piping
     /// commands in still gets its `bestmove`.
     pub fn wait(&mut self) {
@@ -334,9 +338,10 @@ impl Engine {
     /// `ponderhit`: the move pondered on was played. The ponder search goes
     /// on, now with the time a plain `go` with the same parameters would
     /// get at this moment, counted from now: `Move Overhead` still covers
-    /// the delay of the messages. A search with no time limit (`infinite`,
-    /// or nothing at all to end it) still answers only at `stop`; one that
-    /// is already over answers at once.
+    /// the delay of the messages. A search that a plain `go` would also
+    /// hold until `stop` (`infinite`, or no limit at all: no clock,
+    /// `movetime`, `depth`, `nodes` or `mate`) still answers only at
+    /// `stop`; one that is already over answers at once.
     fn ponder_hit(&mut self) {
         let Some(pondering) = self.pondering.take() else {
             self.say("info string ponderhit: no ponder search; ignored");
@@ -650,12 +655,15 @@ impl Engine {
                 }
             };
             // The protocol forbids answering an infinite search before
-            // `stop`, even when there is nothing left to search.
+            // `stop`, or a ponder search before `ponderhit` or `stop`, even
+            // when there is nothing left to search. `ponderhit` may lower
+            // `hold` while this waits.
             while hold.load(Ordering::Acquire) && !stop.load(Ordering::Relaxed) {
                 thread::sleep(Duration::from_millis(1));
             }
             // The second move of the line, when the line starts with the
-            // move played: not after a varied move, whose line is itself.
+            // move played: none after a varied move, whose line is that move
+            // alone.
             let reply = match outcome.pv.as_slice() {
                 [first, second, ..] if name_reply && Some(*first) == outcome.best_move => {
                     Some(*second)

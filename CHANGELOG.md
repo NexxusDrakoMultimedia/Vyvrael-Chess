@@ -17,7 +17,16 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   goes on with the time a plain `go` would get at that moment, counted
   from the `ponderhit`; nothing is restarted. With the new option
   `Ponder` (off by default) a full-strength answer names the reply the
-  engine expects: `bestmove X ponder Y`. Off, every line is as before.
+  engine expects, the second move of its line: `bestmove X ponder Y`
+  (none after a move `Variety` chose, for `0000` or when the line is one
+  move long). Off, every answer is as before; `uci` lists one more
+  option.
+- **`search::DeadlineCell`, `search::earlier_deadline`,
+  `Search::with_deadline_cell`, `search::split_deadline` and
+  `uci::bestmove_ponder_line`:** a deadline another thread can set while
+  a search runs (what `ponderhit` uses), the earlier of a fixed deadline
+  and a cell's, the part of a deadline `Variety` gives the search, and
+  the `bestmove` line naming a reply to ponder on.
 - **Matches at a fixed node count:** `match.ps1 -Nodes N` and `match.sh
   --nodes N` (SPRT and head to head) give every move N nodes and no
   clock, may run as many games at once as there are logical processors,
@@ -41,6 +50,9 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ### Changed
 
+- **`search::weakened_move` and `search::varied_move` take a deadline
+  cell** (`Option<&DeadlineCell>`, after `stop`), so that a deadline set
+  while they run reaches them; `None` keeps them as they were.
 - **The small search items, confirmed together:** the search with the
   history heuristic, internal iterative reduction, check extensions and
   the other kept items of the pass (4, 8, 11, 7, 14 and 12) against

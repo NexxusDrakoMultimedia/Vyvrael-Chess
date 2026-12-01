@@ -450,7 +450,7 @@ mod tests {
     }
 
     #[test]
-    fn go_ignores_what_it_does_not_know() {
+    fn go_reads_ponder_and_mate_and_skips_bad_values() {
         // Pondering, alone and with other limits.
         assert_eq!(
             go("go ponder"),

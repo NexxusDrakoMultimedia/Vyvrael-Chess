@@ -572,7 +572,8 @@ fn answer(name: &str, input: &[u8]) -> String {
 
 /// Whether a search with these limits ends by itself soon enough to be
 /// waited for. A damaged line can turn a small limit into a large one, or
-/// into none; such a search is told to stop.
+/// into none; such a search is told to stop. A `go ponder` never answers
+/// by itself; [`Engine::wait`] stops it.
 fn ends_soon(go: &GoParams) -> bool {
     let small_clock = |clock: Option<u64>| clock.is_some_and(|ms| ms <= 10_000);
     !go.infinite
