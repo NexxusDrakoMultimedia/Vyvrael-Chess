@@ -1324,6 +1324,19 @@ same input and arguments give the same output.
   name, so the same input and arguments give the same manifest. Outputs
   and manifests are never committed (`/books/`, `/data/`, `*.epd` and
   `*.manifest.txt` are ignored); a document quotes the manifest instead.
+- **Books** (`book.rs`, `vyvrael-data book`): `book::build` plays each
+  game the filter keeps out to `max_plies` (20) and counts, for each
+  move of each position (by Polyglot key and move), the wins, draws and
+  losses of the side that played it, in a `BTreeMap`, whose order is
+  fixed. A move played in fewer than `min_games` games (5) is left out;
+  the rest weigh 2 x wins + draws, as PolyGlot's own `make-book` weighs
+  them, scaled within their position to 16 bits when the heaviest is
+  over 65,535 (ratios kept), and a move that weighs 0 (it only lost) is
+  left out. Entries are written sorted by key, then weight (heaviest
+  first), then move, so the same games and arguments give the same book,
+  byte for byte. `max_games` stops after that many games used, for a
+  trial; `max_entries` (30,000,000) makes a file too large for the
+  machine fail instead of being pruned in silence. Nothing is random.
 
 ## How search, evaluation and UCI fit together
 

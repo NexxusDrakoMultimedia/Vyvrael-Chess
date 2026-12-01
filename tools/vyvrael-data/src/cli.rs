@@ -9,8 +9,10 @@ use vyvrael::board::Position;
 use vyvrael::movegen::to_san;
 
 use crate::args::{self, FILTER_FLAGS, FILTER_SWITCH, Parsed};
+use crate::book::{BookError, BookOptions, build};
 use crate::check::check;
-use crate::polyglot::{decode_move, entries_for, read_book};
+use crate::manifest::{Counting, Manifest, path_for};
+use crate::polyglot::{decode_move, entries_for, read_book, write_book};
 
 /// What `vyvrael-data help` prints.
 pub const USAGE: &str = "\
@@ -18,6 +20,9 @@ Usage:
   vyvrael-data pgn-check <pgn|-> [--max-ply N] [filter]
                                            count the games of a PGN file that
                                            can be read and played out
+  vyvrael-data book <pgn|-> --out BOOK.bin [--max-ply N] [--min-games N]
+                   [--max-games N] [--max-entries N] [filter]
+                                           build a Polyglot opening book
   vyvrael-data book-probe <book.bin> [FEN]  the moves a Polyglot book gives
                                            for FEN (the start position if
                                            omitted; it may be unquoted)
@@ -29,6 +34,14 @@ filter (any of these flags filters the games, from the book's defaults):
                      bullet, blitz, rapid, classical and correspondence
                      (default blitz,rapid,classical)
   --include-bots     keep games with a player titled BOT
+
+book counts every move of the first --max-ply plies (20) of each game the
+filter keeps, for the side that played it, keeps those played in at least
+--min-games games (5), weighs each 2 x wins + draws, and writes them sorted:
+the same games give the same book. It stops after --max-games games used,
+and fails rather than prune if it would hold more than --max-entries moves
+(30000000). A manifest of how the book was made is written beside it, as
+BOOK.bin.manifest.txt, and printed.
 
 pgn-check reads every game, plays each out (to N plies with --max-ply) and
 prints how many there were, how many were skipped, filtered out or could
@@ -80,6 +93,7 @@ pub fn run(
             Ok(EXIT_OK)
         }
         Some("pgn-check") => run_check(&args[1..], input, out, err),
+        Some("book") => run_book(&args[1..], input, out, err),
         Some("book-probe") => run_probe(&args[1..], out, err),
         Some(other) => {
             writeln!(err, "vyvrael-data: unknown command `{other}`")?;
@@ -147,6 +161,135 @@ fn run_check(
             Ok(EXIT_FAILURE)
         }
     }
+}
+
+fn run_book(
+    args: &[String],
+    input: &mut dyn BufRead,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> io::Result<u8> {
+    let mut with_value = vec![
+        "--out",
+        "--max-ply",
+        "--min-games",
+        "--max-games",
+        "--max-entries",
+    ];
+    with_value.extend(FILTER_FLAGS);
+    let parsed = match Parsed::read(args, &with_value, &[FILTER_SWITCH]) {
+        Ok(parsed) => parsed,
+        Err(problem) => return usage(err, "book", &problem),
+    };
+    let ([path], Some(book_path)) = (parsed.positional.as_slice(), parsed.value("--out")) else {
+        return usage(
+            err,
+            "book",
+            "expected one PGN file (or -) and --out BOOK.bin",
+        );
+    };
+    let defaults = BookOptions::default();
+    let options = (|| -> Result<BookOptions, String> {
+        let number = |name, min, default| parsed.number(name, min, default);
+        let size = |value: u64| usize::try_from(value).unwrap_or(usize::MAX);
+        Ok(BookOptions {
+            filter: parsed.filter()?,
+            max_plies: size(number("--max-ply", 1, defaults.max_plies as u64)?),
+            min_games: u32::try_from(number("--min-games", 1, u64::from(defaults.min_games))?)
+                .map_err(|_| "--min-games is too large".to_owned())?,
+            max_games: parsed
+                .value("--max-games")
+                .map(|_| number("--max-games", 1, 0))
+                .transpose()?,
+            max_entries: size(number("--max-entries", 1, defaults.max_entries as u64)?),
+        })
+    })();
+    let options = match options {
+        Ok(options) => options,
+        Err(problem) => return usage(err, "book", &problem),
+    };
+    let mut reader = match args::open(path, input) {
+        Ok(reader) => Counting::new(reader),
+        Err(problem) => {
+            writeln!(err, "vyvrael-data book: cannot read {path}: {problem}")?;
+            return Ok(EXIT_FAILURE);
+        }
+    };
+    let (entries, report) = match build(&mut reader, &options) {
+        Ok(built) => built,
+        Err(BookError::Io(problem)) => {
+            writeln!(err, "vyvrael-data book: reading {path} failed: {problem}")?;
+            return Ok(EXIT_FAILURE);
+        }
+        Err(BookError::TooManyEntries) => {
+            writeln!(
+                err,
+                "vyvrael-data book: more than {} moves to hold; use fewer games \
+                 (--max-games), fewer plies (--max-ply), or a higher --max-entries \
+                 if the machine has the memory",
+                options.max_entries
+            )?;
+            return Ok(EXIT_FAILURE);
+        }
+    };
+    let mut bytes = Vec::with_capacity(entries.len() * crate::polyglot::ENTRY_BYTES);
+    write_book(&mut bytes, &entries)?;
+    let book_file = std::path::Path::new(book_path);
+    if let Err(problem) = std::fs::write(book_file, &bytes) {
+        writeln!(
+            err,
+            "vyvrael-data book: cannot write {book_path}: {problem}"
+        )?;
+        return Ok(EXIT_FAILURE);
+    }
+    let mut manifest = Manifest::new("book", args);
+    let filter = &options.filter;
+    manifest.set("input", path);
+    manifest.set("input bytes", reader.count());
+    manifest.set("min elo", filter.min_elo);
+    let speeds: Vec<&str> = filter.speeds.iter().map(|speed| speed.name()).collect();
+    manifest.set("speeds", speeds.join(","));
+    manifest.set("include bots", filter.include_bots);
+    manifest.set("max ply", options.max_plies);
+    manifest.set("min games", options.min_games);
+    manifest.set(
+        "max games",
+        options
+            .max_games
+            .map_or("none".to_owned(), |max| max.to_string()),
+    );
+    manifest.set("max entries", options.max_entries);
+    manifest.set(
+        "weight",
+        "2 x wins + draws, scaled within a position to 16 bits",
+    );
+    manifest.set("games", report.games);
+    for (name, counts) in [
+        ("skipped", &report.skipped),
+        ("filtered out", &report.filtered),
+        ("not played out", &report.unplayable),
+    ] {
+        manifest.set(name, counts.values().sum::<u64>());
+        for (reason, count) in counts {
+            manifest.set(&format!("{name}, {reason}"), count);
+        }
+    }
+    manifest.set("games used", report.used);
+    manifest.set("moves counted", report.moves);
+    manifest.set("positions", report.positions);
+    manifest.set("entries", report.entries);
+    manifest.set("output", book_path);
+    manifest.set("output bytes", bytes.len());
+    if let Err(problem) = manifest.write_beside(book_file) {
+        writeln!(
+            err,
+            "vyvrael-data book: cannot write {}: {problem}",
+            path_for(book_file).display()
+        )?;
+        return Ok(EXIT_FAILURE);
+    }
+    manifest.write(out)?;
+    Ok(EXIT_OK)
 }
 
 fn run_probe(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
@@ -360,5 +503,74 @@ mod tests {
         let (status, _, err) = run_with(&["book-probe", path], "");
         assert_eq!(status, EXIT_FAILURE);
         assert!(err.contains("not a whole number"), "{err}");
+    }
+
+    #[test]
+    fn book_builds_a_book_and_its_manifest() {
+        let game = |moves: &str, result: &str| {
+            format!(
+                "[Event \"Rated Rapid game\"]\n[Result \"{result}\"]\n[WhiteElo \"2300\"]\n\
+                 [BlackElo \"2250\"]\n[TimeControl \"600+0\"]\n[Termination \"Normal\"]\n\n\
+                 {moves} {result}\n\n"
+            )
+        };
+        let games = [
+            game("1. e4 e5", "1-0"),
+            game("1. e4 c5", "1/2-1/2"),
+            game("1. d4 d5", "0-1"),
+        ]
+        .concat();
+        let file = BookFile(
+            std::env::temp_dir().join(format!("vyvrael-data-{}-built.bin", std::process::id())),
+        );
+        let path = file.0.to_str().unwrap();
+        let args = ["book", "-", "--out", path, "--min-games", "1"];
+        let (status, out, err) = run_with(&args, &games);
+        assert_eq!(status, EXIT_OK, "{err}");
+        let manifest = std::fs::read_to_string(path_for(&file.0)).unwrap();
+        let _ = std::fs::remove_file(path_for(&file.0));
+        assert_eq!(out, manifest);
+        for line in [
+            "command: book",
+            "input: -",
+            &format!("input bytes: {}", games.len()),
+            "min elo: 2000",
+            "speeds: blitz,rapid,classical",
+            "max ply: 20",
+            "min games: 1",
+            "games: 3",
+            "games used: 3",
+            "entries: 3",
+            "output bytes: 48",
+        ] {
+            assert!(
+                manifest.lines().any(|known| known == line),
+                "{line}\n{manifest}"
+            );
+        }
+        // e4 won and drew for White (3), c5 drew for Black (1), d5 won for
+        // Black (2); e5 and d4 only lost (0, left out). From the start
+        // position the book gives e4 alone.
+        let (_, probe, _) = run_with(&["book-probe", path], "");
+        assert_eq!(probe, "e4 e2e4 weight 3 (100.0%)\n");
+        // The same games and arguments give the same bytes and manifest.
+        let first = std::fs::read(&file.0).unwrap();
+        let (_, again, _) = run_with(&args, &games);
+        let _ = std::fs::remove_file(path_for(&file.0));
+        assert_eq!(std::fs::read(&file.0).unwrap(), first);
+        assert_eq!(again, out);
+        // Too many moves to hold is a failure, not a smaller book.
+        let (status, _, err) =
+            run_with(&["book", "-", "--out", path, "--max-entries", "2"], &games);
+        assert_eq!(status, EXIT_FAILURE);
+        assert!(err.contains("more than 2 moves to hold"), "{err}");
+        for bad in [
+            &["book", "-"][..],
+            &["book", "--out", path],
+            &["book", "-", "--out", path, "--min-games", "0"],
+            &["book", "-", "--out", path, "--speed", "slow"],
+        ] {
+            assert_eq!(run_with(bad, "").0, EXIT_USAGE, "{bad:?}");
+        }
     }
 }

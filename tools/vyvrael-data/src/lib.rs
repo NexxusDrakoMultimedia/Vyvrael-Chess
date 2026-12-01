@@ -10,6 +10,7 @@
 //! `docs/DATA.md`.
 
 pub mod args;
+pub mod book;
 pub mod check;
 pub mod cli;
 pub mod filter;

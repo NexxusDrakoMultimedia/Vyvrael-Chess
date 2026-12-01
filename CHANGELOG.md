@@ -10,6 +10,14 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ### Added
 
+- **`vyvrael-data book <pgn|-> --out BOOK.bin`:** builds a Polyglot
+  opening book from games, reproducibly: the moves of the first 20 plies
+  of each game the filter keeps, those played in at least 5 games,
+  weighed 2 x wins + draws for the side that played them, written sorted,
+  with a manifest of how it was made beside it. `--max-ply`,
+  `--min-games`, `--max-games`, `--max-entries` and the filter flags
+  change it. Read by python-chess, which lichess-bot uses: every entry a
+  legal move, castling and promotions as they should be.
 - **`vyvrael-data book-probe <book> [FEN]`:** the moves a Polyglot book
   gives for a position, each with its SAN, UCI move, weight and share.
 - **`vyvrael-data pgn-check`:** reads every game of a PGN file (or of
