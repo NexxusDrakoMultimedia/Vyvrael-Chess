@@ -21,7 +21,7 @@ them.
 | - | Extra features with and after milestone 7 (the [B] items) | within milestone 7, or a branch each | in progress: `Clear Hash`, `hashfull`, `go mate`, `searchmoves` and reverse futility pruning done in milestone 7; the other search features deferred beyond it and taken up in the small search items (row below); pondering and the `tune` tool not started |
 | - | Larger extra features (the [C] items), asked about first | a branch each | not started |
 | - | Small search items of milestone 7, tested at a fixed node count | `tooling/fixed-nodes`, then `task/small-search-items` | done, merged into `main` on 2026-12-01: the method decided 2026-11-30; items 4, 8, 11, 7, 14 and 12 kept (H1), items 15 (H0) and 16 (undecided) reverted; confirmed at 10+0.1 against `99f99ad` (+218.5 +/- 43.3 Elo, H1); the review's findings fixed, and one limit recorded as KI-16 |
-| - | KI-16: check a mate before deepening stops | `task/ki16-mate-stop` | in progress: the fix committed (the check of a mate, decided 2026-12-01); SPRT [-5, 0] at 100,000 nodes a move against `b6e4f6e`: H1, 0.0 +/- 4.0 Elo in 19,601 games of near-identical play |
+| - | KI-16: check a mate before deepening stops | `task/ki16-mate-stop` | done, merged into `main` on 2026-12-01: the check of a mate (decided 2026-12-01); SPRT [-5, 0] at 100,000 nodes a move against `b6e4f6e`: H1, 0.0 +/- 4.0 Elo in 19,601 games of near-identical play; the review's findings fixed |
 | - | Queued task 2: benchmark and speed up | `task/2-benchmark` | done, merged into `main` on 2026-11-30: the bench about 55% faster with every node count unchanged; 59.1% against 0.2.0 in 400 games at 10+0.1 ([results-dev-9087760.md](testing/results-dev-9087760.md)) |
 | - | After 0.2.0: the second half of KI-12 and the rest of KI-10 | `task/ki12-ki10` | done, merged into `main`: KI-10 fixed; the overhead change measured and dropped, KI-12 kept as an accepted limit |
 | 8 | Open data tooling | `milestone/8-data` | not started |
@@ -60,9 +60,9 @@ What follows 0.2.0 was confirmed by the maintainer on 2026-11-29:
    on 2026-11-30 ([proposals/small-search-items.md](proposals/small-search-items.md);
    checklist under "Small search items (after task 2)"). Every item
    tested, confirmed, reviewed and merged on 2026-12-01. KI-16, found by
-   the review, is fixed after it on `task/ki16-mate-stop` (optional, when
-   the maintainer wants it; the method decided 2026-12-01: a check of the
-   mate with no reductions or pruning on a guess).
+   the review, was fixed after it on `task/ki16-mate-stop` (the method
+   decided 2026-12-01: a check of the mate with no reductions or pruning
+   on a guess), merged on 2026-12-01.
 9. **Pondering**, on a branch of its own.
 10. **Milestone 8:** open data tooling, KI-2 first, with a reproducible
     builder of a Polyglot opening book from the Lichess database.
@@ -174,7 +174,7 @@ planned (see "After 0.2.0: KI-12 and KI-10"). KI-14 and KI-15 were recorded whil
 the release was prepared and wait likewise. KI-16 was found by the
 review of the small search items (2026-12-01) and recorded rather than
 fixed on that branch (the maintainer's choice); it is fixed on
-`task/ki16-mate-stop`, which checks a mate with a search that neither
+`task/ki16-mate-stop`, merged into `main`, which checks a mate with a search that neither
 reduces nor prunes on a guess before deepening stops, and its row is gone.
 
 | # | Issue | Effect today | Fix planned |
