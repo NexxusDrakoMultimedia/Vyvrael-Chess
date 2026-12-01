@@ -73,7 +73,8 @@ What follows 0.2.0 was confirmed by the maintainer on 2026-11-29:
     `Position::from_fen_repaired`): see "Milestone 8: open data tooling".
     Reviewed and merged on 2026-12-01.
 11. **The opening book for the Lichess bot**: documentation and
-    configuration only, on a small branch of its own.
+    configuration only, on a small branch of its own. Planned 2026-12-01:
+    see "Opening book for the Lichess bot (step 11)".
 12. **The `tune` tool**, after the data tooling of milestone 8; terms it
     is to tune that do not exist yet (king attack, king safety, mobility)
     are added first, each with its SPRT. The reader of Lichess's
@@ -1676,6 +1677,41 @@ Chess960 and NNUE.
   games after it, games without tags are told apart, a stray `}` and a
   null move are refused, `openings` has a cap, and four tests were made
   to check what their rows say.
+
+## Opening book for the Lichess bot (step 11)
+
+Branch `task/bot-book`, started 2026-12-01 from `main`: documentation
+and configuration only, no book file committed. The book is built with
+`vyvrael-data book` (milestone 8) and read by lichess-bot through its
+own `engine.polyglot` settings; the engine itself has no book.
+
+**Decisions** (the maintainer, 2026-12-01):
+
+1. The book is built on the Windows workstation (32 GB of memory), with
+   the official zstd command-line tool installed there by the
+   maintainer (`winget install --id Meta.Zstandard --exact`, version
+   1.6.0), and copied to the Linux machine by hand.
+2. The first book is built from `lichess_db_standard_rated_2026-10.pgn.zst`
+   (30,982,323,881 bytes, 95,395,628 games), downloaded once, checked
+   against Lichess's `sha256sums.txt`, with milestone 8's default filter
+   and settings; first a trial on part of it (`--max-games`), then the
+   whole month.
+
+lichess-bot's settings, as its `config.yml.default` at the pinned commit
+`06f4f10` has them (read 2026-12-01): `engine.polyglot` with `enabled`,
+`book.standard` (a list of files), `min_weight`, `selection`
+(`weighted_random`, `uniform_random` or `best_move`), `max_depth` (the
+bot's own moves, not plies) and `normalization` (`none`, `sum`, `max`).
+
+- [x] Plan the chunks (this checklist).
+- [ ] Download and check the game file; build a trial book, then the
+  month's book; look at a few positions with `book-probe`.
+- [ ] `docs(lichess)`: how the book is built, copied and configured
+  (`engine.polyglot` values), how it is rebuilt, and that it changes
+  nothing in the engine or its strength measures.
+- [ ] `docs(data)`: the game file and the book as artefacts in DATA.md,
+  with the checksum, the exact command and the manifest.
+- [ ] A review, the merge into `main`, and the report.
 
 ## After 0.2.0: KI-12 and KI-10
 
