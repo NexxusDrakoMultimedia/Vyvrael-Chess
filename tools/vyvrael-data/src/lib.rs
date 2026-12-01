@@ -15,3 +15,4 @@ pub mod cli;
 pub mod filter;
 pub mod games;
 pub mod pgn;
+pub mod random64;

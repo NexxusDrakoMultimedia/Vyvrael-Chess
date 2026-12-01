@@ -28,6 +28,20 @@ No third-party crate: Lichess's compressed files are piped in through
 `zstd -dc` rather than read with a zstd crate (the maintainer's decision
 for milestone 8, 2026-12-01).
 
+**Copied constants (not a crate).** `tools/vyvrael-data/src/random64.rs`
+holds the 781 numbers of Polyglot's `Random64`, which every Polyglot
+book hashes positions with, so a book is only readable with exactly
+these. They come from PolyGlot by Fabien Letouzey (GPL-2.0-or-later) and
+are published with the format's description, "PolyGlot opening book
+format" by H.G. Muller (<http://hgm.nubati.net/book_format.html>). The
+copy was generated on 2026-12-01 from `POLYGLOT_RANDOM_ARRAY` of
+python-chess 1.11.2 (GPL-3.0-or-later, as `pip show chess` reports it),
+already installed on the Windows workstation, after checking that its
+keys for the nine test positions of the format's description are the
+published ones; the table's test pins its two ends and two sums of all
+its values, and the key tests check the same nine keys against it. Both
+licences are compatible with GPL-3.0-or-later.
+
 ## Tool crate: `vyvrael-train`
 
 None.

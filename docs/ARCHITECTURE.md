@@ -1294,6 +1294,11 @@ same input and arguments give the same output.
   out (each by reason) and how many were played out, with their plies.
   It is the first look at a file, and the way to try a filter on a slice
   before building from it.
+- **Polyglot's table** (`random64.rs`): `RANDOM64`, the 781 fixed numbers
+  every Polyglot book hashes positions with (768 for the pieces, 4 for
+  the castling rights, 8 for the en passant files, 1 for White to move).
+  Constants, not randomness; their source and licence are in
+  [DEPENDENCIES.md](DEPENDENCIES.md).
 
 ## How search, evaluation and UCI fit together
 
