@@ -10,5 +10,6 @@
 //! `docs/DATA.md`.
 
 pub mod cli;
+pub mod filter;
 pub mod games;
 pub mod pgn;

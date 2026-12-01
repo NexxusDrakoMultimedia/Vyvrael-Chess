@@ -1272,6 +1272,17 @@ same input and arguments give the same output.
   `find_san_move`, giving each position and the move played from it; a
   move that is not exactly one legal move is an error at its ply, and
   moves beyond `max_plies` are not looked at.
+- **Filters** (`filter.rs`): `Filter::check` keeps a game by its tags
+  alone, before any move is played out: rated (`Event` starting `Rated `)
+  standard chess from the start position, finished (`1-0`, `0-1` or
+  `1/2-1/2`) normally or on time, both players rated at least `min_elo`,
+  at one of the `speeds` and, unless `include_bots`, no player titled
+  `BOT`. The speed follows Lichess's rule: base time plus 40 times the
+  increment, under 30 seconds ultrabullet, 3 minutes bullet, 8 blitz, 25
+  rapid, else classical; `-` is correspondence. A missing or unreadable
+  tag turns the game down, with the first `Rejection` that applies. The
+  default is the book's (decision 4 of milestone 8): 2000, blitz, rapid
+  and classical, no bots.
 
 ## How search, evaluation and UCI fit together
 
