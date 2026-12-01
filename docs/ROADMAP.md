@@ -75,14 +75,26 @@ What follows 0.2.0 was confirmed by the maintainer on 2026-11-29:
 11. **The opening book for the Lichess bot**: documentation and
     configuration only, on a small branch of its own. Planned 2026-12-01:
     see "Opening book for the Lichess bot (step 11)".
-12. **The `tune` tool**, after the data tooling of milestone 8; terms it
-    is to tune that do not exist yet (king attack, king safety, mobility)
-    are added first, each with its SPRT. The reader of Lichess's
-    evaluation database and a labelled-position export come with it
-    (moved from milestone 8 on 2026-12-01), in the format it needs.
-13. **Chess960**, asked about first.
-14. **Milestone 9:** NNUE.
-15. **Milestone 10:** tablebases, optional; the maintainer is asked first.
+12. **Release 0.3.0** (the maintainer, 2026-12-01): everything since
+    0.2.0 (the speed-ups, the small search items, the KI-16 fix,
+    pondering, milestone 8 and the bot's book), prepared with
+    `/release-prep` as [RELEASING.md](RELEASING.md) says. Its main work is
+    measurement, run by the maintainer: a rating against the ladder,
+    complete games in cutechess-cli, and `UCI_Elo` calibrated again
+    (KI-8: the calibration predates the small search items). The Lichess
+    bot then moves to 0.3.0 with its book.
+13. **After 0.3.0, the maintainer chooses** among the three below, with
+    0.3.0 as the measured baseline for every gain:
+    - **The `tune` tool**: terms it is to tune that do not exist yet (king
+      attack, king safety, mobility) are added first, each with its SPRT.
+      The reader of Lichess's evaluation database and a labelled-position
+      export come with it (moved from milestone 8 on 2026-12-01), in the
+      format it needs. Moved after 0.3.0 so that its gains are measured
+      apart from the search's.
+    - **Chess960**, asked about first: castling rules, perft against the
+      published numbers, and Chess960 challenges for the bot.
+    - **Milestone 9:** NNUE.
+14. **Milestone 10:** tablebases, optional; the maintainer is asked first.
 
 An in-engine book reader is not scheduled: only if the maintainer asks.
 KI-14 is proposed for after steps 7 and 8, with the strength measured
@@ -1611,7 +1623,7 @@ deterministic, so it registers no new `rng` stream.
 
 1. Scope: the book, the opening EPDs and the puzzle suite. The reader
    of Lichess's evaluation database and a labelled-position export move
-   to the `tune` tool (step 12 of the order of work), which will define
+   to the `tune` tool (step 13 of the order of work, after 0.3.0), which will define
    their format; nothing uses them before it.
 2. The SAN writer and the EPD writer go in the engine crate, beside its
    SAN reader and `epd.rs`; PGN, Polyglot and the Lichess formats go in

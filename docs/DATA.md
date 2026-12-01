@@ -88,7 +88,7 @@ and each licence will be verified on the official page before first use.
 
 - Lichess's evaluation database (`lichess_db_eval.jsonl.zst`, on the same
   page as above, whose CC0 statement covers its exports; to be confirmed
-  for this file before first use), for the `tune` tool (step 12; its
+  for this file before first use), for the `tune` tool (step 13, after 0.3.0; its
   reader was moved there from milestone 8).
 - Self-generated training data from Vyvræl's own `datagen` (milestone 9).
 - Syzygy tablebases, only if milestone 10 is approved.
