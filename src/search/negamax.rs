@@ -21,8 +21,9 @@ use super::ordering::{
     Killers, MovePicker, QuiescencePicker, gain, is_quiet, loses_material, table_move_first,
 };
 use super::{
-    Bound, DRAW, INFINITY, Limits, MATE, MATE_BOUND, MAX_PLY, SearchStats, TranspositionTable,
-    fifty_moves_reached, insufficient_material, is_repetition, mate_in, mated_in, moves_to_mate,
+    Bound, DRAW, DeadlineCell, INFINITY, Limits, MATE, MATE_BOUND, MAX_PLY, SearchStats,
+    TranspositionTable, fifty_moves_reached, insufficient_material, is_repetition, mate_in,
+    mated_in, moves_to_mate,
 };
 use crate::attacks::knight_attacks;
 use crate::board::{Color, Move, MoveKind, PieceKind, Position, Square};
@@ -86,6 +87,9 @@ pub struct Search<'a> {
     root_moves: Vec<Move>,
     /// Set from outside (another thread) to end the search early.
     stop_flag: Option<&'a AtomicBool>,
+    /// A deadline set from outside (another thread) while the search runs,
+    /// beside the one in `limits`; the earlier of the two applies.
+    deadline_cell: Option<&'a DeadlineCell>,
     /// Latched once any limit is hit: from then on every node returns at
     /// once and the search unwinds.
     stopped: bool,
@@ -334,6 +338,7 @@ impl<'a> Search<'a> {
             limits: Limits::NONE,
             root_moves: Vec::new(),
             stop_flag: None,
+            deadline_cell: None,
             stopped: false,
             shield: Shield::Nothing,
             seldepth: 0,
@@ -427,6 +432,16 @@ impl<'a> Search<'a> {
         self
     }
 
+    /// Gives the search a deadline that another thread can set or move
+    /// while it runs. This is how `ponderhit` gives a clock to a search
+    /// that started without one. The deadline of the limits still applies;
+    /// the earlier of the two ends the search.
+    #[must_use]
+    pub fn with_deadline_cell(mut self, cell: &'a DeadlineCell) -> Search<'a> {
+        self.deadline_cell = Some(cell);
+        self
+    }
+
     /// Whether the search was cut short by a limit or the stop flag. If so,
     /// the outcome of the search that was running is incomplete.
     #[must_use]
@@ -455,7 +470,7 @@ impl<'a> Search<'a> {
             let flagged = self
                 .stop_flag
                 .is_some_and(|flag| flag.load(Ordering::Relaxed));
-            let out_of_time = self.limits.deadline.is_some_and(|at| Instant::now() >= at);
+            let out_of_time = self.deadline().is_some_and(|at| Instant::now() >= at);
             self.stopped = flagged || out_of_time;
         }
         self.stopped
@@ -468,7 +483,13 @@ impl<'a> Search<'a> {
             || self
                 .stop_flag
                 .is_some_and(|flag| flag.load(Ordering::Relaxed))
-            || self.limits.deadline.is_some_and(|at| Instant::now() >= at)
+            || self.deadline().is_some_and(|at| Instant::now() >= at)
+    }
+
+    /// The deadline that applies now: the earlier of the one in the limits
+    /// and the one in the cell, if either is set.
+    fn deadline(&self) -> Option<Instant> {
+        super::earlier_deadline(self.limits.deadline, self.deadline_cell)
     }
 
     /// Searches `pos` by iterative deepening: depth 1, then 2, and so on,
@@ -2085,6 +2106,78 @@ mod tests {
         searcher.fixed_depth(&pos, 6);
         assert!(searcher.was_stopped());
         assert!(searcher.nodes() <= CHECK_INTERVAL);
+    }
+
+    /// A deadline cell that is never set changes nothing: the same outcome
+    /// and the same nodes as a search without one.
+    #[test]
+    fn an_unset_deadline_cell_changes_nothing() {
+        let pos = fen(KIWIPETE);
+        let mut plain = Search::new(&HandCrafted);
+        let expected = plain.fixed_depth(&pos, 4);
+        let cell = DeadlineCell::new();
+        let mut searcher = Search::new(&HandCrafted).with_deadline_cell(&cell);
+        assert_eq!(searcher.fixed_depth(&pos, 4), expected);
+        assert_eq!(searcher.nodes(), plain.nodes());
+        assert!(!searcher.was_stopped());
+    }
+
+    /// A passed deadline in the cell ends the search as one in the limits
+    /// does, and whichever of the two comes first applies.
+    #[test]
+    fn the_earlier_of_the_two_deadlines_ends_the_search() {
+        let pos = fen(KIWIPETE);
+        let far = Instant::now() + Duration::from_secs(3600);
+        for fixed in [None, Some(far)] {
+            let cell = DeadlineCell::new();
+            cell.set(Some(Instant::now()));
+            let limits = Limits {
+                deadline: fixed,
+                ..Limits::NONE
+            };
+            let mut searcher = Search::new(&HandCrafted)
+                .with_limits(limits)
+                .with_deadline_cell(&cell);
+            searcher.fixed_depth(&pos, 6);
+            assert!(searcher.was_stopped(), "{fixed:?}");
+            assert!(searcher.nodes() <= CHECK_INTERVAL);
+        }
+        // A far deadline in the cell does not lift a passed one in the limits.
+        let cell = DeadlineCell::new();
+        cell.set(Some(far));
+        let mut searcher = Search::new(&HandCrafted)
+            .with_limits(Limits::until(Instant::now()))
+            .with_deadline_cell(&cell);
+        searcher.fixed_depth(&pos, 6);
+        assert!(searcher.was_stopped());
+        assert!(searcher.nodes() <= CHECK_INTERVAL);
+    }
+
+    /// A deadline set from another thread while the search runs reaches it:
+    /// a search with no limits at all, which would otherwise go on to the
+    /// maximum depth, ends soon after, and not before. (Whether it ends
+    /// inside an iteration or between two, where `was_stopped` stays false
+    /// because the last iteration finished, depends on the moment.)
+    #[test]
+    fn a_deadline_set_while_searching_ends_the_search() {
+        let pos = fen(KIWIPETE);
+        let cell = DeadlineCell::new();
+        let start = Instant::now();
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                std::thread::sleep(Duration::from_millis(50));
+                cell.set(Some(Instant::now()));
+            });
+            let mut searcher = Search::new(&HandCrafted).with_deadline_cell(&cell);
+            let outcome = searcher.iterate(&pos, &mut |_| {});
+            assert!(start.elapsed() >= Duration::from_millis(50));
+            assert!(outcome.best_move.is_some());
+        });
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "{:?}",
+            start.elapsed()
+        );
     }
 
     /// Runs iterative deepening and collects the reports.

@@ -74,9 +74,19 @@ pub fn info_line(report: &Report, show_wdl: bool) -> String {
 /// null move `0000`.
 #[must_use]
 pub fn bestmove_line(best: Option<Move>) -> String {
-    match best {
-        Some(mv) => format!("bestmove {mv}"),
-        None => "bestmove 0000".to_string(),
+    bestmove_ponder_line(best, None)
+}
+
+/// The `bestmove` line naming the reply the engine expects, `ponder`, if
+/// there is one: `bestmove X ponder Y`, which a GUI that lets the engine
+/// ponder sends back as the position of its `go ponder`. There is never a
+/// reply to `0000`.
+#[must_use]
+pub fn bestmove_ponder_line(best: Option<Move>, ponder: Option<Move>) -> String {
+    match (best, ponder) {
+        (Some(mv), Some(reply)) => format!("bestmove {mv} ponder {reply}"),
+        (Some(mv), None) => format!("bestmove {mv}"),
+        (None, _) => "bestmove 0000".to_string(),
     }
 }
 
@@ -208,5 +218,15 @@ mod tests {
         let castle = Move::new(Square::E1, Square::G1, MoveKind::KingCastle);
         assert_eq!(bestmove_line(Some(castle)), "bestmove e1g1");
         assert_eq!(bestmove_line(None), "bestmove 0000");
+        let reply = Move::new(Square::E7, Square::E5, MoveKind::DoublePush);
+        assert_eq!(
+            bestmove_ponder_line(Some(castle), Some(reply)),
+            "bestmove e1g1 ponder e7e5"
+        );
+        assert_eq!(
+            bestmove_ponder_line(Some(castle), None),
+            bestmove_line(Some(castle))
+        );
+        assert_eq!(bestmove_ponder_line(None, Some(reply)), "bestmove 0000");
     }
 }

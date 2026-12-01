@@ -42,7 +42,7 @@ dependencies, so the engine binary stays small and builds fast.
 | `suite` | implemented | `suite::run` searches every record of an EPD test suite for a depth, a node count or a time (`SuiteLimit`) and reports whether the move played is a `bm` move and not an `am` move; `suite::solve` does one line. A quick check of the search, not a measure of strength. |
 | `perft` | implemented | `perft`, `divide` and `perft_copy_make`: node counting for testing move generation. |
 | `eval` | implemented | Static evaluation: the `Evaluator` trait, `Score`, `relative_to`; material (`Material`, `piece_value`, `material_balance`); `game_phase`; `Tapered` scores; piece-square tables (`piece_square`, `piece_square_balance`); the `HandCrafted` evaluator with its `Breakdown`; `default_evaluator`; `report`, the evaluation and its parts as lines of text. |
-| `search` | implemented | Search core: score constants and mate-score arithmetic; fixed-depth negamax with alpha-beta; draw detection; the principal variation; limits and stopping; iterative deepening; quiescence search with ordered captures; weakened play for `UCI_LimitStrength` (`weakened_move`, `Weakening::for_elo`); the `Variety` choice (`varied_move`, `split_limits`). Since milestone 7: move ordering in the main search (the table's move, captures by MVV-LVA, killer moves, losing captures last), the transposition table (`TranspositionTable`, `Bound`, `Entry`, `Search::with_table`), static exchange evaluation (`see`, `exchange_value`), null-move pruning, late move reductions, reverse futility pruning, search statistics (`SearchStats`, `stats_lines`), a mate limit (`Limits::mate`) and a restriction to some root moves (`Search::with_root_moves`). Since the small search items: the history heuristic (`history.rs`), principal variation search, aspiration windows, delta pruning in the quiescence search, internal iterative reduction and check extensions. |
+| `search` | implemented | Search core: score constants and mate-score arithmetic; fixed-depth negamax with alpha-beta; draw detection; the principal variation; limits and stopping; iterative deepening; quiescence search with ordered captures; weakened play for `UCI_LimitStrength` (`weakened_move`, `Weakening::for_elo`); the `Variety` choice (`varied_move`, `split_limits`, `split_deadline`); a deadline another thread can set while a search runs (`DeadlineCell`, `Search::with_deadline_cell`, `earlier_deadline`), for UCI `ponderhit`. Since milestone 7: move ordering in the main search (the table's move, captures by MVV-LVA, killer moves, losing captures last), the transposition table (`TranspositionTable`, `Bound`, `Entry`, `Search::with_table`), static exchange evaluation (`see`, `exchange_value`), null-move pruning, late move reductions, reverse futility pruning, search statistics (`SearchStats`, `stats_lines`), a mate limit (`Limits::mate`) and a restriction to some root moves (`Search::with_root_moves`). Since the small search items: the history heuristic (`history.rs`), principal variation search, aspiration windows, delta pruning in the quiescence search, internal iterative reduction and check extensions. |
 | `uci` | implemented | The UCI protocol: command parsing, output formatting, time management, options, and the engine session with the search on its own thread. |
 
 ## Board representation
@@ -746,7 +746,19 @@ check extensions. Each was added on its own and accepted by an SPRT.
   `searchmoves`); such a search does not store the root in the table.
   A weakened search uses neither.
   A stop flag (an `AtomicBool` given with `with_stop_flag`) lets another
-  thread end a running search, which is how UCI `stop` works.
+  thread end a running search, which is how UCI `stop` works. A deadline
+  cell (`DeadlineCell`, given with `with_deadline_cell`) lets another
+  thread set or move a deadline while the search runs, beside the one in
+  `Limits`; the earlier of the two applies (`earlier_deadline`, which the
+  weakened search also uses between moves). It holds nanoseconds since it
+  was made in one `AtomicU64` (`u64::MAX` for none), so it needs no lock.
+  It is how a search started without a clock is given one later (UCI
+  `ponderhit`). A search with no cell, or with one never set, visits the
+  same nodes as before. The weakened search (`weakened_move`) and the
+  checks of `Variety` (`varied_move`) take such a cell too
+  (`Option<&DeadlineCell>`), so a deadline set later reaches them;
+  `split_deadline` is the ordinary search's
+  two thirds of a deadline when `Variety` applies.
   - The node limit is exact: the search stops at the first node beyond it.
     The flag and the clock are read once every 1,024 nodes, because reading
     them at every node would cost more than the search.
@@ -1102,8 +1114,9 @@ and option is listed in [UCI.md](UCI.md).
   `Command`. It knows the grammar and nothing about chess, so it is tested
   without an engine. It is forgiving where the protocol asks for it: words
   before the first known command are skipped and unknown `go` words ignored.
-- **Output** (`uci/output.rs`): `info_line`, `bestmove_line` and
-  `score_text` build the lines the engine sends.
+- **Output** (`uci/output.rs`): `info_line`, `bestmove_line`,
+  `bestmove_ponder_line` (`bestmove X ponder Y`) and `score_text` build the
+  lines the engine sends.
 - **Win, draw and loss** (`uci/wdl.rs`): `wdl` turns a score into three
   chances per thousand by a fixed model (two logistic curves, constants
   `WDL_HALF` and `WDL_SPREAD`), not fitted to any games. Its exponential
@@ -1117,7 +1130,11 @@ and option is listed in [UCI.md](UCI.md).
   first depth, which the search completes unless it is a very long one
   (see "Search" above, on the first iteration). `limits_for` combines
   it with `depth`, `nodes`, `mate` and `infinite` into the search's
-  `Limits`. The scheme is deliberately plain: schemes that
+  `Limits`. A ponder search (`go ponder`) is started with the deadline
+  taken out; at `ponderhit` the engine calls `limits_for` again with the
+  `go ponder`'s parameters and the moment of the hit, and gives the
+  search that deadline through its deadline cells (see "Pondering"
+  below). The scheme is deliberately plain: schemes that
   react to the search change playing strength, so each needs an SPRT.
   Milestone 7 added none; see "Ideas for later" in
   [ROADMAP.md](ROADMAP.md).
@@ -1135,10 +1152,13 @@ and option is listed in [UCI.md](UCI.md).
   binary uses.
   - **Two threads.** The thread that calls `handle` reads commands. `go`
     copies the position and history and starts the search on a second
-    thread, so `stop`, `isready` and `quit` are answered while the engine
-    thinks. They share two things: the output, behind a mutex, written one
-    whole line at a time and flushed; and an `AtomicBool` that the search
-    reads every 1,024 nodes.
+    thread, so `stop`, `ponderhit`, `isready` and `quit` are answered
+    while the engine thinks. They share the output, behind a mutex,
+    written one whole line at a time and flushed; the transposition
+    table, behind a mutex, which a full-strength search holds while it
+    runs; the stop flag, an `AtomicBool` the search reads every 1,024
+    nodes; the `hold` flag (below); and, for a ponder search, two
+    deadline cells that `ponderhit` sets.
   - **One search at a time.** `stop`, `quit`, `ucinewgame`, `position` and a
     second `go` all end the running search and wait for its `bestmove`
     before doing anything else, so there are never two.
@@ -1148,13 +1168,31 @@ and option is listed in [UCI.md](UCI.md).
     `make_move`.
   - **`go infinite`** (and a `go` with no limit at all) answers only after
     `stop`, as the protocol requires, even when the search itself ended at
-    once.
+    once. The search thread holds its `bestmove` while a flag the engine
+    shares with it (`hold`) is raised.
+  - **Pondering.** `go ponder` starts a search with no clock, with `hold`
+    raised and two deadline cells (`search::DeadlineCell`): one for the
+    ordinary search, and one for the checks of a varied move and for a
+    weakened search, which get the whole of the time.
+    `ponderhit` works out the time a plain `go` would get at that moment
+    from the `go ponder`'s parameters (kept as `Pondering`), counted from
+    the `ponderhit`, sets the cells (the search's to two thirds when
+    `Variety` applies), then lowers `hold` unless a plain `go` would also
+    hold the answer until `stop` (`infinite`, or no limit at all). Nothing is restarted: the search keeps what it has found. A
+    ponder miss is `stop`, then a new `position` and `go`. With the option
+    `Ponder` on, a full-strength `bestmove` names the second move of its
+    line as the reply to ponder on (`bestmove_ponder_line`).
   - **Limited strength.** With `UCI_LimitStrength` on, `go` runs
     `search::weakened_move` instead of the ordinary search. The engine keeps
     one generator, `Rng::stream(seed, stream::STRENGTH)`, on the command
     thread. Each weakened search gets a generator of its own, seeded by one
     draw from it, so the random sequence of a game depends on the commands
-    and not on how far each search got. Full-strength play draws from it
+    and not on how far each search got. A `go ponder` draws as a `go` does
+    and `ponderhit` draws nothing, so a ponder hit uses the same numbers as
+    a plain `go` and a ponder miss (its `go ponder`, then `stop` and a new
+    `go`) one draw more; a game with pondering is replayed by the same
+    commands, its ponder searches included. Pondering adds no use of
+    randomness of its own. Full-strength play draws from it
     only when `Variety` applies, one draw per `go`, for the choice's own
     generator (see "Variety in the opening"); with `Variety` 0 it never
     does. `ucinewgame` restarts the generator and logs its seed: the chosen
@@ -1200,7 +1238,8 @@ and option is listed in [UCI.md](UCI.md).
 
 The UCI layer owns the current position and the option values. On `go` it
 hands a copy of the position and the search limits to a search thread, so
-the command thread keeps reading stdin and can act on `stop`. Search calls
+the command thread keeps reading stdin and can act on `stop`, and on
+`ponderhit`, which gives a running ponder search its deadline. Search calls
 the evaluation through a trait, so the hand-crafted evaluation and the NNUE
 evaluation are interchangeable and can be compared by SPRT. Only the UCI
 layer writes to stdout; the other commands of the binary (`perft`, `eval`,

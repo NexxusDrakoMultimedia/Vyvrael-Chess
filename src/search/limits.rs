@@ -3,7 +3,8 @@
 
 //! Limits on how long a search may run.
 
-use std::time::Instant;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 /// When a search should stop. Any combination may be set; the search stops
 /// at whichever comes first. With nothing set it runs until it is told to
@@ -74,9 +75,113 @@ impl Limits {
     }
 }
 
+/// A deadline that another thread can set, move or clear while a search
+/// runs (see `Search::with_deadline_cell`). This is how a search started
+/// without a clock (UCI `go ponder`) is given one later (`ponderhit`).
+///
+/// It holds the deadline as nanoseconds since the moment it was made, in
+/// one atomic word, so it needs no lock.
+#[derive(Debug)]
+pub struct DeadlineCell {
+    /// The moment the stored nanoseconds count from.
+    epoch: Instant,
+    /// Nanoseconds after `epoch`, or [`DeadlineCell::UNSET`] for none.
+    at: AtomicU64,
+}
+
+impl DeadlineCell {
+    /// The stored value that means no deadline.
+    const UNSET: u64 = u64::MAX;
+
+    /// A cell with no deadline.
+    #[must_use]
+    pub fn new() -> DeadlineCell {
+        DeadlineCell {
+            epoch: Instant::now(),
+            at: AtomicU64::new(DeadlineCell::UNSET),
+        }
+    }
+
+    /// Sets the deadline, or clears it with `None`. A moment before the cell
+    /// was made is stored as that moment: it has passed either way.
+    pub fn set(&self, deadline: Option<Instant>) {
+        let value = deadline.map_or(DeadlineCell::UNSET, |at| {
+            let nanos = at.saturating_duration_since(self.epoch).as_nanos();
+            u64::try_from(nanos).map_or(DeadlineCell::UNSET - 1, |n| n.min(DeadlineCell::UNSET - 1))
+        });
+        self.at.store(value, Ordering::Release);
+    }
+
+    /// The deadline, if one is set.
+    #[must_use]
+    pub fn get(&self) -> Option<Instant> {
+        match self.at.load(Ordering::Acquire) {
+            DeadlineCell::UNSET => None,
+            nanos => self.epoch.checked_add(Duration::from_nanos(nanos)),
+        }
+    }
+}
+
+/// The deadline that applies: the earlier of `fixed` (from the limits) and
+/// the one in `cell`, if either is set.
+#[must_use]
+pub fn earlier_deadline(fixed: Option<Instant>, cell: Option<&DeadlineCell>) -> Option<Instant> {
+    let moved = cell.and_then(DeadlineCell::get);
+    match (fixed, moved) {
+        (Some(fixed), Some(moved)) => Some(fixed.min(moved)),
+        (fixed, moved) => fixed.or(moved),
+    }
+}
+
+impl Default for DeadlineCell {
+    fn default() -> DeadlineCell {
+        DeadlineCell::new()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_deadline_cell_holds_what_it_is_given() {
+        let cell = DeadlineCell::new();
+        assert_eq!(cell.get(), None);
+        let soon = Instant::now() + Duration::from_millis(250);
+        cell.set(Some(soon));
+        assert_eq!(cell.get(), Some(soon));
+        cell.set(None);
+        assert_eq!(cell.get(), None);
+        assert_eq!(DeadlineCell::default().get(), None);
+    }
+
+    #[test]
+    fn the_earlier_deadline_applies() {
+        // The cell first: a moment before it was made is stored as that
+        // moment (see the next test), which would not be `now`.
+        let cell = DeadlineCell::new();
+        let now = Instant::now();
+        let later = now + Duration::from_secs(1);
+        assert_eq!(earlier_deadline(None, None), None);
+        assert_eq!(earlier_deadline(None, Some(&cell)), None);
+        assert_eq!(earlier_deadline(Some(later), Some(&cell)), Some(later));
+        cell.set(Some(now));
+        assert_eq!(earlier_deadline(None, Some(&cell)), Some(now));
+        assert_eq!(earlier_deadline(Some(later), Some(&cell)), Some(now));
+        cell.set(Some(later));
+        assert_eq!(earlier_deadline(Some(now), Some(&cell)), Some(now));
+        assert_eq!(earlier_deadline(Some(now), None), Some(now));
+    }
+
+    #[test]
+    fn a_deadline_before_the_cell_was_made_has_passed() {
+        let before = Instant::now();
+        let cell = DeadlineCell::new();
+        cell.set(Some(before));
+        let stored = cell.get().expect("a deadline was set");
+        assert!(stored <= Instant::now());
+        assert!(stored >= before);
+    }
 
     #[test]
     fn constructors_set_one_limit_each() {

@@ -30,7 +30,9 @@ test-suite runner, more fuzzing, small UCI additions) are complete and
 merged. Since 0.2.0 a very long first search depth can be interrupted
 (known issue KI-10, fixed), queued task 2 (benchmark and speed-up) is
 merged, the pass over the small search items is complete and merged,
-and the search ends on the shortest mate (known issue KI-16, fixed).** The engine plays chess: it speaks UCI, so it can be used in a
+and the search ends on the shortest mate (known issue KI-16, fixed).
+Pondering (`go ponder`, `ponderhit` and the option `Ponder`) is complete
+and merged.** The engine plays chess: it speaks UCI, so it can be used in a
 GUI and in match tools. Milestone 7 gave the search a transposition
 table, move ordering (the table's move, captures by what they win,
 killer moves), null-move pruning, late move reductions and reverse
@@ -87,10 +89,11 @@ is in [docs/UCI.md](docs/UCI.md).
 
 - **GUI** (Cute Chess, Arena, En Croissant, Banksia, ...): add
   `target/release/vyvrael` as a UCI engine.
-- **lichess-bot:** set `engine.name` to the binary name and
-  `engine.protocol` to `uci` in `config.yml`.
+- **lichess-bot:** set `engine.name` to the binary name,
+  `engine.protocol` to `uci` and `engine.ponder` as
+  [docs/LICHESS.md](docs/LICHESS.md) says, in `config.yml`.
 
-Options of its own, besides `Hash`, `Clear Hash`, `Threads`,
+Options of its own, besides `Hash`, `Clear Hash`, `Threads`, `Ponder`,
 `UCI_LimitStrength`, `UCI_Elo`, `UCI_ShowWDL` and `Move Overhead`:
 
 - **`SearchStats`** (off by default): a diagnostic that sends a search's

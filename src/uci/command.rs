@@ -31,6 +31,10 @@ pub struct GoParams {
     pub mate: Option<u32>,
     /// Search until told to stop.
     pub infinite: bool,
+    /// Ponder (`go ponder`): search the position after the move the
+    /// engine expects to be played, without the clock, and answer only
+    /// after `ponderhit` or `stop`.
+    pub ponder: bool,
     /// Search only these moves of the position, as sent (`searchmoves`).
     /// Empty when the parameter was not given: every move is searched.
     pub searchmoves: Vec<String>,
@@ -56,6 +60,9 @@ pub enum Command {
     Go(GoParams),
     /// `stop`: end the search and report the best move.
     Stop,
+    /// `ponderhit`: the move the engine pondered on was played; the ponder
+    /// search goes on, now on the engine's own clock.
+    PonderHit,
     /// `setoption`: change an option.
     SetOption {
         /// The option's name as sent; it may contain spaces.
@@ -108,6 +115,7 @@ pub fn parse(line: &str) -> Command {
             "position" => parse_position(rest),
             "go" => Command::Go(parse_go(rest)),
             "stop" => Command::Stop,
+            "ponderhit" => Command::PonderHit,
             "setoption" => parse_setoption(rest),
             "quit" => Command::Quit,
             _ => continue,
@@ -182,6 +190,10 @@ fn parse_go(words: &[&str]) -> GoParams {
                 params.infinite = true;
                 false
             }
+            "ponder" => {
+                params.ponder = true;
+                false
+            }
             "searchmoves" => {
                 // Every word up to the next parameter is one of the moves.
                 while let Some(word) = words.get(index + 1)
@@ -245,6 +257,7 @@ mod tests {
         assert_eq!(parse("isready"), Command::IsReady);
         assert_eq!(parse("ucinewgame"), Command::NewGame);
         assert_eq!(parse("stop"), Command::Stop);
+        assert_eq!(parse("ponderhit"), Command::PonderHit);
         assert_eq!(parse("quit"), Command::Quit);
     }
 
@@ -437,10 +450,19 @@ mod tests {
     }
 
     #[test]
-    fn go_ignores_what_it_does_not_know() {
-        // Not offered: pondering.
+    fn go_reads_ponder_and_mate_and_skips_bad_values() {
+        // Pondering, alone and with other limits.
+        assert_eq!(
+            go("go ponder"),
+            GoParams {
+                ponder: true,
+                ..GoParams::default()
+            }
+        );
         assert_eq!(go("go ponder depth 4").depth, Some(4));
-        assert_eq!(go("go ponder"), GoParams::default());
+        assert!(go("go wtime 100 ponder btime 200").ponder);
+        assert_eq!(go("go wtime 100 ponder btime 200").btime, Some(200));
+        assert!(!go("go depth 4").ponder);
         // A mate search, alone and with other limits.
         assert_eq!(go("go mate 3").mate, Some(3));
         assert_eq!(

@@ -72,6 +72,13 @@ pub struct Options {
     /// statistics as `info string` lines. A diagnostic: the search counts
     /// them in any case and never reads them.
     pub search_stats: bool,
+    /// `Ponder`: whether the GUI may let the engine ponder. When on, a
+    /// full-strength `bestmove` names the reply its line expects (`bestmove
+    /// X ponder Y`) when the line has one; a weakened answer, or a move
+    /// chosen by `Variety`, names none. Pondering itself (`go ponder`)
+    /// works either way, and the option changes nothing about how time is
+    /// used.
+    pub ponder: bool,
 }
 
 impl Default for Options {
@@ -86,6 +93,7 @@ impl Default for Options {
             move_overhead_ms: MOVE_OVERHEAD_DEFAULT,
             show_wdl: false,
             search_stats: false,
+            ponder: false,
         }
     }
 }
@@ -105,6 +113,7 @@ impl Options {
             spin("Move Overhead", MOVE_OVERHEAD_DEFAULT, 0, MOVE_OVERHEAD_MAX),
             check("UCI_ShowWDL", false),
             check("SearchStats", false),
+            check("Ponder", false),
             button("Clear Hash"),
         ]
     }
@@ -150,6 +159,7 @@ impl Options {
             }
             "uci_showwdl" => self.show_wdl = parse_check("UCI_ShowWDL", value)?,
             "searchstats" => self.search_stats = parse_check("SearchStats", value)?,
+            "ponder" => self.ponder = parse_check("Ponder", value)?,
             "clear hash" => return Err("Clear Hash: a button has no value to set".to_string()),
             _ => return Err(format!("unknown option: {name}")),
         }
@@ -489,6 +499,7 @@ mod tests {
                 "Move Overhead",
                 "UCI_ShowWDL",
                 "SearchStats",
+                "Ponder",
                 "Clear Hash"
             ]
         );
@@ -500,7 +511,7 @@ mod tests {
     #[test]
     fn clear_hash_is_a_button() {
         assert_eq!(
-            Options::declarations()[9],
+            Options::declarations()[10],
             "option name Clear Hash type button"
         );
         let buttons: Vec<(String, String)> = declared()
@@ -537,7 +548,7 @@ mod tests {
             Options::declarations()[7],
             "option name UCI_ShowWDL type check default false"
         );
-        assert_eq!(Options::declarations().len(), 10);
+        assert_eq!(Options::declarations().len(), 11);
         let mut options = Options::default();
         assert!(!options.show_wdl);
         assert_eq!(options.set("UCI_ShowWDL", Some("true")), Ok(()));
@@ -547,6 +558,24 @@ mod tests {
         for bad in [Some("1"), Some("on"), Some("True"), None] {
             assert!(options.set("UCI_ShowWDL", bad).is_err(), "{bad:?}");
             assert!(!options.show_wdl);
+        }
+    }
+
+    #[test]
+    fn ponder() {
+        assert_eq!(
+            Options::declarations()[9],
+            "option name Ponder type check default false"
+        );
+        let mut options = Options::default();
+        assert!(!options.ponder);
+        assert_eq!(options.set("Ponder", Some("true")), Ok(()));
+        assert!(options.ponder);
+        assert_eq!(options.set("ponder", Some("false")), Ok(()));
+        assert!(!options.ponder);
+        for bad in [Some("1"), Some("on"), Some("True"), None] {
+            assert!(options.set("Ponder", bad).is_err(), "{bad:?}");
+            assert!(!options.ponder);
         }
     }
 
