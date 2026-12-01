@@ -3079,20 +3079,39 @@ mod tests {
 
     /// With every pruning on, mates are found with the same score and
     /// move when deepening with aspiration windows as without them.
+    ///
+    /// The first four are proven by depth 3, before any window is used
+    /// (from depth 4, after a score that is not a mate). The last three
+    /// are mates in 3 and 4 that the search sees only after depth 4, so
+    /// the iteration that finds them starts with a window, which misses.
     #[test]
     fn aspiration_windows_do_not_change_what_mates_are_found() {
+        let mut missed = 0;
         for (text, depth) in [
             ("7k/8/8/8/8/8/R7/1R4K1 w - - 0 1", 5),
             ("7k/1R6/8/8/8/8/R7/6K1 b - - 0 1", 4),
             ("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", 3),
             ("3q2k1/5ppp/8/8/Q7/8/6K1/4R3 w - - 0 1", 5),
+            (DEEP_QUEEN_MATE, 9),
+            (DEEP_QUEEN_MATE_BLACK, 9),
+            (DEEP_ROOK_MATE, 10),
         ] {
-            let [(with, _, _), (without, _, _)] = with_and_without_aspiration(text, depth, true);
+            let [(with, _, again), (without, _, _)] =
+                with_and_without_aspiration(text, depth, true);
             assert!(crate::search::is_mate_score(without.score), "{text}");
             assert_eq!(with.score, without.score, "{text}");
             assert_eq!(with.best_move, without.best_move, "{text}");
+            missed += again;
         }
+        assert!(missed > 0, "no aspiration window was used");
     }
+
+    /// A queen and king against a king, mate in 3, seen only after depth 4.
+    const DEEP_QUEEN_MATE: &str = "8/3k4/8/3K4/8/8/8/7Q w - - 0 1";
+    /// The same with the colours reversed: Black mates.
+    const DEEP_QUEEN_MATE_BLACK: &str = "7q/8/8/8/3k4/8/3K4/8 b - - 0 1";
+    /// Two rooks against a king, mate in 4, seen only after depth 4.
+    const DEEP_ROOK_MATE: &str = "8/4k3/8/8/8/8/R7/1R4K1 w - - 0 1";
 
     /// Each condition of reverse futility pruning, on a position where
     /// White is a queen up.
