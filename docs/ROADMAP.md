@@ -24,7 +24,7 @@ them.
 | - | KI-16: check a mate before deepening stops | `task/ki16-mate-stop` | done, merged into `main` on 2026-12-01: the check of a mate (decided 2026-12-01); SPRT [-5, 0] at 100,000 nodes a move against `b6e4f6e`: H1, 0.0 +/- 4.0 Elo in 19,601 games of near-identical play; the review's findings fixed |
 | - | Queued task 2: benchmark and speed up | `task/2-benchmark` | done, merged into `main` on 2026-11-30: the bench about 55% faster with every node count unchanged; 59.1% against 0.2.0 in 400 games at 10+0.1 ([results-dev-9087760.md](testing/results-dev-9087760.md)) |
 | - | After 0.2.0: the second half of KI-12 and the rest of KI-10 | `task/ki12-ki10` | done, merged into `main`: KI-10 fixed; the overhead change measured and dropped, KI-12 kept as an accepted limit |
-| 8 | Open data tooling | `milestone/8-data` | done, merged into `main` on 2026-12-01 (see "Milestone 8: open data tooling"; KI-2 fixed). No Lichess file has been downloaded yet: the first book and puzzle suite wait for the maintainer |
+| 8 | Open data tooling | `milestone/8-data` | done, merged into `main` on 2026-12-01 (see "Milestone 8: open data tooling"; KI-2 fixed). The October 2026 game file was downloaded and the Lichess bot's book built from it on 2026-12-01 (see DATA.md, "Artefacts in use", and "Opening book for the Lichess bot (step 11)"); the puzzle suite still waits for the maintainer |
 | 9 | Neural evaluation (NNUE) | `milestone/9-nnue` | not started |
 | 10 | Endgame tablebases (optional, needs approval) | `milestone/10-tablebases` | not started |
 
@@ -73,15 +73,28 @@ What follows 0.2.0 was confirmed by the maintainer on 2026-11-29:
     `Position::from_fen_repaired`): see "Milestone 8: open data tooling".
     Reviewed and merged on 2026-12-01.
 11. **The opening book for the Lichess bot**: documentation and
-    configuration only, on a small branch of its own.
-12. **The `tune` tool**, after the data tooling of milestone 8; terms it
-    is to tune that do not exist yet (king attack, king safety, mobility)
-    are added first, each with its SPRT. The reader of Lichess's
-    evaluation database and a labelled-position export come with it
-    (moved from milestone 8 on 2026-12-01), in the format it needs.
-13. **Chess960**, asked about first.
-14. **Milestone 9:** NNUE.
-15. **Milestone 10:** tablebases, optional; the maintainer is asked first.
+    configuration only, on a small branch of its own. Planned 2026-12-01:
+    see "Opening book for the Lichess bot (step 11)".
+12. **Release 0.3.0** (the maintainer, 2026-12-01): everything since
+    0.2.0 (the speed-ups, the small search items, the KI-16 fix,
+    pondering, milestone 8 and the bot's book), prepared with
+    `/release-prep` as [RELEASING.md](RELEASING.md) says. Its main work is
+    measurement, run by the maintainer: a rating against the ladder,
+    complete games in cutechess-cli, and `UCI_Elo` calibrated again
+    (KI-8: the calibration predates the small search items). The Lichess
+    bot then moves to 0.3.0 with its book.
+13. **After 0.3.0, the maintainer chooses** among the three below, with
+    0.3.0 as the measured baseline for every gain:
+    - **The `tune` tool**: terms it is to tune that do not exist yet (king
+      attack, king safety, mobility) are added first, each with its SPRT.
+      The reader of Lichess's evaluation database and a labelled-position
+      export come with it (moved from milestone 8 on 2026-12-01), in the
+      format it needs. Moved after 0.3.0 so that its gains are measured
+      apart from the search's.
+    - **Chess960**, asked about first: castling rules, perft against the
+      published numbers, and Chess960 challenges for the bot.
+    - **Milestone 9:** NNUE.
+14. **Milestone 10:** tablebases, optional; the maintainer is asked first.
 
 An in-engine book reader is not scheduled: only if the maintainer asks.
 KI-14 is proposed for after steps 7 and 8, with the strength measured
@@ -1610,7 +1623,7 @@ deterministic, so it registers no new `rng` stream.
 
 1. Scope: the book, the opening EPDs and the puzzle suite. The reader
    of Lichess's evaluation database and a labelled-position export move
-   to the `tune` tool (step 12 of the order of work), which will define
+   to the `tune` tool (step 13 of the order of work, after 0.3.0), which will define
    their format; nothing uses them before it.
 2. The SAN writer and the EPD writer go in the engine crate, beside its
    SAN reader and `epd.rs`; PGN, Polyglot and the Lichess formats go in
@@ -1676,6 +1689,41 @@ Chess960 and NNUE.
   games after it, games without tags are told apart, a stray `}` and a
   null move are refused, `openings` has a cap, and four tests were made
   to check what their rows say.
+
+## Opening book for the Lichess bot (step 11)
+
+Branch `task/bot-book`, started 2026-12-01 from `main`: documentation
+and configuration only, no book file committed. The book is built with
+`vyvrael-data book` (milestone 8) and read by lichess-bot through its
+own `engine.polyglot` settings; the engine itself has no book.
+
+**Decisions** (the maintainer, 2026-12-01):
+
+1. The book is built on the Windows workstation (32 GB of memory), with
+   the official zstd command-line tool installed there by the
+   maintainer (`winget install --id Meta.Zstandard --exact`, version
+   1.6.0), and copied to the Linux machine by hand.
+2. The first book is built from `lichess_db_standard_rated_2026-10.pgn.zst`
+   (30,982,323,881 bytes, 95,395,628 games), downloaded once, checked
+   against Lichess's `sha256sums.txt`, with milestone 8's default filter
+   and settings; first a trial on part of it (`--max-games`), then the
+   whole month.
+
+lichess-bot's settings, as its `config.yml.default` at the pinned commit
+`06f4f10` has them (read 2026-12-01): `engine.polyglot` with `enabled`,
+`book.standard` (a list of files), `min_weight`, `selection`
+(`weighted_random`, `uniform_random` or `best_move`), `max_depth` (the
+bot's own moves, not plies) and `normalization` (`none`, `sum`, `max`).
+
+- [x] Plan the chunks (this checklist).
+- [x] Download and check the game file; build a trial book, then the
+  month's book; look at a few positions with `book-probe`.
+- [x] `docs(lichess)`: how the book is built, copied and configured
+  (`engine.polyglot` values), how it is rebuilt, and that it changes
+  nothing in the engine or its strength measures.
+- [x] `docs(data)`: the game file and the book as artefacts in DATA.md,
+  with the checksum, the exact command and the manifest.
+- [x] A review, the merge into `main`, and the report.
 
 ## After 0.2.0: KI-12 and KI-10
 

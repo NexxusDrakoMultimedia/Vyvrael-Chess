@@ -108,6 +108,14 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   games and lichess-bot's matchmaking. The branding and the maintainer's
   open choices (time controls, variants, humans or bots) still come first.
   Decided by the maintainer on 2026-12-01; see `docs/LICHESS.md`.
+- **The Lichess bot can open from a book instead of `Variety`.**
+  `docs/LICHESS.md`, "The opening book", says how to build a Polyglot
+  book from a month of Lichess games with `vyvrael-data book`, copy it to
+  the Linux machine and turn it on in lichess-bot's `engine: polyglot:`
+  settings (`weighted_random`, `max_depth: 10`, an absolute path); with
+  the book on, `Variety` is taken out of the bot's options, so the book
+  varies its openings and the engine plays at full strength (the
+  maintainer's choice, 2026-12-01). The engine is unchanged.
 - **`search::weakened_move` and `search::varied_move` take a deadline
   cell** (`Option<&DeadlineCell>`, after `stop`), so that a deadline set
   while they run reaches them; `None` keeps them as they were.
