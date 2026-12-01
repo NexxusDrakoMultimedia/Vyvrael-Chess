@@ -1723,7 +1723,7 @@ bot's own moves, not plies) and `normalization` (`none`, `sum`, `max`).
   nothing in the engine or its strength measures.
 - [x] `docs(data)`: the game file and the book as artefacts in DATA.md,
   with the checksum, the exact command and the manifest.
-- [ ] A review, the merge into `main`, and the report.
+- [x] A review, the merge into `main`, and the report.
 
 ## After 0.2.0: KI-12 and KI-10
 
