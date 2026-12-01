@@ -277,9 +277,18 @@ pinned commit: the book is asked for both colours (it is chosen by
 variant, not by colour); a book move is played without asking the engine,
 so the engine does not search or ponder on that move; and a missing or
 unreadable book file raises an error in the function that reads it, which
-does not catch or log it. **So check the path before setting `enabled:
-true`.** What happens to the game after that error is not known: the code
-that calls that function was not read.
+does not catch or log it. Nothing above it catches the error either
+(read in `lib/lichess_bot.py` and `lib/lichess.py`): `play_game` is
+retried with growing pauses for up to ten minutes, each retry failing
+again at the bot's move and logged only at debug level, and lichess-bot
+then logs `Game ended due to error`. The bot makes no move meanwhile, so
+it loses on time, or the game is aborted when it fails on its first
+move, and so in every game, which also breaks "No constant aborting".
+lichess-bot does not check the path when it starts. **So check the path
+before setting `enabled: true`**, for example with
+`ls -l /home/USER/.local/share/vyvrael-tools/books/vyvrael-lichess-2026-10.bin`
+on the Linux machine, and stop the bot at once if a game shows no move
+from it.
 
 ### Upgrading the bot to a new release
 
@@ -301,9 +310,10 @@ that calls that function was not read.
 
 ### What could not be verified
 
-- The key names above were read on 2026-11-20 from `config.yml.default` of
-  the pinned lichess-bot commit
-  (`06f4f10b5a5a70549b9fc5f8f759a532723b5dab`). **If you install another
+- The key names above were read from `config.yml.default` of the pinned
+  lichess-bot commit (`06f4f10b5a5a70549b9fc5f8f759a532723b5dab`): those
+  of the checklist on 2026-11-20, those under `engine: polyglot:` ("The
+  opening book") on 2026-12-01. **If you install another
   version, read its `config.yml.default` and use its names.**
 - The settings above have played clean games under lichess-bot since
   2026-11-20 (see [lichess-history.md](lichess-history.md)). How

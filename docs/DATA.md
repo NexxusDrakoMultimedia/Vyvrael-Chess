@@ -59,7 +59,7 @@ where it lives locally.
 | File(s) and size | `vyvrael-lichess-2026-10.bin`, 25,700,784 bytes: 1,606,299 entries for 967,560 positions; its manifest `vyvrael-lichess-2026-10.bin.manifest.txt` beside it |
 | Checksum | SHA-256 `5311cc30e0735685a7399de5dd6dc5165fc5b5afcc514d3b5f2082c32879a466` |
 | Local path | Outside the repository, under the tools' prefix: `books/`. On the Linux machine, where lichess-bot reads it by an absolute path (see [LICHESS.md](LICHESS.md), "The opening book") |
-| Processing | `zstd -dc lichess_db_standard_rated_2026-10.pgn.zst \| vyvrael-data book - --out vyvrael-lichess-2026-10.bin --max-entries 120000000`, with the default filter and settings. No randomness is involved: the same games give the same file. A trial on the first 200,000 games kept (`--max-games 200000`, 3,138,504 games read, 37,663 positions) came first, and agreed with the whole month on the first moves |
+| Processing | `zstd -dc lichess_db_standard_rated_2026-10.pgn.zst \| vyvrael-data book - --out C:\Users\<user>\.local\share\vyvrael-tools\books\vyvrael-lichess-2026-10.bin --max-entries 120000000` (the user name replaced by `<user>`), with the default filter and settings. No randomness is involved: the same games give the same file. A trial on the first 200,000 games kept (`--max-games 200000`, 3,138,504 games read, 37,663 positions) came first, and agreed with the whole month on the first moves |
 | Used for | The Lichess bot's first moves, through lichess-bot's `engine: polyglot:` settings; nothing in the engine reads it |
 
 The book's manifest, as written:
@@ -121,7 +121,7 @@ the default `--max-entries` of 30,000,000, hence the raised limit.
 | Processing | exact command, arguments and seed |
 | Used for | what in the project depends on it |
 
-## Licence checked, not yet fetched
+## Licence checked, fetched only as listed under "Artefacts in use"
 
 ### Lichess open database (games and puzzles)
 
