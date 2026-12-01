@@ -22,7 +22,7 @@ use super::ordering::{
 };
 use super::{
     Bound, DRAW, INFINITY, Limits, MATE, MATE_BOUND, MAX_PLY, SearchStats, TranspositionTable,
-    fifty_moves_reached, insufficient_material, is_repetition, mated_in, moves_to_mate,
+    fifty_moves_reached, insufficient_material, is_repetition, mate_in, mated_in, moves_to_mate,
 };
 use crate::attacks::knight_attacks;
 use crate::board::{Color, Move, MoveKind, PieceKind, Position, Square};
@@ -168,6 +168,14 @@ pub struct Search<'a> {
     /// How many positions were searched a ply deeper for it in this
     /// search. For the tests.
     extended: u64,
+    /// Whether the search running is the check of a mate (see
+    /// [`Search::check_mate`]): nothing is reduced or pruned on a guess,
+    /// the table orders moves but settles nothing, and lines that cannot
+    /// beat a mate already in the window are cut at once.
+    checking_mate: bool,
+    /// How many mates were checked in this search, and how many of them
+    /// the check made shorter. For the tests.
+    mate_checks: (u64, u64),
 }
 
 /// Counts of null-move pruning in one search.
@@ -348,6 +356,8 @@ impl<'a> Search<'a> {
             iir_reductions: 0,
             check_extensions: true,
             extended: 0,
+            checking_mate: false,
+            mate_checks: (0, 0),
         }
     }
 
@@ -479,8 +489,11 @@ impl<'a> Search<'a> {
     /// static evaluation of the root position as its score; [`Search::was_stopped`] is true and
     /// nothing is reported. A later iteration that a limit interrupts
     /// is thrown away. The search also ends early once it has found a
-    /// forced mate that fits inside the depth just searched, because
-    /// searching deeper cannot find a shorter one.
+    /// forced mate that fits inside the depth just searched and a search
+    /// of that depth with no reductions or pruning on a guess (see
+    /// [`Search::check_mate`]) agrees: searching deeper cannot find a
+    /// shorter one. Where the check finds a shorter mate, that one is
+    /// reported for the same depth and taken instead.
     ///
     /// Each call is a new search: the node count and the stopped state start
     /// afresh, so one `Search` can be used for move after move.
@@ -517,20 +530,41 @@ impl<'a> Search<'a> {
                 best = best.or(Some(outcome));
                 break;
             }
-            report(&Report {
-                depth,
-                seldepth: self.seldepth(),
-                score: outcome.score,
-                nodes: self.nodes,
-                elapsed: start.elapsed(),
-                hashfull: self.table.as_deref().map(TranspositionTable::hashfull),
-                pv: outcome.pv.clone(),
-            });
+            let mut outcome = outcome;
+            let mut reporting = |outcome: &Outcome, searcher: &Search| {
+                report(&Report {
+                    depth,
+                    seldepth: searcher.seldepth(),
+                    score: outcome.score,
+                    nodes: searcher.nodes,
+                    elapsed: start.elapsed(),
+                    hashfull: searcher.table.as_deref().map(TranspositionTable::hashfull),
+                    pv: outcome.pv.clone(),
+                });
+            };
+            reporting(&outcome, self);
             let nothing_to_search = outcome.best_move.is_none();
-            // A mate score counts plies from the root; within `depth` it was
-            // found by the full-width search and is taken as the shortest
-            // there is. Reductions can hide a shorter one (known issue KI-16).
-            let mate_found = MATE - outcome.score.abs() <= depth as Score;
+            // A mate score counts plies from the root. A mate within `depth`
+            // would be the shortest there is if the search were full width,
+            // but reductions and pruning can hide a shorter one, so it is
+            // checked by a search that has neither before it is believed.
+            let mut mate_found = !nothing_to_search && MATE - outcome.score.abs() <= depth as Score;
+            if mate_found {
+                let checked = self.check_mate(pos, depth);
+                if self.stopped {
+                    // The check was cut short: the mate seen stands.
+                    best = Some(outcome);
+                    break;
+                }
+                if checked.score != outcome.score {
+                    self.mate_checks.1 += 1;
+                    outcome = checked;
+                    reporting(&outcome, self);
+                }
+                // The check is exact within `depth`: if what it found is
+                // still a mate there, that mate is the shortest.
+                mate_found = MATE - outcome.score.abs() <= depth as Score;
+            }
             // The mate that was asked for (`Limits::mate`), however deep
             // the search had to look to see it.
             let mate_wanted = self.limits.mate.is_some_and(|within| {
@@ -544,6 +578,46 @@ impl<'a> Search<'a> {
         }
         self.shield = Shield::Nothing;
         best.expect("the first iteration names a move or has none to search")
+    }
+
+    /// The check of a mate that an iteration of [`Search::iterate`] found
+    /// within `depth`: `pos` searched to `depth` once more, with the whole
+    /// window, nothing reduced (internal iterative reduction, late move
+    /// reductions) and nothing pruned on a guess (the null move, reverse
+    /// futility pruning), and the table ordering moves without settling
+    /// any, since what it holds was found by the searches that did prune.
+    /// Such a search sees every line to `depth`, so its value is exact
+    /// there: a mate it finds within `depth` is the shortest (known issue
+    /// KI-16 was that the iteration's own mate was taken as the shortest).
+    ///
+    /// Only lines that could still beat the best mate in the window are
+    /// searched (mate distance pruning, see [`Search::negamax`]), so once
+    /// the first move has shown the mate again the rest is quick.
+    ///
+    /// The limits apply; if one cuts the check short,
+    /// [`Search::was_stopped`] is true and the outcome means nothing.
+    fn check_mate(&mut self, pos: &Position, depth: u32) -> Outcome {
+        self.mate_checks.0 += 1;
+        let saved = (
+            self.shield,
+            self.iir,
+            self.reductions,
+            self.null_moves,
+            self.futility,
+        );
+        self.shield = Shield::Nothing;
+        (self.iir, self.reductions, self.null_moves, self.futility) = (false, false, false, false);
+        self.checking_mate = true;
+        let outcome = self.search_root(pos, depth, -INFINITY, INFINITY);
+        self.checking_mate = false;
+        (
+            self.shield,
+            self.iir,
+            self.reductions,
+            self.null_moves,
+            self.futility,
+        ) = saved;
+        outcome
     }
 
     /// Whether `pos` is drawn by rule, so that searching it is pointless:
@@ -584,6 +658,7 @@ impl<'a> Search<'a> {
         self.futile = 0;
         self.iir_reductions = 0;
         self.extended = 0;
+        self.mate_checks = (0, 0);
     }
 
     /// What the current or most recent search has counted: cutoffs, how
@@ -860,6 +935,20 @@ impl<'a> Search<'a> {
         }
         self.nodes += 1;
 
+        // Mate distance pruning, only while checking a mate (see
+        // `check_mate`), so that the search that plays is unchanged: from
+        // here the best there is is to mate on the next ply, the worst to
+        // be mated now. If the window lies outside that, no line from here
+        // can matter.
+        let mut beta = beta;
+        if self.checking_mate {
+            alpha = alpha.max(mated_in(ply));
+            beta = beta.min(mate_in(ply + 1));
+            if alpha >= beta {
+                return alpha;
+            }
+        }
+
         // Has this position been searched at least this deep before? Then
         // what was found may settle it: its value, or a bound on the value
         // that already lies outside the window.
@@ -875,7 +964,12 @@ impl<'a> Search<'a> {
             // Whatever the depth it was found at, the move that was best
             // before is the one to try first now.
             table_move = known.best;
-            if known.depth >= depth && pos.halfmove_clock() < FIFTY_MOVE_GUARD {
+            // Never while checking a mate: what the table holds may come
+            // from a pruned search.
+            if known.depth >= depth
+                && pos.halfmove_clock() < FIFTY_MOVE_GUARD
+                && !self.checking_mate
+            {
                 let settles = match known.bound {
                     Bound::Exact => true,
                     Bound::Lower => known.score >= beta,
@@ -3267,11 +3361,12 @@ mod tests {
     ///
     /// The first four stop by depth 3, where nothing is deep enough to be
     /// reduced (from depth 4), so score and move are the same too. The last
-    /// three are searched deeper and positions are reduced on the way, and
-    /// there the mate can be longer: from `DEEP_QUEEN_MATE` the search with
-    /// it stops at a mate in 4, where the one without finds the mate in 3,
-    /// because a reduction kept the shorter line from being seen until the
-    /// longer mate fitted inside the depth (known issue KI-16).
+    /// three are searched deeper and positions are reduced on the way; the
+    /// score is still the same, because a mate is checked by a search with
+    /// no reductions before deepening stops (from `DEEP_QUEEN_MATE` a
+    /// reduction hides the mate in 3 until a mate in 4 fits inside the
+    /// depth, known issue KI-16), though the move can be another mate as
+    /// short.
     #[test]
     fn internal_iterative_reduction_still_finds_the_mates() {
         for (text, depth) in [
@@ -3292,10 +3387,85 @@ mod tests {
         ] {
             let [(with, _, reduced), (without, _, _)] = with_and_without_iir(text, depth);
             assert!(crate::search::is_mate_score(without.score), "{text}");
-            assert!(crate::search::is_mate_score(with.score), "{text}");
-            assert_eq!(with.score > 0, without.score > 0, "{text}");
+            assert_eq!(with.score, without.score, "{text}");
             assert!(reduced > 0, "{text}: nothing was reduced");
         }
+    }
+
+    /// Known issue KI-16: from `DEEP_QUEEN_MATE`, deepening with a table
+    /// and internal iterative reduction first finds a mate in 4 inside the
+    /// depth, because a reduction hid the mate in 3. The check of the mate
+    /// finds the mate in 3, and the search ends there.
+    #[test]
+    fn the_shortest_mate_is_found_though_a_reduction_hid_it() {
+        let mut table = TranspositionTable::new(1).unwrap();
+        let mut reports = Vec::new();
+        let mut searcher = Search::new(&HandCrafted)
+            .with_limits(Limits::depth(20))
+            .with_table(&mut table);
+        let outcome = searcher.iterate(&fen(DEEP_QUEEN_MATE), &mut |report| {
+            reports.push(report.score);
+        });
+        assert_eq!(outcome.score, mate_in(5), "mate in 3");
+        assert!(searcher.iir_reductions > 0);
+        let (checks, shorter) = searcher.mate_checks;
+        assert_eq!((checks, shorter), (1, 1), "one check, and it was shorter");
+        // The longer mate was reported first, then the check's.
+        assert_eq!(&reports[reports.len() - 2..], &[mate_in(7), mate_in(5)]);
+        assert!(!searcher.was_stopped());
+    }
+
+    /// A mate the check confirms is kept as the iteration found it, move
+    /// and all, and reported once.
+    #[test]
+    fn a_confirmed_mate_is_kept_and_reported_once() {
+        for text in [
+            "7k/8/8/8/8/8/R7/1R4K1 w - - 0 1",
+            "7k/1R6/8/8/8/8/R7/6K1 b - - 0 1",
+            "3q2k1/5ppp/8/8/Q7/8/6K1/4R3 w - - 0 1",
+        ] {
+            let (outcome, reports, _) = iterate(text, Limits::depth(12));
+            let last = reports.last().unwrap();
+            assert_eq!(last.score, outcome.score, "{text}");
+            assert_eq!(last.pv.first(), outcome.best_move.as_ref(), "{text}");
+            let depths: Vec<u32> = reports.iter().map(|report| report.depth).collect();
+            let mut unique = depths.clone();
+            unique.dedup();
+            assert_eq!(depths, unique, "{text}: one report a depth");
+        }
+    }
+
+    /// The check of a mate is cut short by a limit like any search, and
+    /// the mate the iteration found stands.
+    #[test]
+    fn a_stopped_check_keeps_the_mate_seen() {
+        let mut table = TranspositionTable::new(1).unwrap();
+        let mut seen = Vec::new();
+        // Run once to learn how many nodes the iterations take before the
+        // check, then stop a few nodes into the check.
+        let mut probe = Search::new(&HandCrafted)
+            .with_limits(Limits::depth(20))
+            .with_table(&mut table);
+        let mut before_check = 0;
+        probe.iterate(&fen(DEEP_QUEEN_MATE), &mut |report| {
+            // The iteration whose mate fits inside its depth: the check
+            // follows it.
+            if report.score == mate_in(7) && report.depth >= 7 && before_check == 0 {
+                before_check = report.nodes;
+            }
+        });
+        assert!(before_check > 0);
+        let mut table = TranspositionTable::new(1).unwrap();
+        let mut searcher = Search::new(&HandCrafted)
+            .with_limits(Limits::nodes(before_check + 10))
+            .with_table(&mut table);
+        let outcome = searcher.iterate(&fen(DEEP_QUEEN_MATE), &mut |report| {
+            seen.push(report.score);
+        });
+        assert!(searcher.was_stopped());
+        assert_eq!(searcher.mate_checks, (1, 0));
+        assert_eq!(outcome.score, mate_in(7), "the mate in 4 stands");
+        assert_eq!(seen.last(), Some(&mate_in(7)));
     }
 
     /// Each condition of the check extension.
