@@ -1644,7 +1644,7 @@ Chess960 and NNUE.
   stays an error. Strict parsing stays the default. Fixes KI-2.
 - [x] `test(board)`: fuzz the repair mode against strict parsing.
 - [x] `feat(suite)`: `suite --repair` reads inconsistent FENs.
-- [ ] `feat(movegen)`: write moves in SAN (`to_san`), checked by a round
+- [x] `feat(movegen)`: write moves in SAN (`to_san`), checked by a round
   trip through the SAN reader.
 - [ ] `feat(epd)`: write EPD records, checked by a round trip.
 - [ ] `refactor(data)`: `vyvrael-data` a library and CLI on the engine

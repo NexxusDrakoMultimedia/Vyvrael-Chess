@@ -16,6 +16,10 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   square that no double pawn push explains, are dropped instead of
   refused, and the repairs are reported; every other problem is still an
   error. `Position::from_fen` stays strict and unchanged.
+- **`movegen::to_san`:** writes a legal move in standard algebraic
+  notation as game scores do (`Nbd2`, `exd8=Q+`, `O-O`, `Ra8#`), with as
+  little of the origin as tells it apart; `find_san_move` reads it back
+  as the same move.
 - **`vyvrael suite --repair`**, with `EpdRecord::parse_repaired`,
   `suite::run_repaired` and `suite::solve_repaired`: a suite's positions
   are read in the repair mode, each repaired line says what was dropped,
