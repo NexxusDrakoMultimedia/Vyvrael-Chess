@@ -6,6 +6,7 @@
 //! See `docs/ARCHITECTURE.md` ("Search") for the design.
 
 mod draw;
+mod history;
 mod limits;
 mod negamax;
 mod ordering;
@@ -17,7 +18,7 @@ mod variety;
 mod weaken;
 
 pub use draw::{fifty_moves_reached, insufficient_material, is_repetition};
-pub use limits::Limits;
+pub use limits::{DeadlineCell, Limits, earlier_deadline};
 pub use negamax::{Outcome, Report, Search};
 pub use score::{
     DRAW, INFINITY, MATE, MATE_BOUND, MAX_PLY, is_mate_score, mate_in, mated_in, moves_to_mate,
@@ -26,6 +27,7 @@ pub use see::{exchange_value, see};
 pub use stats::{SearchStats, per_mille, stats_lines};
 pub use tt::{Bound, Entry, TranspositionTable};
 pub use variety::{
-    VARIETY_FULL_MOVES, VARIETY_MAX, Varied, split_limits, varied_move, variety_applies,
+    VARIETY_FULL_MOVES, VARIETY_MAX, Varied, split_deadline, split_limits, varied_move,
+    variety_applies,
 };
 pub use weaken::{ELO_DEFAULT, ELO_MAX, ELO_MIN, Weakened, Weakening, weakened_move};

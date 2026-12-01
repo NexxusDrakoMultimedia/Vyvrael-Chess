@@ -21,6 +21,7 @@ param(
     [string] $Beta,
     [string] $Rounds,
     [string] $Tc = '10+0.1',
+    [string] $Nodes,
     [string] $Hash = '64',
     [string] $Concurrency,
     [string] $Openings,
@@ -70,6 +71,9 @@ Options:
   -Rounds N           rounds to play; in sprt the cap after which the test
                       stops undecided (required)
   -Tc TC              time control (default 10+0.1)
+  -Nodes N            a fixed N nodes a move and no clock, in place of -Tc
+                      (sprt and h2h only); -Concurrency may then go up to
+                      the logical processors
   -Hash MB            hash size for every engine (default 64)
   -Concurrency N      games at once (or CONCURRENCY; default: physical
                       cores minus two, at least one)
@@ -162,6 +166,23 @@ function Get-PhysicalCores {
     }
 }
 
+# Hardware threads; 0 if it cannot be told. Only -Nodes uses it.
+function Get-LogicalProcessors {
+    # LOGICAL_PROCESSORS gives the count where it cannot be detected.
+    $given = Get-Setting 'LOGICAL_PROCESSORS'
+    if ($given) {
+        if (-not (Test-Whole $given)) { Die "LOGICAL_PROCESSORS must be a whole number, got '$given'" }
+        return [int] $given
+    }
+    try {
+        $sum = (Get-CimInstance Win32_Processor -ErrorAction Stop |
+            Measure-Object -Property NumberOfLogicalProcessors -Sum).Sum
+        return [int] $sum
+    } catch {
+        return 0
+    }
+}
+
 if ($Help -or $Mode -in @('help', '--help', '-h')) {
     Write-Output $usage
     exit 0
@@ -225,6 +246,18 @@ $Rounds = [string] [long] $Rounds
 $Hash = [string] [long] $Hash
 if ($Tc -notmatch '^[0-9./:+]+$') {
     Die "-Tc '$Tc' does not look like a time control (for example 10+0.1)"
+}
+if ($Nodes) {
+    if ($Mode -notin @('sprt', 'h2h')) {
+        Die '-Nodes is for sprt and h2h modes, where both engines are Vyvrael builds; other engines may not keep to a node limit'
+    }
+    if ($PSBoundParameters.ContainsKey('Tc')) {
+        Die '-Tc and -Nodes cannot be used together: -Nodes replaces the clock'
+    }
+    if (-not (Test-Whole $Nodes) -or [long] $Nodes -le 0) {
+        Die "-Nodes must be a whole number above zero, got '$Nodes'"
+    }
+    $Nodes = [string] [long] $Nodes
 }
 if ($Seed -and -not (Test-Whole $Seed)) { Die "-Seed must be a whole number, got '$Seed'" }
 if ($Label -and $Label -notmatch '^[A-Za-z0-9._-]+$') {
@@ -421,7 +454,14 @@ if (-not (Test-Whole $Concurrency) -or [long] $Concurrency -le 0) {
     Die "-Concurrency must be a whole number above zero, got '$Concurrency'"
 }
 $Concurrency = [string] [long] $Concurrency
-if ($cores -gt 0 -and [long] $Concurrency -gt $cores) {
+if ($Nodes) {
+    # No clock: games that share a core only take longer, so the ceiling
+    # is the hardware threads.
+    $logical = Get-LogicalProcessors
+    if ($logical -gt 0 -and [long] $Concurrency -gt $logical) {
+        Die "-Concurrency $Concurrency is more than the $logical logical processors of this machine"
+    }
+} elseif ($cores -gt 0 -and [long] $Concurrency -gt $cores) {
     Die "-Concurrency $Concurrency is more than the $cores physical cores of this machine; games would steal time from each other"
 }
 
@@ -485,7 +525,8 @@ if ($Mode -eq 'roundrobin') {
         $arguments += @('-engine', "name=$BaseName", "cmd=$Base") + $buildOptions + $baseExtra
     }
 }
-$arguments += @('-each', "tc=$Tc", "option.Hash=$Hash",
+if ($Nodes) { $limit = @('tc=inf', "nodes=$Nodes") } else { $limit = @("tc=$Tc") }
+$arguments += @('-each') + $limit + @("option.Hash=$Hash",
     '-openings', "file=$Openings", 'format=epd', 'order=random',
     '-games', '2', '-repeat', '-rounds', $Rounds,
     '-resign', 'movecount=3', 'score=700', 'twosided=true',
@@ -573,19 +614,21 @@ $enginesLine = 'engines:    no engine list used'
 if ($enginesCopy) { $enginesLine = "engines:    $EnginesJson (copied to $enginesCopy)" }
 
 $version = (Invoke-Tool $Cutechess @('-version') | Select-Object -First 1)
+$hostLine = "host cores: $cores physical, $Concurrency games at once"
+if ($Nodes) { $hostLine = "host cores: $cores physical, $logical logical, $Concurrency games at once" }
 $lines = @(
     'Vyvrael match run notes',
     "mode:       $Mode",
     "started:    $(Get-Now)",
     "repository: $repository",
     $enginesLine,
-    "host cores: $cores physical, $Concurrency games at once",
+    $hostLine,
     "cutechess:  $version",
     "openings:   $Openings",
-    "pgn:        $pgn",
-    '',
-    'engines (name, file, SHA-256):'
+    "pgn:        $pgn"
 )
+if ($Nodes) { $lines += "limit:      $Nodes nodes a move, no clock" }
+$lines += @('', 'engines (name, file, SHA-256):')
 if ($Mode -eq 'roundrobin') {
     foreach ($pair in $buildList) {
         $lines += @("  $($pair[0])", "    $($pair[1])", "    $(Get-Digest $pair[1])")

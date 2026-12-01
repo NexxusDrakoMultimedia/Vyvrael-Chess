@@ -6,9 +6,11 @@
 //!
 //! Two threads take part. The one that calls [`Engine::handle`] reads the
 //! GUI's commands; `go` starts the search on a second thread, so that
-//! `stop`, `isready` and `quit` are answered while the engine thinks. They
-//! share the output (one line at a time, flushed) and a flag that ends the
-//! search.
+//! `stop`, `ponderhit`, `isready` and `quit` are answered while the engine
+//! thinks. They share the output (one line at a time, flushed), the
+//! transposition table, a flag that ends the search, a flag that holds its
+//! answer (`hold`) and, for a ponder search, the deadlines `ponderhit`
+//! sets.
 
 use std::io::{self, BufRead, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,16 +19,17 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use super::{
-    Button, Command, GoParams, HASH_DEFAULT, Options, bestmove_line, info_line, limits_for, parse,
+    Button, Command, GoParams, HASH_DEFAULT, Options, bestmove_line, bestmove_ponder_line,
+    info_line, limits_for, parse,
 };
 use crate::attacks::rook_attacks;
-use crate::board::{Bitboard, Move, Position, Square};
+use crate::board::{Bitboard, Color, Move, Position, Square};
 use crate::eval::{self, default_evaluator};
 use crate::movegen::find_legal_move;
 use crate::rng::{Rng, entropy_seed, stream};
 use crate::search::{
-    Limits, Outcome, Report, Search, TranspositionTable, Weakening, split_limits, stats_lines,
-    varied_move, variety_applies, weakened_move,
+    DeadlineCell, Limits, Outcome, Report, Search, TranspositionTable, Weakening, split_deadline,
+    split_limits, stats_lines, varied_move, variety_applies, weakened_move,
 };
 use crate::{ENGINE_AUTHOR, ENGINE_NAME, ENGINE_VERSION};
 
@@ -59,6 +62,26 @@ fn send_block(out: &Output, lines: &[String]) {
     let _ = out.flush();
 }
 
+/// What `ponderhit` needs to give a running ponder search its clock: the
+/// `go ponder` it was started by and the deadlines it reads.
+struct Pondering {
+    /// The parameters of the `go ponder`, clocks included.
+    params: GoParams,
+    /// The side to move in the position pondered on.
+    side: Color,
+    /// `Move Overhead` as it was at the `go ponder`.
+    overhead: Duration,
+    /// Whether `Variety` applies, which gives the ordinary search part of
+    /// the time and its checks the rest.
+    varying: bool,
+    /// The ordinary (full-strength) search's deadline: two thirds of the
+    /// time when `varying`, else the whole of it.
+    search: Arc<DeadlineCell>,
+    /// The deadline of the checks of a varied move, and of a weakened
+    /// search: the whole of the time.
+    checks: Arc<DeadlineCell>,
+}
+
 /// A UCI engine: feed it lines with [`Engine::handle`].
 pub struct Engine {
     out: Output,
@@ -69,12 +92,19 @@ pub struct Engine {
     history: Vec<u64>,
     /// Raised to end the running search.
     stop: Arc<AtomicBool>,
+    /// While raised, the search thread holds its `bestmove` back after the
+    /// search ends, until `stop`. Shared, so that the command thread can
+    /// release it while the search runs.
+    hold: Arc<AtomicBool>,
+    /// The running ponder search, until `ponderhit` gives it its clock or
+    /// it ends.
+    pondering: Option<Pondering>,
     /// The search thread, if a `go` has been given. It may have finished.
     worker: Option<JoinHandle<()>>,
     /// Whether the running search may never end by itself: it reports only
-    /// when told to stop (`go infinite`), or when it has found the mate it
-    /// was sent for and nothing else limits it. [`Engine::wait`] stops
-    /// such a search.
+    /// when told to stop (`go infinite`, or `go ponder` until `ponderhit`),
+    /// or when it has found the mate it was sent for and nothing else
+    /// limits it. [`Engine::wait`] stops such a search.
     until_stopped: bool,
     /// The values of the UCI options.
     options: Options,
@@ -111,6 +141,8 @@ impl Engine {
             position: Position::startpos(),
             history: Vec::new(),
             stop: Arc::new(AtomicBool::new(false)),
+            hold: Arc::new(AtomicBool::new(false)),
+            pondering: None,
             worker: None,
             until_stopped: false,
             options: Options::default(),
@@ -216,6 +248,7 @@ impl Engine {
             Command::Position { fen, moves } => self.set_position(fen.as_deref(), &moves),
             Command::Go(params) => self.go(&params),
             Command::Stop => self.end_search(),
+            Command::PonderHit => self.ponder_hit(),
             Command::SetOption { name, value } => {
                 // An option applies from the next search on; a running one
                 // keeps the values it started with. So does a button: the
@@ -244,7 +277,8 @@ impl Engine {
     }
 
     /// Waits for the running search to finish by itself and report. A
-    /// search that only reports when stopped (`go infinite`) is stopped.
+    /// search that only reports when stopped (`go infinite`, `go ponder`
+    /// before `ponderhit`, or a search for nothing but a mate) is stopped.
     /// Used when the input ends without `quit`, so that a script piping
     /// commands in still gets its `bestmove`.
     pub fn wait(&mut self) {
@@ -298,6 +332,38 @@ impl Engine {
             self.say("info string the search ended unexpectedly");
         }
         self.until_stopped = false;
+        self.pondering = None;
+    }
+
+    /// `ponderhit`: the move pondered on was played. The ponder search goes
+    /// on, now with the time a plain `go` with the same parameters would
+    /// get at this moment, counted from now: `Move Overhead` still covers
+    /// the delay of the messages. A search that a plain `go` would also
+    /// hold until `stop` (`infinite`, or no limit at all: no clock,
+    /// `movetime`, `depth`, `nodes` or `mate`) still answers only at
+    /// `stop`; one that is already over answers at once.
+    fn ponder_hit(&mut self) {
+        let Some(pondering) = self.pondering.take() else {
+            self.say("info string ponderhit: no ponder search; ignored");
+            return;
+        };
+        let hit = Instant::now();
+        let limits = limits_for(&pondering.params, pondering.side, hit, pondering.overhead);
+        if let Some(deadline) = limits.deadline {
+            let search = if pondering.varying {
+                split_deadline(deadline, hit)
+            } else {
+                deadline
+            };
+            pondering.search.set(Some(search));
+            pondering.checks.set(Some(deadline));
+        }
+        // The deadlines are set before the answer is released (Release, and
+        // the search thread reads `hold` with Acquire).
+        let until_stopped = pondering.params.infinite || limits == Limits::NONE;
+        let endless = limits.depth.is_none() && limits.nodes.is_none() && limits.deadline.is_none();
+        self.hold.store(until_stopped, Ordering::Release);
+        self.until_stopped = until_stopped || endless;
     }
 
     /// `position`: sets up the position and plays the moves, each of which
@@ -404,22 +470,37 @@ impl Engine {
         self.fit_table();
         let table = Arc::clone(&self.table);
         self.stop.store(false, Ordering::Relaxed);
-        let limits = limits_for(
+        let mut limits = limits_for(
             params,
             self.position.side_to_move(),
             Instant::now(),
             self.options.move_overhead(),
         );
-        // With nothing to end it, a search is `infinite` in all but name.
-        let until_stopped = params.infinite || limits == Limits::NONE;
+        // A ponder search runs on the opponent's time: no clock until
+        // `ponderhit`. Depth, nodes, `mate` and `searchmoves` still apply.
+        if params.ponder {
+            limits.deadline = None;
+        }
+        // With nothing to end it, a search is `infinite` in all but name;
+        // a ponder search may never answer before `ponderhit` or `stop`.
+        let until_stopped = params.infinite || params.ponder || limits == Limits::NONE;
         // A search with nothing but a mate to find answers when it finds
         // it, which may be never: at the end of the input it is stopped
         // like an infinite one.
         let endless = limits.depth.is_none() && limits.nodes.is_none() && limits.deadline.is_none();
         let root_moves = self.root_moves(&params.searchmoves);
+        // A ponder search reads its deadlines from two cells, which
+        // `ponderhit` sets; any other search has none.
+        let cells = params
+            .ponder
+            .then(|| (Arc::new(DeadlineCell::new()), Arc::new(DeadlineCell::new())));
+        let search_cell = cells.as_ref().map(|(search, _)| Arc::clone(search));
+        let check_cell = cells.as_ref().map(|(_, checks)| Arc::clone(checks));
 
         let out = Arc::clone(&self.out);
         let stop = Arc::clone(&self.stop);
+        self.hold.store(until_stopped, Ordering::Release);
+        let hold = Arc::clone(&self.hold);
         let position = self.position.clone();
         let history = self.history.clone();
         // Full strength touches the generator only when `Variety` applies
@@ -443,6 +524,11 @@ impl Engine {
         let varying = !self.options.limit_strength
             && root_moves.is_empty()
             && variety_applies(&self.position, variety);
+        // With `Ponder` on, a full-strength answer names the reply its
+        // line expects; a weakened one names none, nor one while `Variety`
+        // applies, so that a GUI does not ponder on moves chosen with
+        // noise (the maintainer's decision for pondering).
+        let name_reply = self.options.ponder && !self.options.limit_strength && !varying;
         let (search_limits, check_limits) = if varying {
             split_limits(limits, Instant::now())
         } else {
@@ -460,6 +546,9 @@ impl Engine {
                         .with_root_moves(&root_moves)
                         .with_stop_flag(&stop)
                         .with_table(&mut table);
+                    if let Some(cell) = search_cell.as_deref() {
+                        search = search.with_deadline_cell(cell);
+                    }
                     let started = Instant::now();
                     let mut reached = 0;
                     let mut reached_seldepth = 0;
@@ -490,6 +579,7 @@ impl Engine {
                                 variety,
                                 check_limits,
                                 &stop,
+                                check_cell.as_deref(),
                                 &mut rng,
                             );
                             match (varied, outcome.best_move) {
@@ -541,6 +631,7 @@ impl Engine {
                         weakening,
                         limits,
                         &stop,
+                        check_cell.as_deref(),
                         &mut rng,
                     );
                     send(
@@ -565,11 +656,21 @@ impl Engine {
                 }
             };
             // The protocol forbids answering an infinite search before
-            // `stop`, even when there is nothing left to search.
-            while until_stopped && !stop.load(Ordering::Relaxed) {
+            // `stop`, or a ponder search before `ponderhit` or `stop`, even
+            // when there is nothing left to search. `ponderhit` may lower
+            // `hold` while this waits.
+            while hold.load(Ordering::Acquire) && !stop.load(Ordering::Relaxed) {
                 thread::sleep(Duration::from_millis(1));
             }
-            send(&out, &bestmove_line(outcome.best_move));
+            // The second move of the line, when the line starts with the
+            // move played.
+            let reply = match outcome.pv.as_slice() {
+                [first, second, ..] if name_reply && Some(*first) == outcome.best_move => {
+                    Some(*second)
+                }
+                _ => None,
+            };
+            send(&out, &bestmove_ponder_line(outcome.best_move, reply));
         };
         let spawned = thread::Builder::new()
             .name("search".to_string())
@@ -579,6 +680,14 @@ impl Engine {
             Ok(worker) => {
                 self.worker = Some(worker);
                 self.until_stopped = until_stopped || endless;
+                self.pondering = cells.map(|(search, checks)| Pondering {
+                    params: params.clone(),
+                    side: self.position.side_to_move(),
+                    overhead: self.options.move_overhead(),
+                    varying,
+                    search,
+                    checks,
+                });
             }
             Err(problem) => {
                 self.say(&format!(
@@ -981,6 +1090,7 @@ mod tests {
                 Weakening::for_elo(crate::search::ELO_DEFAULT),
                 Limits::NONE,
                 &stop,
+                None,
                 &mut rng,
             );
             let lines = weakened(seed, &[GO]);
@@ -1192,7 +1302,7 @@ mod tests {
         let (outcome, nodes) = direct(crate::board::START_FEN, 3);
         assert_eq!(lines.len(), 4, "{lines:?}");
         // The selective depths: quiescence goes deeper than the search.
-        for (line, (depth, seldepth)) in lines.iter().zip([(1, 1), (2, 4), (3, 6)]) {
+        for (line, (depth, seldepth)) in lines.iter().zip([(1, 1), (2, 4), (3, 8)]) {
             assert!(
                 line.starts_with(&format!("info depth {depth} seldepth {seldepth} score cp ")),
                 "{line}"
@@ -1297,11 +1407,11 @@ mod tests {
         assert_eq!(shown.len(), plain.len() + 6, "{shown:?}");
         assert_eq!(shown[..3], plain[..3]);
         assert_eq!(shown[3], "info string stats depth 1 nodes 21");
-        assert_eq!(shown[4], "info string stats depth 2 nodes 76 ebf 3.61");
-        assert_eq!(shown[5], "info string stats depth 3 nodes 649 ebf 8.53");
+        assert_eq!(shown[4], "info string stats depth 2 nodes 74 ebf 3.52");
+        assert_eq!(shown[5], "info string stats depth 3 nodes 574 ebf 7.75");
         assert!(shown[6].starts_with("info string stats cutoffs "));
         assert!(shown[7].starts_with("info string stats qnodes "));
-        assert!(shown[7].contains(" of 746 ("));
+        assert!(shown[7].contains(" of 669 ("));
         assert!(shown[8].starts_with("info string stats table probes "));
         assert_eq!(shown[9], plain[3]);
         assert!(shown[9].starts_with("bestmove "));
@@ -1549,11 +1659,11 @@ mod tests {
                 );
                 // The last `info` line is for the move played.
                 // It keeps the selective depth of the search's last
-                // iteration (6, as the third line of the plain search says).
-                assert!(plain[2].starts_with("info depth 3 seldepth 6 "));
+                // iteration (8, as the third line of the plain search says).
+                assert!(plain[2].starts_with("info depth 3 seldepth 8 "));
                 let last_info = &lines[lines.len() - 2];
                 assert!(
-                    last_info.starts_with(&format!("info depth 3 seldepth 6 score cp {score} "))
+                    last_info.starts_with(&format!("info depth 3 seldepth 8 score cp {score} "))
                         && last_info.ends_with(&format!(" pv {played}")),
                     "{last_info}"
                 );
@@ -1747,7 +1857,7 @@ mod tests {
         let lines = session(&["position fen 7k/8/8/8/8/8/R7/1R4K1 w - - 0 1", "go depth 5"]);
         // Proven at depth 3, where the search stops by itself.
         assert_eq!(lines.len(), 4, "{lines:?}");
-        assert!(lines[2].starts_with("info depth 3 seldepth 4 score mate 2 "));
+        assert!(lines[2].starts_with("info depth 3 seldepth 6 score mate 2 "));
     }
 
     /// `go searchmoves` restricts the search to the moves named: the
@@ -1874,6 +1984,340 @@ mod tests {
         engine.handle("stop");
         assert_eq!(captured.lines().last().unwrap(), "bestmove a1a8");
         assert_eq!(best_moves(&captured), 1);
+    }
+
+    /// A ponder search holds its answer until `stop`, even when the search
+    /// itself is over (a depth limit, a mate), and answers other commands
+    /// meanwhile; `stop` gives exactly one `bestmove`.
+    #[test]
+    fn go_ponder_answers_only_when_stopped() {
+        let (mut engine, captured) = engine();
+        engine.handle("position fen 6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1");
+        engine.handle("go ponder depth 1");
+        wait_for_output(&captured);
+        thread::sleep(Duration::from_millis(50));
+        assert_eq!(best_moves(&captured), 0, "{:?}", captured.lines());
+        engine.handle("isready");
+        assert_eq!(captured.lines().last().unwrap(), "readyok");
+        engine.handle("stop");
+        assert_eq!(captured.lines().last().unwrap(), "bestmove a1a8");
+        assert_eq!(best_moves(&captured), 1);
+    }
+
+    /// Waits up to ten seconds for a line starting with `prefix`.
+    fn wait_for_line(captured: &Captured, prefix: &str) {
+        let started = Instant::now();
+        while !captured.lines().iter().any(|line| line.starts_with(prefix)) {
+            assert!(
+                started.elapsed() < Duration::from_secs(10),
+                "no `{prefix}` line: {:?}",
+                captured.lines()
+            );
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// A ponder search ignores the clock it is sent. With a millisecond
+    /// left a plain `go` searches the first depth only (and a weakened one
+    /// its first pass); a ponder search goes on past it, to depth 5 at full
+    /// strength and through every pass of the strongest weakening, and
+    /// still waits for `stop`.
+    #[test]
+    fn go_ponder_runs_without_the_clock() {
+        let (mut engine, captured) = engine();
+        engine.handle("go ponder wtime 1 btime 1");
+        wait_for_line(&captured, "info depth 5 ");
+        assert_eq!(best_moves(&captured), 0, "{:?}", captured.lines());
+        engine.handle("stop");
+        assert_eq!(best_moves(&captured), 1, "{:?}", captured.lines());
+
+        let deepest = Weakening::for_elo(ELO_MAX).depth;
+        assert!(deepest >= 2, "{deepest}");
+        let (mut engine, captured) = self::engine();
+        engine.handle("setoption name UCI_LimitStrength value true");
+        engine.handle(&format!("setoption name UCI_Elo value {ELO_MAX}"));
+        engine.handle("go ponder wtime 1 btime 1");
+        // A weakened search reports once, when its passes are over.
+        wait_for_output(&captured);
+        assert!(
+            captured.lines()[0].starts_with(&format!("info depth {deepest} ")),
+            "{:?}",
+            captured.lines()
+        );
+        thread::sleep(Duration::from_millis(20));
+        assert_eq!(best_moves(&captured), 0, "{:?}", captured.lines());
+        engine.handle("stop");
+        assert_eq!(best_moves(&captured), 1, "{:?}", captured.lines());
+    }
+
+    /// Whatever ends a ponder search ends it with one `bestmove`: a new
+    /// `go` (whose own search then answers), `position`, `ucinewgame`,
+    /// `quit` and the end of the input.
+    #[test]
+    fn every_way_out_of_pondering_answers_once() {
+        let ends: [&[&str]; 4] = [
+            &["go depth 1"],
+            &["position startpos moves e2e4"],
+            &["ucinewgame"],
+            &["quit"],
+        ];
+        for end in ends {
+            let (mut engine, captured) = engine();
+            engine.handle("go ponder");
+            thread::sleep(Duration::from_millis(20));
+            for line in end {
+                engine.handle(line);
+            }
+            engine.wait();
+            let expected = if end[0].starts_with("go") { 2 } else { 1 };
+            assert_eq!(best_moves(&captured), expected, "{end:?}");
+        }
+        let (mut engine, captured) = engine();
+        engine.handle("go ponder depth 2");
+        engine.wait();
+        assert_eq!(best_moves(&captured), 1, "end of input");
+    }
+
+    /// Waits up to five seconds for the engine's next `bestmove`, the
+    /// `count`th in all.
+    fn wait_for_best_move(captured: &Captured, count: usize) {
+        let started = Instant::now();
+        while best_moves(captured) < count {
+            assert!(
+                started.elapsed() < Duration::from_secs(5),
+                "{:?}",
+                captured.lines()
+            );
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// At `ponderhit` the clock starts: the search gets the time a plain
+    /// `go` with the same parameters would, counted from the `ponderhit`.
+    /// Counted from the `go`, 300 ms of a 400 ms move would be gone.
+    #[test]
+    fn ponderhit_starts_the_clock_then() {
+        let (mut engine, captured) = engine();
+        engine.handle(&format!("position fen {KIWIPETE}"));
+        engine.handle("go ponder movetime 400");
+        thread::sleep(Duration::from_millis(300));
+        assert_eq!(best_moves(&captured), 0);
+        let hit = Instant::now();
+        engine.handle("ponderhit");
+        wait_for_best_move(&captured, 1);
+        // 400 ms less the 30 ms of `Move Overhead`, less some slack.
+        let took = hit.elapsed();
+        assert!(took >= Duration::from_millis(300), "{took:?}");
+        engine.wait();
+        assert_eq!(best_moves(&captured), 1);
+    }
+
+    /// A ponder search that is already over answers at `ponderhit` at once.
+    #[test]
+    fn ponderhit_after_the_search_is_over_answers_at_once() {
+        let (mut engine, captured) = engine();
+        engine.handle("position fen 6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1");
+        engine.handle("go ponder depth 1 wtime 60000 btime 60000");
+        wait_for_output(&captured);
+        thread::sleep(Duration::from_millis(50));
+        assert_eq!(best_moves(&captured), 0);
+        engine.handle("ponderhit");
+        wait_for_best_move(&captured, 1);
+        assert_eq!(captured.lines().last().unwrap(), "bestmove a1a8");
+    }
+
+    /// A ponder search that a plain `go` would not hold (a depth, node or
+    /// mate limit, with no clock) answers by itself after `ponderhit`,
+    /// without `stop`.
+    #[test]
+    fn ponderhit_releases_a_search_with_any_limit() {
+        for go in [
+            "go ponder depth 2",
+            "go ponder nodes 5000",
+            "go ponder mate 1",
+        ] {
+            let (mut engine, captured) = engine();
+            engine.handle("position fen 6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1");
+            engine.handle(go);
+            wait_for_output(&captured);
+            thread::sleep(Duration::from_millis(50));
+            assert_eq!(best_moves(&captured), 0, "{go}");
+            engine.handle("ponderhit");
+            wait_for_best_move(&captured, 1);
+            assert_eq!(captured.lines().last().unwrap(), "bestmove a1a8", "{go}");
+        }
+    }
+
+    /// With `infinite`, or nothing at all to end it, the search still
+    /// answers only at `stop` after `ponderhit`.
+    #[test]
+    fn ponderhit_keeps_an_endless_search_held() {
+        for go in [
+            "go ponder infinite",
+            "go ponder",
+            "go ponder infinite wtime 100",
+        ] {
+            let (mut engine, captured) = engine();
+            engine.handle("position fen 6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1");
+            engine.handle(go);
+            wait_for_output(&captured);
+            engine.handle("ponderhit");
+            thread::sleep(Duration::from_millis(50));
+            assert_eq!(best_moves(&captured), 0, "{go}");
+            engine.handle("stop");
+            assert_eq!(best_moves(&captured), 1, "{go}");
+        }
+    }
+
+    /// `ponderhit` with no ponder search running is reported and changes
+    /// nothing: with no search, during an ordinary one, after `stop`, and a
+    /// second time.
+    #[test]
+    fn ponderhit_without_a_ponder_search_is_reported() {
+        const IGNORED: &str = "info string ponderhit: no ponder search; ignored";
+        let (mut engine, captured) = engine();
+        engine.handle("ponderhit");
+        assert_eq!(captured.lines(), [IGNORED]);
+
+        let (mut engine, captured) = self::engine();
+        engine.handle("go infinite");
+        engine.handle("ponderhit");
+        assert!(captured.lines().contains(&IGNORED.to_string()));
+        thread::sleep(Duration::from_millis(20));
+        assert_eq!(best_moves(&captured), 0);
+        engine.handle("stop");
+        assert_eq!(best_moves(&captured), 1);
+
+        let (mut engine, captured) = self::engine();
+        engine.handle("go ponder");
+        engine.handle("stop");
+        engine.handle("ponderhit");
+        assert_eq!(captured.lines().last().unwrap(), IGNORED);
+        assert_eq!(best_moves(&captured), 1);
+
+        let (mut engine, captured) = self::engine();
+        engine.handle("go ponder movetime 50");
+        engine.handle("ponderhit");
+        engine.handle("ponderhit");
+        engine.wait();
+        assert!(captured.lines().contains(&IGNORED.to_string()));
+        assert_eq!(best_moves(&captured), 1);
+    }
+
+    /// After `ponderhit` a weakened search and a varied one answer once,
+    /// without `stop`. The varied search has no depth limit, so it answers
+    /// only because the clock `ponderhit` starts reaches it. That the
+    /// weakened passes and the checks of a varied move read a deadline cell
+    /// is tested in `search::weaken` and `search::variety`; this test does
+    /// not time them.
+    #[test]
+    fn ponderhit_reaches_weakened_and_varied_searches() {
+        for option in [
+            "setoption name UCI_LimitStrength value true",
+            "setoption name Variety value 100",
+        ] {
+            let (mut engine, captured) = engine();
+            engine.handle(option);
+            engine.handle("go ponder movetime 200");
+            thread::sleep(Duration::from_millis(50));
+            assert_eq!(best_moves(&captured), 0, "{option}");
+            engine.handle("ponderhit");
+            wait_for_best_move(&captured, 1);
+            engine.wait();
+            assert_eq!(best_moves(&captured), 1, "{option}");
+        }
+    }
+
+    /// With `Ponder` on, a full-strength answer names the reply its line
+    /// expects: the second move of the line, legal after the first, with
+    /// every `info` line as without it. Off (the default) the answer is as
+    /// it always was, and a weakened answer names none.
+    #[test]
+    fn ponder_names_the_expected_reply() {
+        let (outcome, _) = direct(crate::board::START_FEN, 3);
+        let plain = played(&["go depth 3"]);
+        assert_eq!(plain.last().unwrap(), &bestmove_line(outcome.best_move));
+        let named = played(&["setoption name Ponder value true", "go depth 3"]);
+        let [first, second, ..] = outcome.pv.as_slice() else {
+            panic!("a line of two moves at least: {:?}", outcome.pv);
+        };
+        assert_eq!(
+            named.last().unwrap(),
+            &format!("bestmove {first} ponder {second}")
+        );
+        assert_eq!(named[..named.len() - 1], plain[..plain.len() - 1]);
+        let mut pos = Position::startpos();
+        let _undo = pos.make_move(*first);
+        assert!(find_legal_move(&pos, &second.to_string()).is_some());
+        let weak = played(&[
+            "setoption name Ponder value true",
+            "setoption name UCI_LimitStrength value true",
+            "go depth 3",
+        ]);
+        assert!(weak.last().unwrap().starts_with("bestmove "));
+        assert!(!weak.last().unwrap().contains(" ponder "), "{weak:?}");
+    }
+
+    /// While `Variety` applies (the first twelve full moves) no reply is
+    /// named, whether the move played is the best one or not; after it, a
+    /// reply is named again.
+    #[test]
+    fn ponder_names_no_reply_while_variety_applies() {
+        // Black's queen on g5 hangs: only taking it is within 1 cp of the
+        // best, so `Variety` keeps the best move, whose line has a reply.
+        // From the start position `Variety` 100 often plays another move.
+        let hanging_queen = "position fen             r3k2r/p1pp1pb1/bn2pnp1/3PN1q1/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
+        for (variety, position) in [(1, hanging_queen), (100, "position startpos")] {
+            for seed in 1..=5 {
+                let early = played(&[
+                    &format!("setoption name Seed value {seed}"),
+                    &format!("setoption name Variety value {variety}"),
+                    "setoption name Ponder value true",
+                    position,
+                    "go depth 3",
+                ]);
+                assert!(early.last().unwrap().starts_with("bestmove "));
+                assert!(
+                    !early.last().unwrap().contains(" ponder "),
+                    "{variety} {early:?}"
+                );
+            }
+        }
+        // The same capture is named with its reply without `Variety`.
+        let plain = played(&[
+            "setoption name Ponder value true",
+            hanging_queen,
+            "go depth 3",
+        ]);
+        assert!(
+            plain.last().unwrap().starts_with("bestmove d2g5 ponder "),
+            "{plain:?}"
+        );
+        // Perft position 6 at move 20, where `Variety` no longer applies.
+        let late_position = format!("position fen {MIDDLEGAME} w - - 0 20");
+        let late = played(&[
+            "setoption name Variety value 100",
+            "setoption name Ponder value true",
+            &late_position,
+            "go depth 3",
+        ]);
+        assert!(late.last().unwrap().contains(" ponder "), "{late:?}");
+    }
+
+    /// A full-strength ponder search draws no random numbers either.
+    #[test]
+    fn pondering_does_not_draw_random_numbers() {
+        for seed in 1..=3 {
+            let seed_option = format!("setoption name Seed value {seed}");
+            let after_pondering = played(&[
+                &seed_option,
+                "go ponder depth 2",
+                "setoption name UCI_LimitStrength value true",
+                GO,
+            ]);
+            let alone = weakened(seed, &[GO]);
+            assert_eq!(after_pondering.last(), alone.last(), "seed {seed}");
+        }
     }
 
     #[test]

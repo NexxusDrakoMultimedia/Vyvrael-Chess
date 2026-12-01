@@ -27,8 +27,12 @@ generation, hand-crafted evaluation, search core, UCI, strength testing,
 search heuristics), queued task 1 (the options `Seed` and `Variety`, and
 `bench`) and the preparation for milestone 7 (search statistics, a
 test-suite runner, more fuzzing, small UCI additions) are complete and
-merged; since 0.2.0 a very long first search depth can be interrupted
-(known issue KI-10, fixed).** The engine plays chess: it speaks UCI, so it can be used in a
+merged. Since 0.2.0 a very long first search depth can be interrupted
+(known issue KI-10, fixed), queued task 2 (benchmark and speed-up) is
+merged, the pass over the small search items is complete and merged,
+and the search ends on the shortest mate (known issue KI-16, fixed).
+Pondering (`go ponder`, `ponderhit` and the option `Ponder`) is complete
+and merged.** The engine plays chess: it speaks UCI, so it can be used in a
 GUI and in match tools. Milestone 7 gave the search a transposition
 table, move ordering (the table's move, captures by what they win,
 killer moves), null-move pruning, late move reductions and reverse
@@ -36,7 +40,17 @@ futility pruning, each accepted by an SPRT against the search before
 it. On the project's own opponent ladder it finished 19th of 44 engines,
 well above 0.1.0 and its alphas, which played in the same round robin:
 an ordering rather than an Elo, in
-[docs/testing/results-0.2.0.md](docs/testing/results-0.2.0.md). See [docs/ROADMAP.md](docs/ROADMAP.md) for the milestone plan
+[docs/testing/results-0.2.0.md](docs/testing/results-0.2.0.md). Queued
+task 2 then made the search about 55% faster without changing the moves
+it plays at a fixed depth; at 10+0.1 that scored 59% against 0.2.0 over
+400 games, a comparison of two builds rather than a rating
+([docs/testing/results-dev-9087760.md](docs/testing/results-dev-9087760.md)).
+The small search items then added the history heuristic, principal
+variation search, aspiration windows, delta pruning in the quiescence
+search, internal iterative reduction and check extensions, each
+accepted by an SPRT; together they scored +218 ± 43 Elo against the
+search before them at 10+0.1, again a comparison of two builds and not
+a rating. See [docs/ROADMAP.md](docs/ROADMAP.md) for the milestone plan
 and [CHANGELOG.md](CHANGELOG.md) for what has landed.
 
 ## Build and run
@@ -75,10 +89,11 @@ is in [docs/UCI.md](docs/UCI.md).
 
 - **GUI** (Cute Chess, Arena, En Croissant, Banksia, ...): add
   `target/release/vyvrael` as a UCI engine.
-- **lichess-bot:** set `engine.name` to the binary name and
-  `engine.protocol` to `uci` in `config.yml`.
+- **lichess-bot:** set `engine.name` to the binary name,
+  `engine.protocol` to `uci` and `engine.ponder` as
+  [docs/LICHESS.md](docs/LICHESS.md) says, in `config.yml`.
 
-Options of its own, besides `Hash`, `Clear Hash`, `Threads`,
+Options of its own, besides `Hash`, `Clear Hash`, `Threads`, `Ponder`,
 `UCI_LimitStrength`, `UCI_Elo`, `UCI_ShowWDL` and `Move Overhead`:
 
 - **`SearchStats`** (off by default): a diagnostic that sends a search's

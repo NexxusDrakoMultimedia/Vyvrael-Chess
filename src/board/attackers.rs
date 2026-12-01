@@ -86,7 +86,7 @@ mod tests {
     fn with_the_other_side_to_move(text: &str) -> Position {
         let mut pos = fen(text);
         pos.side_to_move = pos.side_to_move.flip();
-        pos.hash = pos.compute_hash();
+        pos.rehash();
         assert!(pos.is_consistent());
         pos
     }

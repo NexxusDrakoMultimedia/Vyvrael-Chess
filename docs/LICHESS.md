@@ -162,8 +162,14 @@ lichess-bot is installed or set up afresh.
     the account in tournaments or pools by any other means.
 11. **Point it at the engine.** Under `engine:`, check that `dir:` and
     `name:` (set by the installer in step 7) lead to the release binary,
-    keep `protocol: "uci"`, and set `ponder: false`
-    (Vyvræl does not ponder; the default is `true`).
+    keep `protocol: "uci"`, and set `ponder:` for the release in place.
+    Up to 0.2.0 Vyvræl does not ponder: set `ponder: false` (the default
+    is `true`). From the first release that ponders, `ponder: true` lets
+    the bot think on its opponent's time; lichess-bot (through
+    python-chess) then sets the option `Ponder` itself, so do not list
+    `Ponder` under `uci_options:`. Turn it on only once that release has
+    passed the real games of "Pondering in real games" in
+    [TESTING.md](TESTING.md).
 12. **Set the engine options.** Under `engine: uci_options:`, keep only
     options Vyvræl offers: `Move Overhead: 100`, `Threads: 1`, `Hash: 64`,
     and, from 0.1.0-alpha.2 on, `Variety: 10`. Delete `SyzygyPath`, which

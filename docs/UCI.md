@@ -24,15 +24,16 @@ option name UCI_Elo type spin default 1080 min 720 max 1670
 option name Move Overhead type spin default 30 min 0 max 5000
 option name UCI_ShowWDL type check default false
 option name SearchStats type check default false
+option name Ponder type check default false
 option name Clear Hash type button
-info string rng seed 1463767669 (system entropy)
+info string rng seed 2137594356 (system entropy)
 uciok
 position startpos moves e2e4 e7e5
 go depth 3
-info depth 1 seldepth 3 score cp 40 nodes 32 nps 1700000 hashfull 0 time 0 pv d2d4
-info depth 2 seldepth 7 score cp 3 nodes 173 nps 2506726 hashfull 0 time 0 pv d2d4 b8c6
-info depth 3 seldepth 7 score cp 37 nodes 1502 nps 3714847 hashfull 1 time 0 pv d2d4 d7d5 g1f3
-bestmove d2d4
+info depth 1 seldepth 3 score cp 40 nodes 32 nps 1777777 hashfull 0 time 0 pv d2d4
+info depth 2 seldepth 7 score cp 3 nodes 171 nps 2164556 hashfull 0 time 0 pv d2d4 b8c6
+info depth 3 seldepth 11 score cp 37 nodes 1966 nps 4714628 hashfull 1 time 0 pv b1c3 b8c6 g1f3
+bestmove b1c3
 quit
 ```
 
@@ -68,6 +69,7 @@ package name needs one.
 | `position [startpos \| fen <fen>] [moves ...]` | implemented | Ends any running search first (it reports its `bestmove`). Sets up the position and plays the listed moves. See "Bad input" below. The positions passed through become the game history, which the search uses to see repetitions. |
 | `go` | implemented | Starts a search on its own thread and finishes with `bestmove`. Parameters below. A `go` sent while a search is running ends that search first (it reports its `bestmove`), then starts the new one. |
 | `stop` | implemented | Ends the search as soon as possible; the search then prints `bestmove`. Without a search running it does nothing. The first depth is finished first, unless it is a very long one (see "The first depth" below). |
+| `ponderhit` | implemented | The move the engine pondered on (`go ponder`) was played. The ponder search goes on, now with the time a plain `go` with the same parameters would get at this moment, counted from the `ponderhit` (`Move Overhead` still covers the delay of the messages); the time spent pondering is not taken from it. A ponder search that is already over answers at once; one that a plain `go` would also hold until `stop` (`infinite`, or no limit at all: no clock, `movetime`, `depth`, `nodes` or `mate`) still answers only at `stop`. Without a ponder search it is reported with `info string ponderhit: no ponder search; ignored`. |
 | `setoption name <name> [value <value>]` | implemented | Sets one of the options below. An unknown name is reported with `info string`. |
 | `quit` | implemented | Ends any search (which reports its `bestmove`) and exits. |
 
@@ -99,7 +101,7 @@ info string key: <16 hexadecimal digits>
 info string checkers: -
 ```
 
-Not offered: `debug`, `register`, `ponderhit`. They are answered with
+Not offered: `debug`, `register`. They are answered with
 `info string unknown command: <line>`, which echoes the line.
 
 ### `go` parameters
@@ -111,10 +113,10 @@ Not offered: `debug`, `register`, `ponderhit`. They are answered with
 | `movetime` | implemented | Think this long, less the `Move Overhead`. Takes precedence over the clocks. |
 | `depth` | implemented | Search this many plies and no deeper. Reproducible. |
 | `nodes` | implemented | Stop after about this many positions. Reproducible. The first depth is always completed, even beyond the limit, so that there is a move to play. |
-| `infinite` | implemented | Search until `stop`. The clocks are ignored. `bestmove` is sent only after `stop`, even if the search has nothing left to look at. A `go` with no parameters at all behaves the same way (also one left with none once what is not offered is ignored, such as `go ponder`). |
+| `infinite` | implemented | Search until `stop`. The clocks are ignored. `bestmove` is sent only after `stop`, even if the search has nothing left to look at. A `go` with no parameters at all behaves the same way (also one left with none once what is not offered is ignored). |
 | `searchmoves` | implemented | Search only the moves that follow, up to the next parameter: `go depth 12 searchmoves e2e4 d2d4`. The answer is the best of them. A word that is not a legal move of the position is reported with `info string` and left out; if none is left, every move is searched. A restricted search does not record the position's result in the hash table, where it would pass for the result of all moves. Not used with `UCI_LimitStrength` (said with `info string`), and `Variety` does not apply to a restricted search. |
-| `mate` | implemented | `go mate 3` searches for a mate in 3 moves or fewer for the side to move and answers as soon as an iteration shows one, however deep it had to look. It is one more limit: with `depth`, `nodes`, `movetime` or the clocks the search also ends where they say, and with none of them it goes on until that mate is found, until the search has proved a forced mate within its depth (a longer one than asked for, or one against the side to move: there is nothing more to find then, and every search ends there), or until `stop` comes. A mate that is merely seen against the side to move, or a longer one, ends nothing early. With `UCI_LimitStrength` no mate is looked for: the weakened search does its passes and answers, and a `go mate` alone does not wait for `stop`. The engine's search is selective, so it does not prove that there is no mate in that many moves. |
-| `ponder` | not offered | Ignored, as the protocol asks for unknown words. |
+| `mate` | implemented | `go mate 3` searches for a mate in 3 moves or fewer for the side to move and answers as soon as an iteration shows one, however deep it had to look. It is one more limit: with `depth`, `nodes`, `movetime` or the clocks the search also ends where they say, and with none of them it goes on until that mate is found, until the search has proved a forced mate within its depth (a longer one than asked for, or one against the side to move: every search ends there, once a search of that depth with no reductions or pruning on a guess has checked it is the shortest; where that check finds a mate in N or fewer, it is the answer), or until `stop` comes. A mate that is merely seen against the side to move, or a longer one, ends nothing early. With `UCI_LimitStrength` no mate is looked for: the weakened search does its passes and answers, and a `go mate` alone does not wait for `stop`. The engine's search is selective, so it does not prove that there is no mate in that many moves. |
+| `ponder` | implemented | Ponder: the GUI has set up the position after the move the engine expects its opponent to play, and the engine searches it on the opponent's time. The clocks and `movetime` sent with it do not limit the search; `depth`, `nodes`, `mate` and `searchmoves` do. Until `ponderhit`, `bestmove` is sent only after `stop` (or the end of the input, `quit`, `position`, `ucinewgame` or another `go`), even if the search has nothing left to look at. At `ponderhit` the clocks start (see that command); after `stop` the GUI sends the position actually reached and a new `go`. |
 
 Several limits may be combined; the search stops at whichever comes first.
 
@@ -154,12 +156,16 @@ long first depth, before and after" in [TESTING.md](TESTING.md).
   after every completed depth. `nodes` and `time` count from the start of the
   search. `seldepth` is the selective depth: how many plies from the root
   the deepest position of that iteration was, the captures played out
-  beyond the depth included. So it is usually at least the depth; it is
+  beyond the depth and the plies added for positions in check
+  included. So it is usually at least the depth; it is
   less when every line ends sooner in a draw by rule (too little material,
   a repetition, the fifty-move rule) or a mate. It is left out
   when there is none to give: the position has no legal move, or the line
   is for a weakened move (see "Limited strength"). The extra line for a
   varied move (see `Variety`) repeats that of the search's last depth.
+  A depth is reported twice when the check of a mate (see `go mate`)
+  finds a shorter mate than the one its iteration reported: the second
+  line, with the shorter mate, stands.
   `hashfull` is how full the transposition table is, in slots per
   thousand, counted over its first thousand slots. Nothing in the table
   ages yet, so the figure rises through a game and goes back to 0 at
@@ -168,7 +174,8 @@ long first depth, before and after" in [TESTING.md](TESTING.md).
   move, whose search uses no table. `score` is from the side to move's point of view; `mate n` counts
   the engine's own moves and is negative when the engine is being mated.
 - `bestmove <move>` at the end. A position with no legal move (checkmate or
-  stalemate) gives `bestmove 0000`.
+  stalemate) gives `bestmove 0000`. With `Ponder` on, `bestmove <move>
+  ponder <reply>` when the engine has a reply to expect (see `Ponder`).
 - `info string <text>` for anything the engine wants to say that is not
   part of the protocol, such as a refused command.
 
@@ -189,8 +196,9 @@ Nothing a GUI sends can make the engine play an illegal move or crash
   understood, is reported with `info string` and otherwise ignored. Words
   before the first known command are skipped, as the protocol asks.
 - When the input ends without `quit` (a script piping commands in), a
-  running search is allowed to finish and report; an infinite one is
-  stopped.
+  running search is allowed to finish and report; one that may never end
+  by itself is stopped and reports: an infinite one, one with no limit or
+  only a `mate` limit, and a ponder search before `ponderhit`.
 
 ## Options
 
@@ -209,10 +217,11 @@ search.
 | `EvalFile` | string | to be decided | planned (milestone 9) | Path to an NNUE network file. |
 | `UseNNUE` | check | to be decided | planned (milestone 9) | Select the NNUE or the hand-crafted evaluation. |
 | `UCI_LimitStrength` | check | `false` | implemented, **calibrated provisionally** | Standard UCI option. When `true`, play at the rating in `UCI_Elo` instead of full strength. When `false`, play is unchanged, down to the node count. See "Limited strength" below. |
-| `UCI_Elo` | spin | `1080` (720 to 1670) | implemented, **calibrated provisionally** | Standard UCI option. Target rating used when `UCI_LimitStrength` is `true`; ignored otherwise. A rating on the scale of the reference ladder (see "Limited strength" below), not a Lichess, CCRL or FIDE rating. The range is what the weakening was measured to cover; the mapping is fitted to thirteen measured settings, of two to six plies. Nothing can be played between 1670 and full strength, about 2,080 on the same scale (known issue KI-14). Provisional: measured for the build of 0.2.0 and measured again after queued task 2. Up to 0.1.0 the range was 1110 to 1630, on another ladder's scale. |
+| `UCI_Elo` | spin | `1080` (720 to 1670) | implemented, **calibrated provisionally** | Standard UCI option. Target rating used when `UCI_LimitStrength` is `true`; ignored otherwise. A rating on the scale of the reference ladder (see "Limited strength" below), not a Lichess, CCRL or FIDE rating. The range is what the weakening was measured to cover; the mapping is fitted to thirteen measured settings, of two to six plies. Nothing can be played between 1670 and full strength, about 2,080 on the same scale for 0.2.0 (known issue KI-14). Provisional: measured for the build of 0.2.0, with only 1670 checked again after queued task 2; the small search items changed every level, so it is not measured for the current search (known issue KI-8). Up to 0.1.0 the range was 1110 to 1630, on another ladder's scale. |
 | `Move Overhead` | spin | `30` (0 to 5000) | implemented | Milliseconds set aside for delays the engine cannot see: taken off a `movetime`, and with a clock a cap on what one move may take. See "Move Overhead" below. |
 | `UCI_ShowWDL` | check | `false` | implemented, **a model, not a measurement** | Standard UCI option. When `true`, every `info` line of a search gives `wdl <win> <draw> <loss>` after the score: chances per thousand for the side to move. See "Win, draw and loss" below. It changes nothing about the search. |
 | `SearchStats` | check | `false` | implemented, a diagnostic | When `true`, a full-strength search sends its statistics as `info string stats ...` lines just before `bestmove`: the nodes each depth took, the effective branching factor, how often the first move tried gave the cutoff, and how often the transposition table knew a position or settled it. They are explained under "Running a search by hand" in [TESTING.md](TESTING.md), where `vyvrael search --stats` prints the same lines. It changes nothing about the search, which counts these in any case; a weakened search (`UCI_LimitStrength`) sends none, and with `Variety` the checks of a varied move are not counted. Leave it off in matches: it only fills their logs. |
+| `Ponder` | check | `false` | implemented | Standard UCI option: whether the GUI may let the engine ponder. When `true`, a full-strength `bestmove` names the reply the engine expects, the second move of its line: `bestmove e2e4 ponder e7e5`, which the GUI may send back as the position of a `go ponder`. No reply is named with `UCI_LimitStrength`, while `Variety` applies (the first 12 full moves, whether or not the move played is the best one), for `0000` or when the line is one move long. `go ponder` works whatever the option says, and the option changes nothing about how time is used. The calibration of `UCI_Elo` holds with pondering off only. |
 | `SyzygyPath` | string | empty | optional (milestone 10) | Path to Syzygy tablebases, only if that milestone is approved. |
 
 Strength limiting uses randomness to weaken play, so it is governed by
@@ -262,7 +271,7 @@ strength.
 With `UCI_ShowWDL` on, an `info` line reads
 
 ```text
-info depth 3 seldepth 6 score cp 37 wdl 164 751 85 nodes 746 nps 2500000 hashfull 0 time 1 pv d2d4 d7d5 b1c3
+info depth 3 seldepth 8 score cp 37 wdl 164 751 85 nodes 669 nps 4316129 hashfull 0 time 0 pv d2d4 d7d5 b1c3
 ```
 
 **The three numbers are a model, not a measurement.** They are a fixed
@@ -301,6 +310,10 @@ scheduling the process, and for an online game the network. `Move Overhead`
 is the number of milliseconds kept back for that.
 
 - `movetime` is used less the overhead.
+- A ponder search (`go ponder`) plans no time until `ponderhit`. The time
+  is then planned as for a plain `go` with the same clocks, counted from
+  the `ponderhit`, so the overhead still covers the delay of the
+  messages. It is the `Move Overhead` that was set at the `go ponder`.
 - With a clock, the overhead caps what one move may take: never more than
   what is on the clock less the overhead. An ordinary share of the time is
   far below that cap and is not shortened, so the option matters when the
@@ -395,7 +408,8 @@ this means for a GUI:
   centipawns), plays nearly as the default of 0.1.0 (1360 then) did.
   Nothing below 720 can be played: the weakest setting already beats the
   two lowest rungs of the ladder in most games. Nothing between 1670 and
-  full strength (about 2,080 on the same scale) can be played either:
+  full strength (about 2,080 on the same scale for 0.2.0) can be played
+  either:
   deeper settings take too long a move for the way the weakened search
   works (known issue KI-14 in [ROADMAP.md](ROADMAP.md)). The six-ply
   settings were measured at 10 seconds plus 0.1 a move, where they
@@ -406,7 +420,11 @@ this means for a GUI:
   below): a setting carried over from 0.1.0 is still accepted and plays
   stronger than it did. The measurement and its limits are in
   [TESTING.md](TESTING.md), "Calibration of `UCI_Elo` (0.2.0)". It holds
-  for the build measured and is measured again after queued task 2.
+  for the build of 0.2.0; after queued task 2 only 1670 was checked again
+  (2 points from its number). The small search items changed the search
+  at every level, the weakened ones included, so the calibration is not
+  measured for the current search until it is done again (known issue
+  KI-8 in [ROADMAP.md](ROADMAP.md)).
 
 **What scale `UCI_Elo` is on.** Its numbers are ratings on the scale of the
 reference ladder, Ladder Baseline 3 (Ladder Baseline 2 up to 0.1.0), as

@@ -34,3 +34,11 @@ pext = []
 lto = true
 codegen-units = 1
 panic = "abort"
+
+# The release build with line tables, for profiling (`perf` on Linux): the
+# same code, so the same node counts, with names and lines a profiler can
+# show. Build with `cargo build --profile profiling`; the binary is in
+# target/profiling. See docs/TESTING.md, "Profiling".
+[profile.profiling]
+inherits = "release"
+debug = "line-tables-only"

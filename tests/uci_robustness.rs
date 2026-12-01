@@ -81,7 +81,7 @@ const FENS: [&str; 6] = [
 ];
 
 /// Words a command may be made of.
-const WORDS: [&str; 40] = [
+const WORDS: [&str; 41] = [
     "uci",
     "isready",
     "ucinewgame",
@@ -91,6 +91,7 @@ const WORDS: [&str; 40] = [
     "moves",
     "go",
     "stop",
+    "ponderhit",
     "setoption",
     "name",
     "value",
@@ -260,6 +261,7 @@ impl Generator {
             "UCI_Elo",
             "Move Overhead",
             "Clear Hash",
+            "Ponder",
             "Vyvr\u{e6}l",
             "hash",
             "NoSuchOption",
@@ -345,7 +347,7 @@ impl Generator {
             1 + self.below(1_000)
         ));
         for _ in 0..self.below(6) {
-            let (name, value) = match self.below(7) {
+            let (name, value) = match self.below(8) {
                 0 => ("UCI_ShowWDL", self.pick(&["true", "false"]).to_string()),
                 1 => ("SearchStats", self.pick(&["true", "false"]).to_string()),
                 2 => ("Variety", self.pick(&["0", "10", "60", "100"]).to_string()),
@@ -355,6 +357,7 @@ impl Generator {
                 ),
                 4 => ("UCI_Elo", (1_110 + self.below(521)).to_string()),
                 5 => ("Move Overhead", self.pick(&["0", "30", "100"]).to_string()),
+                6 => ("Ponder", self.pick(&["true", "false"]).to_string()),
                 _ => ("Hash", self.pick(&["1", "64"]).to_string()),
             };
             lines.push(format!("setoption name {name} value {value}"));
@@ -500,13 +503,31 @@ impl Model {
 
     /// Checks the engine's `bestmove` lines, in order, against the
     /// positions searched: a legal move of that position, or `0000` when
-    /// and only when it has none. Returns how many were real moves and how
-    /// many `0000`.
+    /// and only when it has none, and a reply named after `ponder` legal
+    /// after that move. Returns how many were real moves and how many
+    /// `0000`.
     fn check(&self, name: &str, lines: &[&str]) -> (usize, usize) {
-        let moves: Vec<&str> = lines
+        let answers: Vec<&str> = lines
             .iter()
             .filter_map(|line| line.strip_prefix("bestmove "))
             .collect();
+        let mut moves = Vec::with_capacity(answers.len());
+        for (answer, position) in answers.iter().zip(&self.searched) {
+            let Some((text, reply)) = answer.split_once(" ponder ") else {
+                moves.push(*answer);
+                continue;
+            };
+            let mv = find_legal_move(position, text);
+            assert!(mv.is_some(), "stream {name}: bestmove {answer}");
+            let mut next = position.clone();
+            let _undo = next.make_move(mv.unwrap());
+            assert!(
+                find_legal_move(&next, reply).is_some(),
+                "stream {name}: bestmove {answer}: {reply} is not a reply to {text}"
+            );
+            moves.push(text);
+        }
+        moves.extend(answers.iter().skip(moves.len()).copied());
         assert_eq!(
             moves.len(),
             self.searched.len(),
@@ -551,7 +572,8 @@ fn answer(name: &str, input: &[u8]) -> String {
 
 /// Whether a search with these limits ends by itself soon enough to be
 /// waited for. A damaged line can turn a small limit into a large one, or
-/// into none; such a search is told to stop.
+/// into none; such a search is told to stop. A `go ponder` never answers
+/// by itself; [`Engine::wait`] stops it.
 fn ends_soon(go: &GoParams) -> bool {
     let small_clock = |clock: Option<u64>| clock.is_some_and(|ms| ms <= 10_000);
     !go.infinite

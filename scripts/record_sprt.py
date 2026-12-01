@@ -105,6 +105,14 @@ def setting(command: str, pattern: str, what: str) -> str:
     return found.group(1)
 
 
+def limit(command: str) -> str:
+    """The time control of the command, or "N nodes" for a run at a fixed
+    node count with no clock (`tc=inf nodes=N`, from -Nodes or --nodes)."""
+    if re.search(r"\btc=inf\b", command):
+        return setting(command, r"\bnodes=(\d+)", "node limit") + " nodes"
+    return setting(command, r"\btc=([0-9./:+]+)", "time control")
+
+
 def read_log(lines: list[str]) -> dict[str, str]:
     """The last score, Elo and SPRT lines of a log, taken apart."""
     last = {}
@@ -162,7 +170,7 @@ def read_run(notes_path: Path, log_path: Path | None = None) -> Run:
         elo1=setting(command, r"\belo1=(-?[\d.]+)", "elo1"),
         alpha=setting(command, r"\balpha=([\d.]+)", "alpha"),
         beta=setting(command, r"\bbeta=([\d.]+)", "beta"),
-        tc=setting(command, r"\btc=([0-9./:+]+)", "time control"),
+        tc=limit(command),
         hash_mb=setting(command, r"\boption\.Hash=(\d+)", "hash size"),
         rounds=setting(command, r"-rounds\W+(\d+)", "round cap"),
         concurrency=setting(command, r"-concurrency\W+(\d+)", "number of games at once"),

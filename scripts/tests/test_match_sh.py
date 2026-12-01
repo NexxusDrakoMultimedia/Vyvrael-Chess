@@ -651,6 +651,34 @@ class MatchShTest(Fixture, unittest.TestCase):
         self.refused(self.sprt("--concurrency", "5"), "more than the 4 physical cores")
         self.refused(self.sprt("--concurrency", "0"), "--concurrency must be a whole number")
 
+    def test_a_fixed_node_count_replaces_the_clock(self):
+        env = {"VYVRAEL_LOGICAL_PROCESSORS": "8"}
+        joined = " ".join(self.command(self.sprt("--nodes", "0100000", "--concurrency", "8", env=env)))
+        self.assertIn("-each tc=inf nodes=100000 option.Hash=64", joined)
+        self.assertNotIn("10+0.1", joined)
+        self.assertIn("-concurrency 8", joined)  # above the four physical cores
+        self.refused(
+            self.sprt("--nodes", "100000", "--concurrency", "9", env=env),
+            "more than the 8 logical processors",
+        )
+        h2h = self.run_script(
+            "h2h", *self.builds(), "--rounds", "50", "--nodes", "5000", *self.common(), env=env
+        )
+        self.assertIn("-each tc=inf nodes=5000 option.Hash=64", " ".join(self.command(h2h)))
+        # Without --nodes the physical cores stay the ceiling.
+        self.refused(self.sprt("--concurrency", "8", env=env), "more than the 4 physical cores")
+
+    def test_a_node_limit_is_refused_where_it_does_not_belong(self):
+        self.refused(self.sprt("--nodes", "100000", "--tc", "5+0.05"), "--tc and --nodes cannot be used together")
+        self.refused(self.sprt("--tc", "10+0.1", "--nodes", "100000"), "--tc and --nodes cannot be used together")
+        self.refused(self.sprt("--nodes", "0"), "--nodes must be a whole number above zero")
+        self.refused(self.sprt("--nodes", "1e5"), "--nodes must be a whole number above zero")
+        self.refused(self.gauntlet("--nodes", "100000"), "--nodes is for sprt and h2h modes")
+        self.refused(
+            self.sprt("--nodes", "100000", env={"VYVRAEL_LOGICAL_PROCESSORS": "many"}),
+            "LOGICAL_PROCESSORS must be a whole number",
+        )
+
     def test_the_core_count_can_be_given(self):
         env = {"VYVRAEL_PHYSICAL_CORES": "8"}
         self.assertIn("-concurrency 6", " ".join(self.command(self.sprt(env=env))))
@@ -828,6 +856,22 @@ class MatchShRunTest(Fixture, unittest.TestCase):
             "  Vyvrael 0.1.0-a1: none\n",
             self.read(".notes.txt"),
         )
+
+    def test_notes_record_a_node_limit(self):
+        result = self.play(
+            "echo 'nothing'\n", "sprt", *self.builds(),
+            "--elo0", "0", "--elo1", "5", "--alpha", "0.05", "--beta", "0.05",
+            "--nodes", "100000", "--concurrency", "6", env={"VYVRAEL_LOGICAL_PROCESSORS": "8"},
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        notes = self.read(".notes.txt")
+        self.assertIn("host cores: 4 physical, 8 logical, 6 games at once\n", notes)
+        self.assertIn("limit:      100000 nodes a move, no clock\n\nengines (name, file, SHA-256):", notes)
+        self.assertIn("tc=inf nodes=100000", notes)
+        # Without --nodes there is no limit line.
+        shutil.rmtree(self.tmp / "matches")
+        self.assertEqual(self.sprt_run("echo 'nothing'\n").returncode, 0)
+        self.assertNotIn("limit:", self.read(".notes.txt"))
 
     def sprt_run(self, script: str, env: dict | None = None):
         bounds = ["--elo0", "0", "--elo1", "5", "--alpha", "0.05", "--beta", "0.05"]

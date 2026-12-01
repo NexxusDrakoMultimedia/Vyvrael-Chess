@@ -49,7 +49,7 @@ factor, how often the first move tried gave the cutoff, the share of the
 nodes in quiescence search and how often the transposition table knew a
 position or settled it.
 
-bench searches a fixed set of positions to a fixed depth (4 unless <depth> is
+bench searches a fixed set of positions to a fixed depth (9 unless <depth> is
 given) at full strength and prints `<nodes> nodes <nps> nps`. The node count
 is the same on every run of the same build with the same arguments; the
 speed is not. <threads> (1 only) and <hash> are accepted in the form other
@@ -538,11 +538,11 @@ total for the side to move: +0
         let lines: Vec<&str> = added.lines().collect();
         assert_eq!(lines.len(), 6, "{added}");
         assert_eq!(lines[0], "stats depth 1 nodes 21");
-        assert_eq!(lines[1], "stats depth 2 nodes 76 ebf 3.61");
-        assert_eq!(lines[2], "stats depth 3 nodes 649 ebf 8.53");
+        assert_eq!(lines[1], "stats depth 2 nodes 74 ebf 3.52");
+        assert_eq!(lines[2], "stats depth 3 nodes 574 ebf 7.75");
         assert!(lines[3].starts_with("stats cutoffs "), "{added}");
         assert!(lines[4].starts_with("stats qnodes "), "{added}");
-        assert!(lines[4].contains(" of 746 ("), "{added}");
+        assert!(lines[4].contains(" of 669 ("), "{added}");
         assert!(lines[5].starts_with("stats table probes "), "{added}");
         // The same on every run, and wherever the flag stands.
         assert_eq!(run_args(&["search", "--stats", "3"]).1, out);

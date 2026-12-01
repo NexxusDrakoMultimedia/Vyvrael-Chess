@@ -427,6 +427,35 @@ class MatchPs1Test(Fixture, unittest.TestCase):
         self.refused(self.sprt("-Concurrency", "5"), "more than the 4 physical cores")
         self.refused(self.sprt("-Concurrency", "0"), "-Concurrency must be a whole number")
 
+    def test_a_fixed_node_count_replaces_the_clock(self):
+        env = {"VYVRAEL_LOGICAL_PROCESSORS": "8"}
+        joined = " ".join(self.command(self.sprt("-Nodes", "0100000", "-Concurrency", "8", env=env)))
+        self.assertIn("-each tc=inf nodes=100000 option.Hash=64", joined)
+        self.assertNotIn("10+0.1", joined)
+        self.assertIn("-concurrency 8", joined)  # above the four physical cores
+        self.refused(
+            self.sprt("-Nodes", "100000", "-Concurrency", "9", env=env),
+            "more than the 8 logical processors",
+        )
+        h2h = self.run_script(
+            "h2h", *self.builds(), "-Rounds", "50", "-Nodes", "5000", *self.common(), env=env
+        )
+        self.assertIn("-each tc=inf nodes=5000 option.Hash=64", " ".join(self.command(h2h)))
+        # Without -Nodes the physical cores stay the ceiling.
+        self.refused(self.sprt("-Concurrency", "8", env=env), "more than the 4 physical cores")
+
+    def test_a_node_limit_is_refused_where_it_does_not_belong(self):
+        self.refused(self.sprt("-Nodes", "100000", "-Tc", "5+0.05"), "-Tc and -Nodes cannot be used together")
+        # Given explicitly, the default clock is refused too.
+        self.refused(self.sprt("-Tc", "10+0.1", "-Nodes", "100000"), "-Tc and -Nodes cannot be used together")
+        self.refused(self.sprt("-Nodes", "0"), "-Nodes must be a whole number above zero")
+        self.refused(self.sprt("-Nodes", "1e5"), "-Nodes must be a whole number above zero")
+        self.refused(self.gauntlet("-Nodes", "100000"), "-Nodes is for sprt and h2h modes")
+        self.refused(
+            self.sprt("-Nodes", "100000", env={"VYVRAEL_LOGICAL_PROCESSORS": "many"}),
+            "LOGICAL_PROCESSORS must be a whole number",
+        )
+
     def test_numbers_with_a_leading_zero_are_decimal(self):
         result = self.run_script(
             "h2h", *self.builds(), "-Rounds", "08", "-Hash", "064", "-Concurrency", "02",
@@ -747,6 +776,22 @@ class MatchPs1RunTest(Fixture, unittest.TestCase):
             "  Vyvrael 0.1.0-a1: none\n",
             self.read(".notes.txt"),
         )
+
+    def test_notes_record_a_node_limit(self):
+        result = self.play(
+            "'nothing'", "sprt", *self.builds(), *self.BOUNDS, "-Nodes", "100000",
+            "-Concurrency", "6", env={"VYVRAEL_LOGICAL_PROCESSORS": "8"},
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        notes = self.read(".notes.txt")
+        self.assertIn("host cores: 4 physical, 8 logical, 6 games at once\n", notes)
+        self.assertIn("pgn:        ", notes)
+        self.assertIn("limit:      100000 nodes a move, no clock\n\nengines (name, file, SHA-256):", notes)
+        self.assertIn("tc=inf nodes=100000", notes)
+        # Without -Nodes there is no limit line.
+        shutil.rmtree(self.tmp / "matches")
+        self.assertEqual(self.sprt_run("'nothing'").returncode, 0)
+        self.assertNotIn("limit:", self.read(".notes.txt"))
 
     def read(self, suffix: str) -> str:
         stem = "2026-01-02-sprt-Vyvrael-dev-abc1234"
