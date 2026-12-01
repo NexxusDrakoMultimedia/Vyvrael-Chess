@@ -210,7 +210,7 @@ search.
 | `EvalFile` | string | to be decided | planned (milestone 9) | Path to an NNUE network file. |
 | `UseNNUE` | check | to be decided | planned (milestone 9) | Select the NNUE or the hand-crafted evaluation. |
 | `UCI_LimitStrength` | check | `false` | implemented, **calibrated provisionally** | Standard UCI option. When `true`, play at the rating in `UCI_Elo` instead of full strength. When `false`, play is unchanged, down to the node count. See "Limited strength" below. |
-| `UCI_Elo` | spin | `1080` (720 to 1670) | implemented, **calibrated provisionally** | Standard UCI option. Target rating used when `UCI_LimitStrength` is `true`; ignored otherwise. A rating on the scale of the reference ladder (see "Limited strength" below), not a Lichess, CCRL or FIDE rating. The range is what the weakening was measured to cover; the mapping is fitted to thirteen measured settings, of two to six plies. Nothing can be played between 1670 and full strength, about 2,080 on the same scale (known issue KI-14). Provisional: measured for the build of 0.2.0 and measured again after queued task 2. Up to 0.1.0 the range was 1110 to 1630, on another ladder's scale. |
+| `UCI_Elo` | spin | `1080` (720 to 1670) | implemented, **calibrated provisionally** | Standard UCI option. Target rating used when `UCI_LimitStrength` is `true`; ignored otherwise. A rating on the scale of the reference ladder (see "Limited strength" below), not a Lichess, CCRL or FIDE rating. The range is what the weakening was measured to cover; the mapping is fitted to thirteen measured settings, of two to six plies. Nothing can be played between 1670 and full strength, about 2,080 on the same scale for 0.2.0 (known issue KI-14). Provisional: measured for the build of 0.2.0, with only 1670 checked again after queued task 2; the small search items changed every level, so it is not measured for the current search (known issue KI-8). Up to 0.1.0 the range was 1110 to 1630, on another ladder's scale. |
 | `Move Overhead` | spin | `30` (0 to 5000) | implemented | Milliseconds set aside for delays the engine cannot see: taken off a `movetime`, and with a clock a cap on what one move may take. See "Move Overhead" below. |
 | `UCI_ShowWDL` | check | `false` | implemented, **a model, not a measurement** | Standard UCI option. When `true`, every `info` line of a search gives `wdl <win> <draw> <loss>` after the score: chances per thousand for the side to move. See "Win, draw and loss" below. It changes nothing about the search. |
 | `SearchStats` | check | `false` | implemented, a diagnostic | When `true`, a full-strength search sends its statistics as `info string stats ...` lines just before `bestmove`: the nodes each depth took, the effective branching factor, how often the first move tried gave the cutoff, and how often the transposition table knew a position or settled it. They are explained under "Running a search by hand" in [TESTING.md](TESTING.md), where `vyvrael search --stats` prints the same lines. It changes nothing about the search, which counts these in any case; a weakened search (`UCI_LimitStrength`) sends none, and with `Variety` the checks of a varied move are not counted. Leave it off in matches: it only fills their logs. |
@@ -396,7 +396,8 @@ this means for a GUI:
   centipawns), plays nearly as the default of 0.1.0 (1360 then) did.
   Nothing below 720 can be played: the weakest setting already beats the
   two lowest rungs of the ladder in most games. Nothing between 1670 and
-  full strength (about 2,080 on the same scale) can be played either:
+  full strength (about 2,080 on the same scale for 0.2.0) can be played
+  either:
   deeper settings take too long a move for the way the weakened search
   works (known issue KI-14 in [ROADMAP.md](ROADMAP.md)). The six-ply
   settings were measured at 10 seconds plus 0.1 a move, where they
@@ -407,7 +408,11 @@ this means for a GUI:
   below): a setting carried over from 0.1.0 is still accepted and plays
   stronger than it did. The measurement and its limits are in
   [TESTING.md](TESTING.md), "Calibration of `UCI_Elo` (0.2.0)". It holds
-  for the build measured and is measured again after queued task 2.
+  for the build of 0.2.0; after queued task 2 only 1670 was checked again
+  (2 points from its number). The small search items changed the search
+  at every level, the weakened ones included, so the calibration is not
+  measured for the current search until it is done again (known issue
+  KI-8 in [ROADMAP.md](ROADMAP.md)).
 
 **What scale `UCI_Elo` is on.** Its numbers are ratings on the scale of the
 reference ladder, Ladder Baseline 3 (Ladder Baseline 2 up to 0.1.0), as
