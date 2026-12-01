@@ -10,3 +10,4 @@
 //! `docs/DATA.md`.
 
 pub mod cli;
+pub mod pgn;

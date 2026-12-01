@@ -1649,7 +1649,7 @@ Chess960 and NNUE.
 - [x] `feat(epd)`: write EPD records, checked by a round trip.
 - [x] `refactor(data)`: `vyvrael-data` a library and CLI on the engine
   crate.
-- [ ] `feat(data)`: tokenize PGN tag pairs and movetext.
+- [x] `feat(data)`: tokenize PGN tag pairs and movetext.
 - [ ] `feat(data)`: stream PGN games and replay them to a ply limit.
 - [ ] `test(data)`: fuzz the PGN reader with generated and mutated games.
 - [ ] `feat(data)`: filter Lichess games by their headers.

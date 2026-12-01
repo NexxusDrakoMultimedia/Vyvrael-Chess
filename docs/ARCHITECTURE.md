@@ -1239,6 +1239,29 @@ and option is listed in [UCI.md](UCI.md).
   before queued task 2, at `QUICK_DEPTH` (4). `bench_positions` runs the
   same workload over any list of positions.
 
+## Data tooling (`vyvrael-data`)
+
+The tool crate of milestone 8, a library (`vyvrael_data`) and a thin
+binary on the engine crate. It reads game collections and builds what
+the engine and its tools use from them; nothing it writes is committed.
+It uses no randomness: every selection it makes is deterministic, so the
+same input and arguments give the same output.
+
+- **Command line** (`cli.rs`): `cli::run(args, input, out, err)` returns
+  the exit status, 0, 1 for a command that could not be carried out and
+  2 for a command line that was not understood, as the engine's commands
+  do. A command given `-` for its input reads standard input, so that
+  Lichess's compressed files are piped in (`zstd -dc FILE |
+  vyvrael-data ...`).
+- **PGN** (`pgn.rs`): `parse_tag` reads a tag pair (`\"` and `\`
+  escapes); `parse_movetext` reads the main line's moves in SAN, as
+  written, and the result, passing over comments (`{...}`, `;` to the end
+  of the line, where Lichess keeps `[%eval]` and `[%clk]`), variations,
+  annotation glyphs and move numbers (`12.`, `12...`, `12.e4`). An
+  unclosed comment, unbalanced or too deep variations, a token or comment
+  over its limit (`MAX_TOKEN`, `MAX_COMMENT`, `MAX_VARIATION_DEPTH`) or
+  anything after the result is an error for that game.
+
 ## How search, evaluation and UCI fit together
 
 The UCI layer owns the current position and the option values. On `go` it
