@@ -1299,6 +1299,14 @@ same input and arguments give the same output.
   the castling rights, 8 for the en passant files, 1 for White to move).
   Constants, not randomness; their source and licence are in
   [DEPENDENCIES.md](DEPENDENCIES.md).
+- **Polyglot keys** (`polyglot.rs`): `polyglot::key` gives the key a
+  Polyglot book finds a position by. It is not the engine's own hash: each
+  piece adds `RANDOM64[64 * kind + 8 * rank + file]` with Polyglot's order
+  of kinds (black pawn 0, white pawn 1, ... white king 11), each castling
+  right its number, White to move the last; the en passant file counts
+  only when a pawn of the side to move stands beside the pawn that just
+  made the double push, whether or not the capture would be legal (the
+  engine's hash wants a legal one, so its rule must not be reused here).
 
 ## How search, evaluation and UCI fit together
 
