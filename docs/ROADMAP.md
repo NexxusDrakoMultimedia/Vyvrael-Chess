@@ -24,7 +24,7 @@ them.
 | - | KI-16: check a mate before deepening stops | `task/ki16-mate-stop` | done, merged into `main` on 2026-12-01: the check of a mate (decided 2026-12-01); SPRT [-5, 0] at 100,000 nodes a move against `b6e4f6e`: H1, 0.0 +/- 4.0 Elo in 19,601 games of near-identical play; the review's findings fixed |
 | - | Queued task 2: benchmark and speed up | `task/2-benchmark` | done, merged into `main` on 2026-11-30: the bench about 55% faster with every node count unchanged; 59.1% against 0.2.0 in 400 games at 10+0.1 ([results-dev-9087760.md](testing/results-dev-9087760.md)) |
 | - | After 0.2.0: the second half of KI-12 and the rest of KI-10 | `task/ki12-ki10` | done, merged into `main`: KI-10 fixed; the overhead change measured and dropped, KI-12 kept as an accepted limit |
-| 8 | Open data tooling | `milestone/8-data` | in progress: planned and built 2026-12-01 (see "Milestone 8: open data tooling"; KI-2 fixed); the merge to come |
+| 8 | Open data tooling | `milestone/8-data` | done, merged into `main` on 2026-12-01 (see "Milestone 8: open data tooling"; KI-2 fixed). No Lichess file has been downloaded yet: the first book and puzzle suite wait for the maintainer |
 | 9 | Neural evaluation (NNUE) | `milestone/9-nnue` | not started |
 | 10 | Endgame tablebases (optional, needs approval) | `milestone/10-tablebases` | not started |
 
@@ -71,7 +71,7 @@ What follows 0.2.0 was confirmed by the maintainer on 2026-11-29:
     builder of a Polyglot opening book from the Lichess database.
     Planned and built 2026-12-01 (KI-2 fixed by
     `Position::from_fen_repaired`): see "Milestone 8: open data tooling".
-    The merge remains.
+    Reviewed and merged on 2026-12-01.
 11. **The opening book for the Lichess bot**: documentation and
     configuration only, on a small branch of its own.
 12. **The `tune` tool**, after the data tooling of milestone 8; terms it
@@ -1668,8 +1668,12 @@ Chess960 and NNUE.
   (`puzzles`).
 - [x] `docs(data)`: the Lichess open database's licence and the book's
   procedure in DATA.md.
-- [ ] Docs drift pass, an independent review, the merge into `main`,
-  and the report.
+- [x] Docs drift pass, an independent review, the merge into `main`,
+  and the report (2026-12-01). The review's confirmed findings were
+  fixed: a damaged game inside an open comment no longer swallows the
+  games after it, games without tags are told apart, a stray `}` and a
+  null move are refused, `openings` has a cap, and four tests were made
+  to check what their rows say.
 
 ## After 0.2.0: KI-12 and KI-10
 

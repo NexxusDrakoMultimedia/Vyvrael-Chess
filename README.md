@@ -35,7 +35,7 @@ merged. Since 0.2.0 a very long first search depth can be interrupted
 merged, the pass over the small search items is complete and merged,
 and the search ends on the shortest mate (known issue KI-16, fixed).
 Pondering (`go ponder`, `ponderhit` and the option `Ponder`) is complete
-and merged, and milestone 8 (open data tooling) is complete and being
+and merged, and milestone 8 (open data tooling) is complete and
 merged: an opt-in repair mode for FENs (known issue KI-2, fixed), SAN and
 EPD writers, and `vyvrael-data`.** The engine plays chess: it speaks UCI, so it can be used in a
 GUI and in match tools. Milestone 7 gave the search a transposition
