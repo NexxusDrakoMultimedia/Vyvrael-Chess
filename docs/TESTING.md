@@ -1148,9 +1148,12 @@ With pondering both engines of a game think at once, so run half as
 many games at a time as a strength match does, rounded down (3 on the
 Windows workstation, 1 on the Linux machine). Give the opening file's
 location in `BOOK` (the `OPENINGS=` line of `install_tools.py
---openings`); the output folder `matches/` is git-ignored. `-debug`
-writes every line the engines send and receive to the log, which is
-what the checks below read.
+--openings`); the output folder `matches/` is git-ignored. `-debug
+all` writes every line the engines send and receive to the log, which
+is what the checks below read. (cutechess-cli 1.5.1 refuses `-debug`
+without a value, and `all` is the only value it takes; it also sends
+each engine `debug on`, which Vyvræl does not offer and answers with
+`info string unknown command: debug on`.)
 
 **A. Self-play at 10+0.1, both sides pondering** (100 games):
 
@@ -1164,7 +1167,7 @@ cutechess-cli \
   -resign movecount=3 score=700 twosided=true \
   -draw movenumber=34 movecount=10 score=20 \
   -recover -concurrency 3 -srand 822286742 \
-  -pgnout matches/ponder-selfplay.pgn -debug > matches/ponder-selfplay.log
+  -pgnout matches/ponder-selfplay.pgn -debug all > matches/ponder-selfplay.log
 ```
 
 On Windows, in PowerShell from the repository root:
@@ -1180,7 +1183,7 @@ cutechess-cli `
   -resign movecount=3 score=700 twosided=true `
   -draw movenumber=34 movecount=10 score=20 `
   -recover -concurrency 3 -srand 822286742 `
-  -pgnout matches\ponder-selfplay.pgn -debug > matches\ponder-selfplay.log
+  -pgnout matches\ponder-selfplay.pgn -debug all > matches\ponder-selfplay.log
 ```
 
 **B. A fast clock, for races** (100 games): the same with `tc=1+0.01`
@@ -1198,8 +1201,9 @@ ponder search has started properly, or just after it has ended.
    does not, add `option.Ponder=true` to `-each` and say so with the
    result), and both `go ponder` and `ponderhit` appear: the engines
    really pondered, and some guesses were right.
-3. Vyvræl never writes `unknown command` or `ponderhit: no ponder
-   search` in the log: every `ponderhit` reached a ponder search.
+3. Vyvræl never writes `unknown command` (other than for `debug on`)
+   or `ponderhit: no ponder search` in the log: every `ponderhit`
+   reached a ponder search.
 
 **What to record**, under a dated heading here: the commit and build,
 the machine, the games and how each ended (as in the release check's
@@ -1208,7 +1212,28 @@ tables), and from the log the number of `go ponder` commands, of
 that name a reply. In PowerShell, for example,
 `(Select-String -Path matches\ponder-selfplay.log -Pattern ': ponderhit' -SimpleMatch).Count`.
 
-**Result:** not run yet.
+**Result for `task/pondering`**, run on 2026-12-01 on the Windows
+workstation (three games at a time) with cutechess-cli 1.5.1, on the
+merge `6826e4b` (pondering with the KI-16 fix from `main`), Hash 64:
+
+| Run | Games | Mate | Draw by rule | Adjudicated | Illegal moves, crashes, stalls, time losses |
+| --- | --- | --- | --- | --- | --- |
+| Self-play at 10+0.1, both pondering | 100 | 27 | 30 | 43 | 0 |
+| Self-play at 1+0.01, both pondering | 100 | 32 | 28 | 40 | 0 |
+
+| Run | `go ponder` | `ponderhit` (hits) | `stop` after `go ponder` (misses) | Plain `go` | `bestmove` lines | Naming a reply | Stray `ponderhit` | Other unknown commands |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 10+0.1 | 11,029 | 7,605 (69.0%) | 3,424 | 4,911 | 15,940 | 13,762 (86.3%) | 0 | 0 |
+| 1+0.01 | 9,977 | 6,925 (69.4%) | 3,052 | 4,588 | 14,565 | 12,388 (85.1%) | 0 | 0 |
+
+Both pass. Cute Chess sent `setoption name Ponder value true` to every
+engine it started (200 in each run). Every `go` got exactly one
+`bestmove`, and every miss was a `stop`: hits and misses add up to the
+`go ponder` count. The only unknown command was `debug on` (200 in
+each run, from `-debug all`). Nothing was weakened or varied in these runs,
+so the `bestmove` lines naming no reply are those whose line was one
+move long (why so many are has not been looked into). The games and logs were
+not kept in the repository.
 
 ## Strength matches, SPRT and ratings
 
