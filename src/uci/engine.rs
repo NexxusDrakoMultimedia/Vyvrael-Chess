@@ -17,7 +17,8 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use super::{
-    Button, Command, GoParams, HASH_DEFAULT, Options, bestmove_line, info_line, limits_for, parse,
+    Button, Command, GoParams, HASH_DEFAULT, Options, bestmove_line, bestmove_ponder_line,
+    info_line, limits_for, parse,
 };
 use crate::attacks::rook_attacks;
 use crate::board::{Bitboard, Color, Move, Position, Square};
@@ -513,6 +514,10 @@ impl Engine {
         // here changes the search or touches the generator.
         let variety = self.options.variety;
         let show_wdl = self.options.show_wdl;
+        // With `Ponder` on, a full-strength answer names the reply its
+        // line expects; a weakened one names none, so that a GUI does not
+        // ponder on a move chosen with noise.
+        let name_reply = self.options.ponder && !self.options.limit_strength;
         let search_stats = self.options.search_stats;
         // Not with `searchmoves`: a varied move is chosen among all moves.
         let varying = !self.options.limit_strength
@@ -649,7 +654,15 @@ impl Engine {
             while hold.load(Ordering::Acquire) && !stop.load(Ordering::Relaxed) {
                 thread::sleep(Duration::from_millis(1));
             }
-            send(&out, &bestmove_line(outcome.best_move));
+            // The second move of the line, when the line starts with the
+            // move played: not after a varied move, whose line is itself.
+            let reply = match outcome.pv.as_slice() {
+                [first, second, ..] if name_reply && Some(*first) == outcome.best_move => {
+                    Some(*second)
+                }
+                _ => None,
+            };
+            send(&out, &bestmove_ponder_line(outcome.best_move, reply));
         };
         let spawned = thread::Builder::new()
             .name("search".to_string())
@@ -2151,6 +2164,36 @@ mod tests {
             engine.wait();
             assert_eq!(best_moves(&captured), 1, "{option}");
         }
+    }
+
+    /// With `Ponder` on, a full-strength answer names the reply its line
+    /// expects: the second move of the line, legal after the first, with
+    /// every `info` line as without it. Off (the default) the answer is as
+    /// it always was, and a weakened answer names none.
+    #[test]
+    fn ponder_names_the_expected_reply() {
+        let (outcome, _) = direct(crate::board::START_FEN, 3);
+        let plain = played(&["go depth 3"]);
+        assert_eq!(plain.last().unwrap(), &bestmove_line(outcome.best_move));
+        let named = played(&["setoption name Ponder value true", "go depth 3"]);
+        let [first, second, ..] = outcome.pv.as_slice() else {
+            panic!("a line of two moves at least: {:?}", outcome.pv);
+        };
+        assert_eq!(
+            named.last().unwrap(),
+            &format!("bestmove {first} ponder {second}")
+        );
+        assert_eq!(named[..named.len() - 1], plain[..plain.len() - 1]);
+        let mut pos = Position::startpos();
+        let _undo = pos.make_move(*first);
+        assert!(find_legal_move(&pos, &second.to_string()).is_some());
+        let weak = played(&[
+            "setoption name Ponder value true",
+            "setoption name UCI_LimitStrength value true",
+            "go depth 3",
+        ]);
+        assert!(weak.last().unwrap().starts_with("bestmove "));
+        assert!(!weak.last().unwrap().contains(" ponder "), "{weak:?}");
     }
 
     /// A full-strength ponder search draws no random numbers either.

@@ -15,8 +15,9 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   the clock, and answers only after `ponderhit` or `stop`. Depth, nodes,
   `mate` and `searchmoves` still limit it. At `ponderhit` the search
   goes on with the time a plain `go` would get at that moment, counted
-  from the `ponderhit`; nothing is restarted. The option `Ponder`
-  follows.
+  from the `ponderhit`; nothing is restarted. With the new option
+  `Ponder` (off by default) a full-strength answer names the reply the
+  engine expects: `bestmove X ponder Y`. Off, every line is as before.
 - **Matches at a fixed node count:** `match.ps1 -Nodes N` and `match.sh
   --nodes N` (SPRT and head to head) give every move N nodes and no
   clock, may run as many games at once as there are logical processors,

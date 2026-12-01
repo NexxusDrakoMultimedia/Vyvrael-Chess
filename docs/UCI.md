@@ -170,7 +170,8 @@ long first depth, before and after" in [TESTING.md](TESTING.md).
   move, whose search uses no table. `score` is from the side to move's point of view; `mate n` counts
   the engine's own moves and is negative when the engine is being mated.
 - `bestmove <move>` at the end. A position with no legal move (checkmate or
-  stalemate) gives `bestmove 0000`.
+  stalemate) gives `bestmove 0000`. With `Ponder` on, `bestmove <move>
+  ponder <reply>` when the engine has a reply to expect (see `Ponder`).
 - `info string <text>` for anything the engine wants to say that is not
   part of the protocol, such as a refused command.
 
@@ -215,6 +216,7 @@ search.
 | `Move Overhead` | spin | `30` (0 to 5000) | implemented | Milliseconds set aside for delays the engine cannot see: taken off a `movetime`, and with a clock a cap on what one move may take. See "Move Overhead" below. |
 | `UCI_ShowWDL` | check | `false` | implemented, **a model, not a measurement** | Standard UCI option. When `true`, every `info` line of a search gives `wdl <win> <draw> <loss>` after the score: chances per thousand for the side to move. See "Win, draw and loss" below. It changes nothing about the search. |
 | `SearchStats` | check | `false` | implemented, a diagnostic | When `true`, a full-strength search sends its statistics as `info string stats ...` lines just before `bestmove`: the nodes each depth took, the effective branching factor, how often the first move tried gave the cutoff, and how often the transposition table knew a position or settled it. They are explained under "Running a search by hand" in [TESTING.md](TESTING.md), where `vyvrael search --stats` prints the same lines. It changes nothing about the search, which counts these in any case; a weakened search (`UCI_LimitStrength`) sends none, and with `Variety` the checks of a varied move are not counted. Leave it off in matches: it only fills their logs. |
+| `Ponder` | check | `false` | implemented | Standard UCI option: whether the GUI may let the engine ponder. When `true`, a full-strength `bestmove` names the reply the engine expects, the second move of its line: `bestmove e2e4 ponder e7e5`, which the GUI may send back as the position of a `go ponder`. No reply is named with `UCI_LimitStrength`, after a varied move (`Variety`), for `0000` or when the line is one move long. `go ponder` works whatever the option says, and the option changes nothing about how time is used. The calibration of `UCI_Elo` holds with pondering off only. |
 | `SyzygyPath` | string | empty | optional (milestone 10) | Path to Syzygy tablebases, only if that milestone is approved. |
 
 Strength limiting uses randomness to weaken play, so it is governed by

@@ -1137,7 +1137,9 @@ and option is listed in [UCI.md](UCI.md).
     the `ponderhit`, sets the cells (the search's to two thirds when
     `Variety` applies), then lowers `hold` unless nothing limits the
     search. Nothing is restarted: the search keeps what it has found. A
-    ponder miss is `stop`, then a new `position` and `go`.
+    ponder miss is `stop`, then a new `position` and `go`. With the option
+    `Ponder` on, a full-strength `bestmove` names the second move of its
+    line as the reply to ponder on (`bestmove_ponder_line`).
   - **Limited strength.** With `UCI_LimitStrength` on, `go` runs
     `search::weakened_move` instead of the ordinary search. The engine keeps
     one generator, `Rng::stream(seed, stream::STRENGTH)`, on the command

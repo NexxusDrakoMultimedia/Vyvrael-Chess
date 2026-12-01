@@ -1565,7 +1565,7 @@ ponder hit (both would change strength and need an SPRT).
 - [x] `feat(uci)`: `go ponder` holds its answer until `stop`.
 - [x] `feat(uci)`: `ponderhit` starts the clock (and a `test(uci)`
   commit for the integration tests if it goes over about 300 lines).
-- [ ] `feat(uci)`: the option `Ponder` and `bestmove X ponder Y`; the
+- [x] `feat(uci)`: the option `Ponder` and `bestmove X ponder Y`; the
   fuzz test checks Y is legal after X.
 - [ ] `docs`: real games with pondering in TESTING.md (self-play at
   10+0.1 and a fast-clock stress run, run by the maintainer), and
