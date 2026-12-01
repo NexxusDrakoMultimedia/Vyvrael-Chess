@@ -685,9 +685,9 @@ check extensions. Each was added on its own and accepted by an SPRT.
       searches them shallower. On the bench at depth 8 a table of one
       slot visited two thirds of the nodes of the default 16 MiB when
       this was added (`687d9ed`, before check extensions).
-    - Iterative deepening stops once a mate fits inside the depth and
-      takes it as the shortest; a reduced line can hide a shorter one, so
-      the search can stop at a longer mate (known issue KI-16).
+    - A reduced line can hide a shorter mate than the one an iteration
+      finds, which is why a mate is checked before deepening stops (see
+      "The check of a mate" below).
   - **Check extensions** (`check_extension` in `negamax.rs`, since the
     small search items). A position below the root whose side to move
     is in check is searched a ply deeper (the root is searched to the
@@ -811,10 +811,41 @@ check extensions. Each was added on its own and accepted by an SPRT.
       move reductions off and no table, and finds the same scores. The
       private field `aspiration` of `Search`, set only by the tests,
       switches it off.
-  - It ends early when the root has no legal move, and when a forced mate
-    has been found within the depth searched, since a deeper search cannot
-    find a shorter one, and when the mate asked for with `go mate` has
-    been found.
+  - It ends early when the root has no legal move, when a forced mate
+    has been found within the depth searched and checked (below), since a
+    deeper search cannot find a shorter one, and when the mate asked for
+    with `go mate` has been found.
+  - **The check of a mate** (`check_mate` in `negamax.rs`, since the
+    KI-16 fix). A mate within the depth is the shortest only if the
+    search was full width, and the reductions and prunings are not:
+    internal iterative reduction, late move reductions, the null move and
+    reverse futility pruning can all search a shorter mate's line too
+    shallow to see it (from `8/3k4/8/3K4/8/8/8/7Q w - - 0 1` deepening
+    with a table found a mate in 4 at depth 7 and stopped, where there is
+    a mate in 3; that was known issue KI-16). So before deepening stops
+    the root is searched once more to the same depth, with the whole
+    window and all four switched off, and the table ordering moves but
+    settling none, since its entries come from the searches that pruned
+    (a null move's cutoff is stored as a bound at the full depth). That
+    search sees every line to the depth, and its value is exact there.
+    - If it agrees, the iteration's outcome is kept, move and all, and
+      the search ends. If it finds a shorter mate, that outcome is
+      reported again for the same depth and taken instead; a mate within
+      the depth then ends the search, anything else lets it deepen on.
+      If a limit cuts the check short, the iteration's mate stands.
+    - It searches only lines that could still beat the best mate in the
+      window: a position `ply` plies from the root can at best mate on
+      the next ply and at worst be mated now, so a window outside that
+      returns at once (mate distance pruning). Once the first root move
+      has shown the mate again, that leaves little to search. Only the
+      check does this, so the ordinary search is unchanged: the bench
+      counts the same 5,248,883 nodes, none of its positions having a
+      mate within its depth.
+    - Check extensions and principal variation search stay on, being
+      exact (an extension only searches deeper). A mating move on the last
+      ply is played by the main search at depth 1, and the quiescence
+      search scores the mated position: in check it tries every evasion
+      and delta pruning leaves them alone.
   - Without a transposition table, iterating to depth N gives exactly the
     result of a direct depth-N search up to depth 3, before aspiration
     windows start; a test relies on that. With a
