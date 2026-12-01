@@ -138,6 +138,20 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ### Fixed
 
+- **The search ends on the shortest mate (known issue KI-16).** Iterative
+  deepening stopped as soon as a mate fitted inside the depth and took it
+  as the shortest, but a reduction could hide a shorter one: from
+  `8/3k4/8/3K4/8/8/8/7Q w - - 0 1` it stopped at a mate in 4 where there
+  is a mate in 3, and `go mate N` could answer with a longer mate than one
+  in N that existed. Now the mate is first checked by a search of the
+  same depth that neither reduces nor prunes on a guess and does not
+  trust the transposition table's values; if it finds a shorter mate,
+  that one is reported for the same depth and played. The ordinary
+  search is unchanged: the bench counts the same 5,248,883 nodes. SPRT
+  [-5, 0] at 100,000 nodes a move against the search before it: H1
+  accepted, 6754 - 6754 - 6093 in 19,601 games, Elo 0.0 +/- 4.0 (the two
+  builds played near-identical games: a mate seldom comes inside the
+  depth before resign adjudication, so this shows no loss, not a gain).
 - **`seldepth` covers the whole iteration again.** Since aspiration
   windows, an iteration whose window missed reported the selective depth
   of its last root search only; it now reports the deepest ply of all of
