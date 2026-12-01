@@ -17,19 +17,13 @@ books, opening EPDs and tactical EPD suites from it (`cargo run --release
 
 ## Status
 
-**Version 0.2.0: milestones 1 to 7 (board representation, move
+**Version 0.3.0: milestones 1 to 8 (board representation, move
 generation, hand-crafted evaluation, search core, UCI, strength testing,
-search heuristics), queued task 1 (the options `Seed` and `Variety`, and
-`bench`) and the preparation for milestone 7 (search statistics, a
-test-suite runner, more fuzzing, small UCI additions) are complete and
-merged. Since 0.2.0 a very long first search depth can be interrupted
-(known issue KI-10, fixed), queued task 2 (benchmark and speed-up) is
-merged, the pass over the small search items is complete and merged,
-and the search ends on the shortest mate (known issue KI-16, fixed).
-Pondering (`go ponder`, `ponderhit` and the option `Ponder`) is complete
-and merged, and milestone 8 (open data tooling) is complete and
-merged: an opt-in repair mode for FENs (known issue KI-2, fixed), SAN and
-EPD writers, and `vyvrael-data`.** The engine plays chess: it speaks UCI, so it can be used in a
+search heuristics, open data tooling), queued tasks 1 and 2 (the options
+`Seed` and `Variety`, `bench`, and a faster search), the small search
+items, pondering (`go ponder`, `ponderhit` and the option `Ponder`) and
+the opening book for the Lichess bot are complete and merged; known
+issues KI-2, KI-10 and KI-16 are fixed.** The engine plays chess: it speaks UCI, so it can be used in a
 GUI and in match tools. Milestone 7 gave the search a transposition
 table, move ordering (the table's move, captures by what they win,
 killer moves), null-move pruning, late move reductions and reverse
