@@ -1192,7 +1192,7 @@ mod tests {
         let (outcome, nodes) = direct(crate::board::START_FEN, 3);
         assert_eq!(lines.len(), 4, "{lines:?}");
         // The selective depths: quiescence goes deeper than the search.
-        for (line, (depth, seldepth)) in lines.iter().zip([(1, 1), (2, 4), (3, 6)]) {
+        for (line, (depth, seldepth)) in lines.iter().zip([(1, 1), (2, 4), (3, 8)]) {
             assert!(
                 line.starts_with(&format!("info depth {depth} seldepth {seldepth} score cp ")),
                 "{line}"
@@ -1297,11 +1297,11 @@ mod tests {
         assert_eq!(shown.len(), plain.len() + 6, "{shown:?}");
         assert_eq!(shown[..3], plain[..3]);
         assert_eq!(shown[3], "info string stats depth 1 nodes 21");
-        assert_eq!(shown[4], "info string stats depth 2 nodes 76 ebf 3.61");
-        assert_eq!(shown[5], "info string stats depth 3 nodes 649 ebf 8.53");
+        assert_eq!(shown[4], "info string stats depth 2 nodes 74 ebf 3.52");
+        assert_eq!(shown[5], "info string stats depth 3 nodes 574 ebf 7.75");
         assert!(shown[6].starts_with("info string stats cutoffs "));
         assert!(shown[7].starts_with("info string stats qnodes "));
-        assert!(shown[7].contains(" of 746 ("));
+        assert!(shown[7].contains(" of 669 ("));
         assert!(shown[8].starts_with("info string stats table probes "));
         assert_eq!(shown[9], plain[3]);
         assert!(shown[9].starts_with("bestmove "));
@@ -1549,11 +1549,11 @@ mod tests {
                 );
                 // The last `info` line is for the move played.
                 // It keeps the selective depth of the search's last
-                // iteration (6, as the third line of the plain search says).
-                assert!(plain[2].starts_with("info depth 3 seldepth 6 "));
+                // iteration (8, as the third line of the plain search says).
+                assert!(plain[2].starts_with("info depth 3 seldepth 8 "));
                 let last_info = &lines[lines.len() - 2];
                 assert!(
-                    last_info.starts_with(&format!("info depth 3 seldepth 6 score cp {score} "))
+                    last_info.starts_with(&format!("info depth 3 seldepth 8 score cp {score} "))
                         && last_info.ends_with(&format!(" pv {played}")),
                     "{last_info}"
                 );
@@ -1747,7 +1747,7 @@ mod tests {
         let lines = session(&["position fen 7k/8/8/8/8/8/R7/1R4K1 w - - 0 1", "go depth 5"]);
         // Proven at depth 3, where the search stops by itself.
         assert_eq!(lines.len(), 4, "{lines:?}");
-        assert!(lines[2].starts_with("info depth 3 seldepth 4 score mate 2 "));
+        assert!(lines[2].starts_with("info depth 3 seldepth 6 score mate 2 "));
     }
 
     /// `go searchmoves` restricts the search to the moves named: the

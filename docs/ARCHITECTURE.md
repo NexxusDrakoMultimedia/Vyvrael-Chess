@@ -42,7 +42,7 @@ dependencies, so the engine binary stays small and builds fast.
 | `suite` | implemented | `suite::run` searches every record of an EPD test suite for a depth, a node count or a time (`SuiteLimit`) and reports whether the move played is a `bm` move and not an `am` move; `suite::solve` does one line. A quick check of the search, not a measure of strength. |
 | `perft` | implemented | `perft`, `divide` and `perft_copy_make`: node counting for testing move generation. |
 | `eval` | implemented | Static evaluation: the `Evaluator` trait, `Score`, `relative_to`; material (`Material`, `piece_value`, `material_balance`); `game_phase`; `Tapered` scores; piece-square tables (`piece_square`, `piece_square_balance`); the `HandCrafted` evaluator with its `Breakdown`; `default_evaluator`; `report`, the evaluation and its parts as lines of text. |
-| `search` | implemented | Search core: score constants and mate-score arithmetic; fixed-depth negamax with alpha-beta; draw detection; the principal variation; limits and stopping; iterative deepening; quiescence search with ordered captures; weakened play for `UCI_LimitStrength` (`weakened_move`, `Weakening::for_elo`); the `Variety` choice (`varied_move`, `split_limits`). Since milestone 7: move ordering in the main search (the table's move, captures by MVV-LVA, killer moves, losing captures last), the transposition table (`TranspositionTable`, `Bound`, `Entry`, `Search::with_table`), static exchange evaluation (`see`, `exchange_value`), null-move pruning, late move reductions, reverse futility pruning, search statistics (`SearchStats`, `stats_lines`), a mate limit (`Limits::mate`) and a restriction to some root moves (`Search::with_root_moves`). |
+| `search` | implemented | Search core: score constants and mate-score arithmetic; fixed-depth negamax with alpha-beta; draw detection; the principal variation; limits and stopping; iterative deepening; quiescence search with ordered captures; weakened play for `UCI_LimitStrength` (`weakened_move`, `Weakening::for_elo`); the `Variety` choice (`varied_move`, `split_limits`). Since milestone 7: move ordering in the main search (the table's move, captures by MVV-LVA, killer moves, losing captures last), the transposition table (`TranspositionTable`, `Bound`, `Entry`, `Search::with_table`), static exchange evaluation (`see`, `exchange_value`), null-move pruning, late move reductions, reverse futility pruning, search statistics (`SearchStats`, `stats_lines`), a mate limit (`Limits::mate`) and a restriction to some root moves (`Search::with_root_moves`). Since the small search items: the history heuristic (`history.rs`), principal variation search, aspiration windows, delta pruning in the quiescence search, internal iterative reduction and check extensions. |
 | `uci` | implemented | The UCI protocol: command parsing, output formatting, time management, options, and the engine session with the search on its own thread. |
 
 ## Board representation
@@ -479,10 +479,12 @@ pawn structure) are candidates for later, each to be accepted by SPRT.
 ## Search
 
 Implemented in `src/search/`, which looks ahead to choose a move. This is
-the core first, and then the heuristics that make a search fast (move
-ordering, a transposition table, null-move pruning, late move
-reductions, reverse futility pruning), which milestone 7 added one at a
-time, each accepted by an SPRT.
+the core first, and then the heuristics that make a search fast. Milestone
+7 added move ordering, a transposition table, null-move pruning, late
+move reductions and reverse futility pruning; the small search items
+then added the history heuristic, principal variation search,
+aspiration windows, delta pruning, internal iterative reduction and
+check extensions. Each was added on its own and accepted by an SPRT.
 
 - **Scores** (`search/score.rs`) are the evaluator's `Score` (centipawns)
   extended with checkmate. `MATE` is 31,000 and `INFINITY`, the bound no score
@@ -503,7 +505,10 @@ time, each accepted by an SPRT.
   move is already sure of and `beta` what the opponent can already hold it to,
   so once a move reaches `beta` the rest are not examined.
   - The search is **fail-soft**: a result outside the window is a bound on the
-    true value. The root searches with the full window, so its score is exact.
+    true value. `Search::fixed_depth` searches the root with the full
+    window, so its score is exact; iterative deepening may first try an
+    aspiration window (below), and reports only a score that lands
+    inside it.
   - Moves are the pseudo-legal ones (at the root from
     `pseudo_legal_moves`, below it in stages from `MovePicker`, see
     below), played on a copy of the position, and skipped if they leave
@@ -520,7 +525,8 @@ time, each accepted by an SPRT.
     promotions, most valuable victim first and by the cheapest attacker
     among equals (`ordering.rs`, the order quiescence has used from the
     start); then the quiet moves, the two **killer moves** of the ply first
-    and the rest in generation order; and last come the captures and
+    and the rest by their **history** (at the root in generation order);
+    and last come the captures and
     promotions that lose material by the static exchange evaluation, such as
     queen takes defended pawn. Below the root the moves are handed out in
     stages (`MovePicker` in `search/ordering.rs`): the table's move is tried
@@ -529,13 +535,12 @@ time, each accepted by an SPRT.
     picker then generates and sorts only the captures and promotions
     (`noisy_moves`), tries the killers, each once `is_pseudo_legal` shows it
     is a quiet move of the position, and generates the quiet moves
-    (`quiet_moves`) only after both; a cutoff at any stage saves the later
-    ones. The root generates and orders every move first. The order is the
-    same either way. Ordering does not change the value alpha-beta
-    returns, only how much of the tree it has to look at. The history
-    heuristic was tried in milestone 7 and deferred (see
-    [ROADMAP.md](ROADMAP.md)): quiet moves after the killers stay in
-    generation order.
+    (`quiet_moves`) only after both, sorting them by the history as it
+    stands then; a cutoff at any stage saves the later ones. The root
+    generates and orders every move first. The order is the same either
+    way, for the same history (a test compares the picker with the full
+    sort). Ordering does not change the value alpha-beta returns, only
+    how much of the tree it has to look at.
   - **Killer moves** (`Killers` in `ordering.rs`, since milestone 7): for
     each ply the search keeps the two quiet moves that most recently cut
     it off there, the newer first. A move that refutes one of the
@@ -543,11 +548,35 @@ time, each accepted by an SPRT.
     by that try alone. They are kept through the iterations of one
     search and forgotten when the next begins, so a search is still a
     function of the position and the table. A killer counts only in a
-    position that has it as a quiet move; the root keeps none, because
-    nothing cuts off there, and neither does quiescence search. When
-    they were added, the first move tried gave 96.0% of the main
-    search's cutoffs from the start position at depth 6, from 55.8%
-    (93.8% now, with the pruning added since).
+    position that has it as a quiet move. The root keeps none, so that
+    its move order stays the same from one iteration to the next (it
+    cuts off only when an aspiration window fails high), and neither
+    does quiescence search. When they were added, the first move tried
+    gave 96.0% of the main search's cutoffs from the start position at
+    depth 6, from 55.8% (91.9% on 2026-12-01, at `b7826d3`, with the
+    pruning and reductions added since).
+  - **The history heuristic** (`history.rs`; built in milestone 7,
+    deferred with its SPRT undecided, and brought back with the small
+    search items) orders the quiet moves that are not killers. For each
+    side, origin square and destination square the search keeps a number.
+    A quiet move that cuts off gains 16 times the square of the remaining
+    depth, at most 1,200; the quiet moves searched before it in that node
+    lose as much. Each step is reduced by the share of the limit (16,384)
+    the value has already reached, so no value passes the limit and old
+    results fade as new ones arrive.
+    - Quiet moves are tried highest value first, and as generated where
+      the values are equal, always after the killers and before the
+      captures that lose material (the sort keys are in bands of
+      `BAND`, far wider than any value).
+    - The search changes the history below a node while it searches
+      that node's moves, so the picker is not given it once: each call
+      of `MovePicker::pick` hands it in, and the quiet moves are sorted
+      by the values they have when they are generated, after the
+      captures and the killers have been searched.
+    - Like the killers the table lasts for one search. The root's quiet
+      moves stay as generated: an order that changed between iterations
+      would change which of two equally good root moves is found first,
+      and the root cuts off only when an aspiration window fails high.
   - **Null-move pruning** (`null_move_cutoff` in `negamax.rs`, since
     milestone 7). Before a position's moves are searched, the search
     asks what would happen if the side to move passed
@@ -573,18 +602,43 @@ time, each accepted by an SPRT.
       the ordinary one.
     A mate score found behind a null move is not passed on: the cutoff
     is then worth beta. The cutoff goes into the table as a lower
-    bound. When it was added, `bench 7` counted 1,026,110 nodes with it,
-    from 4,598,039 (218,088 now, with the reductions and pruning added
-    after it).
-  - **Late move reductions** (`search_reduced` and
+    bound. When it was added, `bench 7` (then the seven positions that are
+    now the quick bench) counted 1,026,110 nodes with it, from
+    4,598,039.
+  - **Principal variation search** (`search_later` in `negamax.rs`,
+    since the small search items). The first move of a position, the
+    root included, is searched with the whole window. Every later move
+    is expected not to beat it, so it is first only asked, with a window
+    of one point at alpha, whether it does: proving a bound costs less
+    than finding the value. If the answer is no, it is final. If the
+    move beats alpha without reaching beta, it is searched again with
+    the whole window for its value. Outside the principal variation the
+    window is already one point wide, so there beating alpha is reaching
+    beta and nothing is searched again.
+    - Like the rest of the search it is fail-soft: an answer of "no"
+      carries a bound, which the table keeps as an upper bound.
+    - Asked with a narrower window, the window-dependent prunings
+      (null moves, reverse futility pruning, delta pruning) can answer
+      differently, so it can change a score. A test compares the
+      searches with and without it, with null moves, reverse futility
+      pruning and late move reductions off and no table: the scores are
+      the same and only the work differs.
+    - Not at depth 1 (`PVS_MIN_DEPTH`): there every move leads to a
+      quiescence search, where a bound costs hardly less than the value,
+      and a move searched twice would make the search visit more
+      positions than plain minimax does.
+    - The private field `zero_window` of `Search`, set only by the
+      tests, switches it off: the search is then the one before it, node
+      for node.
+  - **Late move reductions** (`search_later` and
     `late_move_reduction` in `negamax.rs`, since milestone 7). The
     moves of a position are tried best first as far as the search can
     tell, so a quiet move far down the list is unlikely to be the best.
     Such a move is first searched less deep, with a window of one point
     at alpha: "does it beat what there is?". Usually it does not, and
-    the rest of its subtree is saved. If it does, it is searched again
-    at full depth with the whole window, so a good late move costs time
-    but is not missed.
+    the rest of its subtree is saved. If it does, it is asked again at
+    full depth, and then searched with the whole window as above, so a
+    good late move costs time but is not missed.
     - The reduction is `0.75 + ln(depth) * ln(moves before it) / 2.25`
       plies, rounded down, and at least one ply is always left: one ply
       for the first late moves at low depth, three for the eleventh move
@@ -596,9 +650,9 @@ time, each accepted by an SPRT.
       is in check, anything below depth 3, and the root's moves.
     - Like null-move pruning it is not exact, and it changed the first
       pinned score (see "Pinned search results" in TESTING.md).
-    When it was added, `bench 8` counted 689,789 nodes with it, from
-    3,030,504; a depth-10 search of the start position 210,921, from
-    1,450,092 (191,706 now, with reverse futility pruning).
+    When it was added, `bench 8` (on the seven positions that are now
+    the quick bench) counted 689,789 nodes with it, from 3,030,504; a
+    depth-10 search of the start position 210,921, from 1,450,092.
   - **Reverse futility pruning** (`reverse_futility_cutoff` in
     `negamax.rs`, since milestone 7). Up to 6 plies from the horizon, a
     position whose static evaluation is at least 100 points above beta
@@ -607,11 +661,53 @@ time, each accepted by an SPRT.
     well off that the few moves left are not expected to bring it below
     beta. Not in check and not when beta is a mate score. It is tried
     before the null move, which needs a search to say much the same of
-    positions that are less clear, and like it is not exact. `bench 8`
-    counts 406,707 nodes with it, from 689,789. The two share the
+    positions that are less clear, and like it is not exact. When it was
+    added, `bench 8` (on the same seven positions) counted 406,707 nodes
+    with it, from 689,789. The two share the
     position's static evaluation: whichever needs it first works it out
     and the other reads it (a local `Option<Score>` that lives for one
     node, filled by `Search::static_eval`), so a position is evaluated at most once for both.
+  - **Internal iterative reduction** (`internal_reduction` in
+    `negamax.rs`, since the small search items). A position 4 or more
+    plies from the horizon that the transposition table knows no move
+    for is searched a ply shallower: it has not been searched before, or
+    its entry was replaced, so its moves are ordered by guesswork alone.
+    The shallower search costs less where the order is worst and leaves
+    a move in the table, which the next iteration, reaching the position
+    a ply deeper, tries first. The reduction comes after the table probe
+    and before reverse futility pruning and the null move, which see the
+    reduced depth, and the position is stored at the depth it was
+    searched to. Without a table nothing is reduced (no position would
+    ever have a move from it).
+    - The bench counts 4,873,072 nodes with it, from 6,413,409.
+    - It ties the depth searched to the table's size: a table too small
+      to remember much leaves most positions without a move and so
+      searches them shallower. On the bench at depth 8 a table of one
+      slot visited two thirds of the nodes of the default 16 MiB when
+      this was added (`687d9ed`, before check extensions).
+    - Iterative deepening stops once a mate fits inside the depth and
+      takes it as the shortest; a reduced line can hide a shorter one, so
+      the search can stop at a longer mate (known issue KI-16).
+  - **Check extensions** (`check_extension` in `negamax.rs`, since the
+    small search items). A position below the root whose side to move
+    is in check is searched a ply deeper (the root is searched to the
+    depth asked for). The extension is added on entry to the node,
+    before the test for the horizon, so a position in check is never
+    left to the quiescence search from the main search, and before the
+    table probe, so it is stored at the depth it was searched to.
+    - A check leaves few replies and often starts something forcing; at
+      the usual depth the line would end a ply short of its point, and
+      the quiescence search looks at nothing quiet after the evasion.
+    - The depth does not always fall along a run of checks: where every
+      evasion gives check as well (cross-checks), every position is
+      extended and the depth stays level. What ends the search there is
+      `MAX_PLY` and repetition, as anywhere else; where the evasions give
+      no check, the side giving the checks still loses a ply every two
+      plies.
+    - It is not restricted (by the exchange value of the check, say):
+      with a queen or rook loose nearly every move can be a check, and
+      two pinned endings take four to five times the nodes. The bench
+      counts 5,248,883 nodes with it, from 4,873,072.
   - **Correctness is tested against plain minimax**, which has no pruning to
     get wrong: on nine positions, two or three plies deep, the two must return
     the same score, and the move alpha-beta names must lead to that score.
@@ -691,12 +787,37 @@ time, each accepted by an SPRT.
     table's move or the best capture) with the static evaluation as its
     score. An interrupted first iteration is not reported.
   - An interrupted later iteration is discarded.
+  - **Aspiration windows** (`search_aspirated` in `negamax.rs`, since
+    the small search items). From depth 4 (`ASPIRATION_MIN_DEPTH`) an
+    iteration expects a score close to the one before, so the root is
+    first searched with a window of 25 on each side of it
+    (`ASPIRATION_WINDOW`); a narrower window cuts off more. If the score
+    falls outside, the side it missed on is widened from the score
+    returned, by a step that doubles each time (50, 100, ...), and the
+    root is searched again, until the score lands inside the window.
+    - A step past 1,000 (`ASPIRATION_MAX_STEP`), or a mate score, opens
+      that side completely. After a mate score the next iteration is
+      searched with the whole window.
+    - The root fails soft like every other node: a search that missed
+      low has only an upper bound and its first move, and is not stored
+      in the table, whose move from the search before is the better
+      guess for the next; one that missed high stops at the move that
+      did and stores it as a lower bound, so that move is tried first.
+    - Only the search that lands inside the window is reported. A limit
+      that stops a widened search discards the iteration, as above.
+    - Like principal variation search it can change a score through the
+      window-dependent prunings; a test compares the searches with and
+      without it, with null moves, reverse futility pruning and late
+      move reductions off and no table, and finds the same scores. The
+      private field `aspiration` of `Search`, set only by the tests,
+      switches it off.
   - It ends early when the root has no legal move, and when a forced mate
     has been found within the depth searched, since a deeper search cannot
     find a shorter one, and when the mate asked for with `go mate` has
     been found.
   - Without a transposition table, iterating to depth N gives exactly the
-    result of a direct depth-N search; a test relies on that. With a
+    result of a direct depth-N search up to depth 3, before aspiration
+    windows start; a test relies on that. With a
     table (below) the earlier iterations leave what they found, which is
     the point of iterating, and the node counts differ.
 - **Transposition table** (`search/tt.rs`, since milestone 7). The same
@@ -811,10 +932,30 @@ time, each accepted by an SPRT.
     on its square can still win elsewhere, by a discovered attack for
     one. That is the price of every such pruning, and its SPRT is the
     judge of it.
+  - **Captures that cannot reach alpha are left out** (delta pruning;
+    built in milestone 7, deferred with its SPRT undecided, and brought
+    back with the small search items). If the standing-pat score, the
+    most the capture can win at once (the piece taken, and what a
+    promotion adds, in the values of the static exchange evaluation,
+    `ordering::gain`) and a margin of 200 (`DELTA_MARGIN`) together do
+    not exceed alpha, the capture is not searched, and the position is
+    reported as worth no more than that sum. The margin is for what a
+    capture does beyond the material: the evaluation's piece values and
+    piece-square tables differ from the exchange values.
+    - A capture that gives check is searched all the same. The reply to
+      a check is forced, so such a capture can win a second thing with
+      the next move; one of the pinned searches gave another score and
+      line until checks were exempt (Position 4, where queen takes
+      bishop with check wins the rook in the corner as well).
+    - In check there is no standing-pat score and nothing is pruned.
+    - The test comes after the move is made, since whether it gives
+      check is asked of the position after it; a pruned capture is made
+      but not counted as a node.
+    - Like the rule above it can change the value quiescence returns: a
+      capture can be worth more than its victim and the margin by what
+      it threatens. Its SPRT is the judge of that too.
   - No other pruning is used in quiescence: alpha-beta, standing pat
-    and leaving out the losing captures are all. Delta pruning was tried
-    in milestone 7 and deferred, its SPRT undecided (see
-    [ROADMAP.md](ROADMAP.md)).
+    and these two are all.
 
 ### Playing below full strength
 
@@ -869,9 +1010,11 @@ noise at the same depth, and nothing is extrapolated. `ELO_MIN` and
 `ELO_MAX` are read from the table; `ELO_DEFAULT` is 1080 (three plies,
 143 centipawns). The ratings are on the reference ladder's scale
 (see [UCI.md](UCI.md), "Limited strength"). **The calibration is
-provisional:** measured for one build, and measured again after queued
-task 2 (benchmark and speed-up; see
-[ROADMAP.md](ROADMAP.md)).
+provisional:** measured for the build of 0.2.0, with only its top
+setting, 1670, checked again after queued task 2 (benchmark and
+speed-up). The small search items changed the search at every level,
+weakened ones included, so the table is out of date until it is
+measured again (KI-8 in [ROADMAP.md](ROADMAP.md)).
 
 The generator is handed in by the caller, and one error is drawn from it
 per root move before any searching, so the errors are a function of the position and the

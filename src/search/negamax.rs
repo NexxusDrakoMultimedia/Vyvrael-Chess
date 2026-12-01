@@ -14,10 +14,11 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use super::history::{History, bonus};
 #[cfg(test)]
 use super::ordering::is_tactical;
 use super::ordering::{
-    Killers, MovePicker, QuiescencePicker, is_quiet, loses_material, table_move_first,
+    Killers, MovePicker, QuiescencePicker, gain, is_quiet, loses_material, table_move_first,
 };
 use super::{
     Bound, DRAW, INFINITY, Limits, MATE, MATE_BOUND, MAX_PLY, SearchStats, TranspositionTable,
@@ -38,7 +39,9 @@ pub struct Outcome {
     pub best_move: Option<Move>,
     /// The principal variation: the line of best play for both sides that
     /// the score comes from, starting with `best_move`. It is shorter than
-    /// the search depth when the line ends early in a mate or a draw.
+    /// the search depth when the line ends early in a mate or a draw, and
+    /// can be longer where a position in check was searched a ply deeper
+    /// (check extensions).
     pub pv: Vec<Move>,
 }
 
@@ -89,7 +92,8 @@ pub struct Search<'a> {
     /// What the first iteration is spared, so that there is always a move
     /// to play.
     shield: Shield,
-    /// The deepest ply visited since the last search from the root began.
+    /// The deepest ply visited since the current iteration (or fixed-depth
+    /// search) began, over every root search it made.
     /// It is only ever written here and read by [`Search::seldepth`]: the
     /// search decides nothing by it.
     seldepth: usize,
@@ -104,6 +108,9 @@ pub struct Search<'a> {
     /// that last cut off the search at ply `p`. They last for one search,
     /// through all its iterations, and start empty in the next.
     killers: Vec<Killers>,
+    /// How well each quiet move has done in this search, wherever it was
+    /// played (see `history.rs`). Like the killers it lasts for one search.
+    history: History,
     /// `no_null[p]` is set while the position at ply `p` must not try a
     /// null move: it was reached by one, or it is being searched to verify
     /// one.
@@ -130,6 +137,37 @@ pub struct Search<'a> {
     /// of them had to be searched again in full. For the tests, like
     /// `nulls`.
     reduced: (u64, u64),
+    /// Whether a move after the first is asked with a window of one point
+    /// before it is searched for its value (principal variation search).
+    /// Always true outside the tests, which compare the search with and
+    /// without it.
+    zero_window: bool,
+    /// How many moves beat alpha with a window of one point without
+    /// reaching beta, and were searched again with the whole window. For
+    /// the tests.
+    pvs_researches: u64,
+    /// Whether an iteration from the fourth on starts with a narrow window
+    /// around the score of the one before (aspiration windows). Always
+    /// true outside the tests, which compare the search with and without
+    /// it.
+    aspiration: bool,
+    /// How many times an iteration missed its window and the root was
+    /// searched again with a wider one. For the tests.
+    aspiration_researches: u64,
+    /// Whether a position the table knows no move for is searched a ply
+    /// shallower (internal iterative reduction). Always true outside the
+    /// tests, which compare the search with and without it.
+    iir: bool,
+    /// How many positions were searched a ply shallower for it in this
+    /// search. For the tests.
+    iir_reductions: u64,
+    /// Whether a position in check is searched a ply deeper (check
+    /// extensions). Always true outside the tests, which compare the
+    /// search with and without it.
+    check_extensions: bool,
+    /// How many positions were searched a ply deeper for it in this
+    /// search. For the tests.
+    extended: u64,
 }
 
 /// Counts of null-move pruning in one search.
@@ -184,6 +222,33 @@ const RFP_MAX_DEPTH: u32 = 6;
 /// reverse futility pruning: about a pawn for each move the opponent has
 /// to change things with.
 const RFP_MARGIN: Score = 100;
+
+/// Principal variation search asks with a window of one point from this
+/// depth up. At depth 1 every move leads to a quiescence search, where a
+/// bound costs hardly less than the value, so a move that beat alpha
+/// would be searched twice for almost nothing saved; there every move
+/// gets the whole window, and the search never visits more positions
+/// than plain minimax (a test checks it).
+const PVS_MIN_DEPTH: u32 = 2;
+
+/// Internal iterative reduction applies from this depth up. Below it a
+/// ply saved is little work, and a shallow position without a move from
+/// the table is common and cheap to order anyway.
+const IIR_MIN_DEPTH: u32 = 4;
+
+/// Aspiration windows are used from this depth up. The first iterations
+/// are cheap and their scores still move a lot from one depth to the
+/// next, so a window around them would miss often for nothing saved.
+const ASPIRATION_MIN_DEPTH: u32 = 4;
+
+/// How far on each side of the score of the iteration before the first
+/// window of an iteration reaches: a quarter of a pawn.
+const ASPIRATION_WINDOW: Score = 25;
+
+/// Once the widening step of an aspiration window passes this, the side
+/// that missed is opened completely: the score has moved by many pawns,
+/// and further narrow guesses would only cost more searches.
+const ASPIRATION_MAX_STEP: Score = 1_000;
 
 /// A null move is tried from this depth up. Below it the reduced search
 /// would be a quiescence search of a position hardly different from the
@@ -266,6 +331,7 @@ impl<'a> Search<'a> {
             stats: SearchStats::ZERO,
             table: None,
             killers: vec![Killers::NONE; MAX_PLY],
+            history: History::new(),
             no_null: vec![false; MAX_PLY + 2],
             verifying: vec![false; MAX_PLY + 2],
             null_moves: true,
@@ -274,6 +340,14 @@ impl<'a> Search<'a> {
             futile: 0,
             reductions: true,
             reduced: (0, 0),
+            zero_window: true,
+            pvs_researches: 0,
+            aspiration: true,
+            aspiration_researches: 0,
+            iir: true,
+            iir_reductions: 0,
+            check_extensions: true,
+            extended: 0,
         }
     }
 
@@ -424,7 +498,19 @@ impl<'a> Search<'a> {
             } else {
                 Shield::Nothing
             };
-            let outcome = self.search_root(pos, depth);
+            // Once per iteration, not per root search: the searches again
+            // after an aspiration window misses belong to the same one.
+            self.seldepth = 0;
+            let outcome = match &best {
+                Some(before)
+                    if self.aspiration
+                        && depth >= ASPIRATION_MIN_DEPTH
+                        && before.score.abs() < MATE_BOUND =>
+                {
+                    self.search_aspirated(pos, depth, before.score)
+                }
+                _ => self.search_root(pos, depth, -INFINITY, INFINITY),
+            };
             if self.stopped {
                 // Only the first iteration can be cut short with nothing
                 // before it, and then it still names a move.
@@ -442,7 +528,8 @@ impl<'a> Search<'a> {
             });
             let nothing_to_search = outcome.best_move.is_none();
             // A mate score counts plies from the root; within `depth` it was
-            // found by the full-width search and is the shortest there is.
+            // found by the full-width search and is taken as the shortest
+            // there is. Reductions can hide a shorter one (known issue KI-16).
             let mate_found = MATE - outcome.score.abs() <= depth as Score;
             // The mate that was asked for (`Limits::mate`), however deep
             // the search had to look to see it.
@@ -487,11 +574,16 @@ impl<'a> Search<'a> {
         self.seldepth = 0;
         self.stats = SearchStats::ZERO;
         self.killers.fill(Killers::NONE);
+        self.history.clear();
         self.no_null.fill(false);
         self.verifying.fill(false);
         self.nulls = NullCounts::default();
         self.reduced = (0, 0);
+        self.pvs_researches = 0;
+        self.aspiration_researches = 0;
         self.futile = 0;
+        self.iir_reductions = 0;
+        self.extended = 0;
     }
 
     /// What the current or most recent search has counted: cutoffs, how
@@ -519,10 +611,12 @@ impl<'a> Search<'a> {
         self.nodes
     }
 
-    /// Searches `pos` exactly `depth` plies deep and returns the score and
-    /// the best move. The position is not modified: each move is played on
-    /// a copy ("copy-make"), which measured slightly faster here than making
-    /// and unmaking moves in place.
+    /// Searches `pos` to `depth` plies (lines can go deeper through check
+    /// extensions and the quiescence search, or shallower through
+    /// reductions and pruning) and returns the score and the best move.
+    /// The position is not modified: each move is played on a copy
+    /// ("copy-make"), which measured slightly faster here than making and
+    /// unmaking moves in place.
     ///
     /// The node limit, deadline and stop flag apply (the depth limit does
     /// not: the depth is the argument). If one of them cuts the search short,
@@ -540,7 +634,7 @@ impl<'a> Search<'a> {
             "search depth must be between 1 and MAX_PLY"
         );
         self.begin();
-        self.search_root(pos, depth)
+        self.search_root(pos, depth, -INFINITY, INFINITY)
     }
 
     /// The value of `pos` for its side to move, searched `depth` plies deep
@@ -561,13 +655,59 @@ impl<'a> Search<'a> {
         self.negamax(pos, depth, 1, -INFINITY, INFINITY)
     }
 
+    /// One iteration of [`Search::iterate`] with an aspiration window:
+    /// the root is first searched with a window of [`ASPIRATION_WINDOW`]
+    /// on each side of `guess`, the score of the iteration before. A
+    /// narrow window cuts off more of the tree; if the score falls outside
+    /// it, the side it missed on is widened, twice as far each time, and
+    /// the root searched again, until the score lands inside the window.
+    ///
+    /// The searches that missed are not wasted: the table keeps what they
+    /// found, and the move that failed high is tried first in the next.
+    /// A mate score, or a step past [`ASPIRATION_MAX_STEP`], opens the
+    /// side that missed completely.
+    fn search_aspirated(&mut self, pos: &Position, depth: u32, guess: Score) -> Outcome {
+        let mut step = ASPIRATION_WINDOW;
+        let (mut lower, mut upper) = (guess - step, guess + step);
+        loop {
+            let outcome = self.search_root(pos, depth, lower, upper);
+            let failed_low = outcome.score <= lower;
+            let failed_high = outcome.score >= upper;
+            if self.stopped || outcome.best_move.is_none() || !(failed_low || failed_high) {
+                return outcome;
+            }
+            self.aspiration_researches += 1;
+            step *= 2;
+            let open = step > ASPIRATION_MAX_STEP || outcome.score.abs() >= MATE_BOUND;
+            if failed_low {
+                lower = if open {
+                    -INFINITY
+                } else {
+                    outcome.score - step
+                };
+            } else {
+                upper = if open { INFINITY } else { outcome.score + step };
+            }
+        }
+    }
+
     /// One fixed-depth search from the root, as part of the search already
-    /// begun: [`Search::iterate`] calls this once per depth and the node
-    /// count carries on from one depth to the next.
-    fn search_root(&mut self, pos: &Position, depth: u32) -> Outcome {
+    /// begun: [`Search::iterate`] calls this once per depth (more than once
+    /// when an aspiration window misses) and the node count carries on
+    /// from one search to the next.
+    ///
+    /// Only scores strictly between `lower` and `upper` matter. Like
+    /// [`Search::negamax`] the root fails soft: a score at or below `lower`
+    /// is an upper bound on the value, and its move only the first one
+    /// searched; a score at or above `upper` is a lower bound, and the
+    /// root stops at the move that reached it.
+    ///
+    /// The selective depth carries on too: the caller resets it once per
+    /// iteration, so that it covers every search of the iteration.
+    fn search_root(&mut self, pos: &Position, depth: u32, lower: Score, upper: Score) -> Outcome {
         self.pv[0].clear();
-        self.seldepth = 0;
-        let mut alpha = -INFINITY;
+        let mut alpha = lower;
+        let mut best = -INFINITY;
         let mut best_move = None;
         let mut any_legal = false;
         if self.should_stop() {
@@ -587,7 +727,10 @@ impl<'a> Search<'a> {
             .as_deref()
             .and_then(|table| table.probe(key, 0))
             .and_then(|known| known.best);
-        // No killer moves at the root: nothing cuts off there.
+        // No killer moves at the root, and the quiet moves as generated:
+        // a root order that changed from one iteration to the next would
+        // change which of two equally good moves is found first (the root
+        // cuts off only when an aspiration window fails high).
         let moves = table_move_first(pos, &pseudo_legal_moves(pos), table_move, Killers::NONE);
         let restricted = !self.root_moves.is_empty();
         // The move to play if the first iteration is cut short before any
@@ -604,9 +747,17 @@ impl<'a> Search<'a> {
                 self.keys.pop();
                 continue;
             }
+            let first = !any_legal;
             any_legal = true;
             first_legal = first_legal.or(Some(mv));
-            let score = -self.negamax(&next, depth - 1, 1, -INFINITY, -alpha);
+            // As everywhere else, a move after the first is first asked
+            // whether it beats the best so far (see `search_later`). Root
+            // moves are not reduced.
+            let score = if first {
+                -self.negamax(&next, depth - 1, 1, -upper, -alpha)
+            } else {
+                self.search_later(&next, depth, 0, alpha, upper, 0)
+            };
             self.keys.pop();
             if self.stopped {
                 // This move was not searched to the end; its score means
@@ -616,22 +767,38 @@ impl<'a> Search<'a> {
             // The first legal move is always taken, so a best move exists
             // whenever any legal move does.
             if best_move.is_none() || score > alpha {
-                alpha = score;
                 best_move = Some(mv);
                 self.update_pv(0, mv);
+            }
+            best = best.max(score);
+            alpha = alpha.max(score);
+            if alpha >= upper {
+                // Above the window: the value is at least this, and the
+                // other moves cannot lower it.
+                break;
             }
         }
         // Remember the root's best move for the next iteration and the next
         // search of the game. Not after a stop: the move may be the best
-        // of only the moves that were searched.
-        if let (Some(table), false) = (self.table.as_deref_mut(), self.stopped || restricted)
-            && best_move.is_some()
+        // of only the moves that were searched. Not after a fail low
+        // either: its move is only the first one searched, and the table's
+        // move from the search before is the better guess for the search
+        // with a wider window that follows.
+        let bound = if best >= upper {
+            Bound::Lower
+        } else {
+            Bound::Exact
+        };
+        if let (Some(table), false) = (
+            self.table.as_deref_mut(),
+            self.stopped || restricted || best <= lower,
+        ) && best_move.is_some()
         {
-            table.store(key, 0, depth, alpha, Bound::Exact, best_move);
+            table.store(key, 0, depth, best, bound, best_move);
         }
         match best_move {
             Some(_) => Outcome {
-                score: alpha,
+                score: best,
                 best_move,
                 pv: self.pv[0].clone(),
             },
@@ -683,6 +850,10 @@ impl<'a> Search<'a> {
             self.nodes += 1;
             return DRAW;
         }
+        // Check extensions: a position in check is searched a ply deeper
+        // (see `check_extension`), so it is never left to the quiescence
+        // search from here.
+        let depth = depth + self.check_extension(pos);
         if depth == 0 || ply >= MAX_PLY {
             // Out of depth: do not evaluate in the middle of an exchange.
             return self.quiesce(pos, ply, alpha, beta);
@@ -717,6 +888,11 @@ impl<'a> Search<'a> {
             }
         }
 
+        // Internal iterative reduction: with no move from the table to try
+        // first, this deep a position is searched a ply shallower (see
+        // `internal_reduction`).
+        let depth = depth - self.internal_reduction(depth, table_move);
+
         // The static evaluation, worked out at most once for the two
         // prunings below, and only if one of them gets as far as asking.
         let mut static_eval = None;
@@ -742,12 +918,15 @@ impl<'a> Search<'a> {
         let mut any_legal = false;
         // The table's move first, before the other moves are generated,
         // then captures and promotions, most valuable victim first, then
-        // this ply's killer moves: see `ordering.rs`.
-        let moves = MovePicker::new(pos, table_move, self.killers[ply]);
+        // this ply's killer moves, then the other quiet moves by their
+        // history: see `ordering.rs`.
+        let mut moves = MovePicker::new(pos, table_move, self.killers[ply]);
         // Late moves may be reduced, but not to get out of a check.
         let may_reduce = self.reductions && depth >= LMR_MIN_DEPTH && !pos.in_check();
         let mut searched = 0;
-        for mv in moves {
+        // The quiet moves searched here that did not cut off.
+        let mut quiet_failures = MoveList::new();
+        while let Some(mv) = moves.pick(Some(&self.history)) {
             self.keys.push(pos.hash());
             let mut next = pos.clone();
             let _undo = next.make_move(mv);
@@ -757,12 +936,22 @@ impl<'a> Search<'a> {
             }
             let first = !any_legal;
             any_legal = true;
-            let reduce =
-                may_reduce && searched >= LMR_FULL_MOVES && is_quiet(pos, mv) && !next.in_check();
-            let score = if reduce {
-                self.search_reduced(&next, depth, ply, alpha, beta, searched)
-            } else {
+            // The first move is searched with the whole window; every later
+            // one is first only asked whether it beats alpha (see
+            // `search_later`), less deep if it is a late quiet move.
+            let score = if first {
                 -self.negamax(&next, depth - 1, ply + 1, -beta, -alpha)
+            } else {
+                let reduce = may_reduce
+                    && searched >= LMR_FULL_MOVES
+                    && is_quiet(pos, mv)
+                    && !next.in_check();
+                let reduction = if reduce {
+                    late_move_reduction(depth, searched)
+                } else {
+                    0
+                };
+                self.search_later(&next, depth, ply, alpha, beta, reduction)
             };
             searched += 1;
             self.keys.pop();
@@ -783,10 +972,20 @@ impl<'a> Search<'a> {
                         self.stats.first_move_cutoffs += u64::from(first);
                         if is_quiet(pos, mv) {
                             self.killers[ply].remember(mv);
+                            // The move that cut off gains, and the quiet
+                            // moves tried in vain before it lose as much.
+                            let (side, step) = (pos.side_to_move(), bonus(depth));
+                            self.history.reward(side, mv, step);
+                            for &earlier in &quiet_failures {
+                                self.history.punish(side, earlier, step);
+                            }
                         }
                         break;
                     }
                 }
+            }
+            if is_quiet(pos, mv) {
+                quiet_failures.push(mv);
             }
         }
 
@@ -812,33 +1011,89 @@ impl<'a> Search<'a> {
 }
 
 impl Search<'_> {
-    /// Late move reductions: the value, for the side that moved, of the
-    /// position `next` after a late quiet move, searched less deep than
-    /// the `depth - 1` plies an early move gets (see
-    /// [`late_move_reduction`]).
+    /// Check extensions: how many plies deeper to search `pos`. One if
+    /// the side to move is in check, none otherwise.
+    ///
+    /// A check leaves few replies and often starts something forcing: a
+    /// mating attack, or a combination that wins material. Searched to
+    /// the usual depth, the line would end a ply short of its point, and a
+    /// position in check at the horizon would be left to the quiescence
+    /// search, which looks at nothing quiet after the evasion. A position
+    /// in check is cheap to search a ply deeper, having few moves.
+    ///
+    /// Along a run of checks the depth does not always fall: where every
+    /// evasion gives check as well (cross-checks), every position on the
+    /// line is extended and the depth stays level from ply to ply. What
+    /// ends the search there is [`MAX_PLY`] and repetition, as anywhere
+    /// else; where the evasions give no check, the side giving the checks
+    /// still loses a ply every two plies.
+    fn check_extension(&mut self, pos: &Position) -> u32 {
+        if self.check_extensions && pos.in_check() {
+            self.extended += 1;
+            1
+        } else {
+            0
+        }
+    }
+
+    /// Internal iterative reduction: how many plies less deep to search a
+    /// position at `depth` whose table entry gave `table_move`. One ply if
+    /// a table is lent, it knows no move for the position, and the depth
+    /// is at least [`IIR_MIN_DEPTH`]; none otherwise.
+    ///
+    /// A position deep in the tree that the table knows no move for has
+    /// not been searched before, or its entry was replaced, and its moves
+    /// are ordered by guesswork alone. Searching it a ply shallower costs
+    /// less where the order is worst, and leaves a move in the table for
+    /// the next iteration, which reaches the position again one ply
+    /// deeper and starts with that move. Without a table no position ever
+    /// has a move from it, so nothing is reduced.
+    fn internal_reduction(&mut self, depth: u32, table_move: Option<Move>) -> u32 {
+        if self.iir && self.table.is_some() && table_move.is_none() && depth >= IIR_MIN_DEPTH {
+            self.iir_reductions += 1;
+            1
+        } else {
+            0
+        }
+    }
+
+    /// Principal variation search and late move reductions: the value, for
+    /// the side that moved, of the position `next` after a move that is
+    /// not the first of its position, searched `reduction` plies less deep
+    /// than the `depth - 1` plies the first move gets.
     ///
     /// The moves are tried best first as far as the search can tell: the
-    /// table's move, the captures that win, the killers. A quiet move that
-    /// comes after `searched` others is unlikely to be the best, so it is
-    /// first only asked, at reduced depth and with a window of one point,
-    /// whether it beats alpha. Usually it does not and the rest of its
-    /// subtree is saved. If it does, the doubt was wrong and the move is
-    /// searched again at full depth with the whole window, so a good late
-    /// move costs time but is not missed for being late.
+    /// table's move, the captures that win, the killers, then the other
+    /// quiet moves by their history. Once the first
+    /// move has set alpha, a later one is expected not to beat it, so it is
+    /// first only asked, with a window of one point, whether it does: a
+    /// question that needs a proof of one bound, which costs less than
+    /// the value. Usually the answer is no, and that answer is final.
+    ///
+    /// - **Late move reductions:** a late quiet move (see
+    ///   [`late_move_reduction`]) is asked first at reduced depth. If it
+    ///   beats alpha there, the doubt was wrong and it is asked again at
+    ///   full depth, so a good late move costs time but is not missed for
+    ///   being late.
+    /// - **Principal variation search:** a move that beats alpha at full
+    ///   depth is searched again with the whole window for its value,
+    ///   unless it already reached beta. With a window of one point
+    ///   (alpha one below beta), beating alpha is reaching beta, so outside
+    ///   the principal variation there is nothing to search again. Not
+    ///   below [`PVS_MIN_DEPTH`].
     ///
     /// The caller does not reduce captures and promotions, moves that
     /// give check, moves out of check, the first moves of a position, or
     /// anything at low depth.
-    fn search_reduced(
+    fn search_later(
         &mut self,
         next: &Position,
         depth: u32,
         ply: usize,
         alpha: Score,
         beta: Score,
-        searched: u32,
+        reduction: u32,
     ) -> Score {
-        let reduction = late_move_reduction(depth, searched);
         if reduction > 0 {
             self.reduced.0 += 1;
             let shallow = depth - 1 - reduction;
@@ -848,6 +1103,14 @@ impl Search<'_> {
             }
             self.reduced.1 += 1;
         }
+        if !self.zero_window || depth < PVS_MIN_DEPTH {
+            return -self.negamax(next, depth - 1, ply + 1, -beta, -alpha);
+        }
+        let score = -self.negamax(next, depth - 1, ply + 1, -alpha - 1, -alpha);
+        if self.stopped || score <= alpha || score >= beta {
+            return score;
+        }
+        self.pvs_researches += 1;
         -self.negamax(next, depth - 1, ply + 1, -beta, -alpha)
     }
 
@@ -1036,6 +1299,8 @@ impl Search<'_> {
             generated = Some(moves);
         }
         let mut best = -INFINITY;
+        // The static evaluation, where the side to move may stand pat.
+        let mut standing = None;
         if !in_check || ply >= MAX_PLY {
             let stand_pat = self.evaluator.evaluate(pos);
             if stand_pat >= beta || ply >= MAX_PLY {
@@ -1044,6 +1309,7 @@ impl Search<'_> {
             }
             best = stand_pat;
             alpha = alpha.max(stand_pat);
+            standing = Some(stand_pat);
         }
 
         let mut any_legal = false;
@@ -1071,6 +1337,20 @@ impl Search<'_> {
             if next.can_capture_king() {
                 continue;
             }
+            // Delta pruning: a capture that could not lift the score to
+            // alpha even if what it takes were won for nothing, with a
+            // margin to spare, is not tried. The position is then worth
+            // no more than that hopeful figure, which is what is reported
+            // for it rather than the lower standing-pat score. A capture
+            // that gives check is tried all the same: the reply is forced,
+            // and what it wins may be the next capture, not this one.
+            if let Some(stand_pat) = standing {
+                let hopeful = stand_pat + gain(pos, mv) + DELTA_MARGIN;
+                if hopeful <= alpha && !next.in_check() {
+                    best = best.max(hopeful);
+                    continue;
+                }
+            }
             let first = !any_legal;
             any_legal = true;
             let score = -self.quiesce(&next, ply + 1, -beta, -alpha);
@@ -1097,6 +1377,12 @@ impl Search<'_> {
         }
     }
 }
+
+/// The margin of delta pruning in the quiescence search, in centipawns: how
+/// much more than the material it takes a capture is allowed to be worth,
+/// by what it does to the placing of the pieces, before it is given up as
+/// unable to reach alpha. Two pawns is the customary figure.
+const DELTA_MARGIN: Score = 200;
 
 /// Whether the side to move, which must **not be in check**, has a pawn or
 /// a knight that is certain to have a legal move. `false` means "not
@@ -1186,6 +1472,14 @@ mod tests {
         Search::new(&HandCrafted).fixed_depth(&fen(text), depth)
     }
 
+    /// As [`search`], without check extensions: for the tests that need
+    /// the search to stop at the depth given.
+    fn unextended(text: &str, depth: u32) -> Outcome {
+        let mut searcher = Search::new(&HandCrafted);
+        searcher.check_extensions = false;
+        searcher.fixed_depth(&fen(text), depth)
+    }
+
     fn best(text: &str, depth: u32) -> String {
         search(text, depth)
             .best_move
@@ -1267,7 +1561,10 @@ mod tests {
                 let mut minimax_nodes = 0;
                 let expected = minimax(&mut pos, depth, 0, &mut minimax_nodes);
 
+                // Check extensions search deeper than minimax does, which
+                // is not pruning: they are compared with it switched off.
                 let mut searcher = Search::new(&HandCrafted);
+                searcher.check_extensions = false;
                 let outcome = searcher.fixed_depth(&pos, depth);
                 assert_eq!(outcome.score, expected, "{text} depth {depth}");
                 assert!(searcher.nodes() <= minimax_nodes, "{text} depth {depth}");
@@ -1437,7 +1734,9 @@ mod tests {
             for depth in 1..=deepest {
                 let outcome = search(text, depth);
                 assert_eq!(outcome.pv.first().copied(), outcome.best_move, "{text}");
-                assert!(outcome.pv.len() <= depth as usize, "{text} depth {depth}");
+                // At least the depth; longer where a check was extended.
+                let plies = outcome.pv.len();
+                assert!(plies >= depth as usize, "{text} depth {depth}");
 
                 let mut pos = fen(text);
                 for mv in &outcome.pv {
@@ -1445,11 +1744,10 @@ mod tests {
                     let _undo = pos.make_move(*mv);
                 }
                 // These positions have no mate or draw within these depths, so
-                // the line runs the full depth and ends in a position whose
+                // the line runs to the horizon and ends in a position whose
                 // quiescence value, seen from the root side, is the score.
-                assert_eq!(outcome.pv.len(), depth as usize, "{text} depth {depth}");
-                let from_root_side = if depth % 2 == 0 { 1 } else { -1 };
-                let leaf = quiet_value(&pos, depth as usize) * from_root_side;
+                let from_root_side = if plies.is_multiple_of(2) { 1 } else { -1 };
+                let leaf = quiet_value(&pos, plies) * from_root_side;
                 assert_eq!(leaf, outcome.score, "{text} depth {depth}");
             }
         }
@@ -1526,8 +1824,11 @@ mod tests {
         }
         assert_eq!(pos.hash(), root.hash(), "four plies return to the root");
 
-        // Three plies do not reach the repetition: White is simply lost.
-        assert!(search(text, 3).score < -300);
+        // Without check extensions three plies do not reach the
+        // repetition: White is simply lost. With them each of the two
+        // checks is searched a ply deeper, and three plies reach it.
+        assert!(unextended(text, 3).score < -300);
+        assert_eq!(search(text, 3).score, DRAW);
         // Four do, and the draw is the best White can get.
         let mut searcher = Search::new(&HandCrafted).with_history(&[1, 2, 3]);
         let outcome = searcher.fixed_depth(&root, 4);
@@ -1543,7 +1844,7 @@ mod tests {
         // is the one after Qe8+, one ply down, which only the hashes
         // recorded inside the tree can show. It comes back at ply 5.
         let text = "6k1/6p1/8/8/8/7K/1r2Q3/q7 w - - 0 1";
-        assert!(search(text, 4).score < -300);
+        assert!(unextended(text, 4).score < -300);
         let outcome = search(text, 5);
         assert_eq!(outcome.score, DRAW);
         let line: Vec<String> = outcome.pv.iter().map(ToString::to_string).collect();
@@ -2026,6 +2327,65 @@ mod tests {
         assert!(searcher.nodes() > 1);
     }
 
+    /// Delta pruning: a capture is not tried when even winning what it
+    /// takes for nothing, and two pawns more, would leave the score at or
+    /// below alpha. The rook can take a free pawn; whether it is tried
+    /// depends on how much the window asks for.
+    #[test]
+    fn quiescence_leaves_out_captures_that_cannot_reach_alpha() {
+        let pos = fen("4k3/8/8/3p4/8/8/8/3RK3 w - - 0 1");
+        let stands = HandCrafted.evaluate(&pos);
+        let hopeful = stands + 100 + DELTA_MARGIN;
+        // Alpha is just within reach: the capture is tried.
+        let mut searcher = Search::new(&HandCrafted);
+        searcher.quiesce(&pos, 1, hopeful - 1, hopeful + 100);
+        assert!(searcher.nodes() > 1);
+        // Alpha is exactly what the capture could hope for, or more: it is
+        // not tried, and the position is reported as worth no more than
+        // that, which is more than standing pat gives.
+        for alpha in [hopeful, hopeful + 500] {
+            let mut searcher = Search::new(&HandCrafted);
+            let value = searcher.quiesce(&pos, 1, alpha, alpha + 100);
+            assert_eq!(searcher.nodes(), 1, "alpha {alpha}");
+            assert_eq!(value, hopeful, "alpha {alpha}");
+        }
+        // A promotion counts for what the new queen is worth more than the
+        // pawn, so it is still tried where a pawn's worth would not be (the
+        // black king stands where the new queen does not check it).
+        let promotes = fen("8/3P4/8/8/8/7k/8/4K3 w - - 0 1");
+        let stands = HandCrafted.evaluate(&promotes);
+        let mut searcher = Search::new(&HandCrafted);
+        searcher.quiesce(&promotes, 1, stands + 800, stands + 900);
+        assert!(searcher.nodes() > 1);
+        let mut searcher = Search::new(&HandCrafted);
+        let value = searcher.quiesce(&promotes, 1, stands + 1_100, stands + 1_200);
+        assert_eq!(searcher.nodes(), 1);
+        assert_eq!(value, stands + 900 + DELTA_MARGIN);
+    }
+
+    /// Delta pruning stops where a check is involved. A capture that gives
+    /// check is tried however little it takes: the same rook and pawn as
+    /// above, with the black king on the rook's file. And in check there
+    /// is no standing-pat score to prune by, so the only way out is tried
+    /// and the position is not called mate.
+    #[test]
+    fn delta_pruning_leaves_checks_alone() {
+        let pos = fen("3k4/8/8/3p4/8/8/8/3RK3 w - - 0 1");
+        let stands = HandCrafted.evaluate(&pos);
+        let alpha = stands + 100 + DELTA_MARGIN + 500;
+        let mut searcher = Search::new(&HandCrafted);
+        let value = searcher.quiesce(&pos, 1, alpha, alpha + 100);
+        assert!(searcher.nodes() > 1);
+        assert!(value <= alpha);
+
+        let checked = fen("k4r2/8/8/8/8/8/5nPP/5RNK w - - 0 1");
+        assert!(checked.in_check());
+        let mut searcher = Search::new(&HandCrafted);
+        let value = searcher.quiesce(&checked, 1, 5_000, 5_100);
+        assert!(searcher.nodes() > 1);
+        assert!(!crate::search::is_mate_score(value), "{value}");
+    }
+
     #[test]
     fn quiescence_does_not_stand_pat_in_check() {
         // Checkmated: no standing pat, no moves.
@@ -2222,6 +2582,30 @@ mod tests {
         assert_eq!(searcher.seldepth(), 0);
     }
 
+    /// The selective depth covers the whole iteration: a root search made
+    /// again in the same iteration, as when an aspiration window misses,
+    /// keeps the deepest ply of the ones before, and the next iteration
+    /// starts from nothing.
+    #[test]
+    fn the_selective_depth_covers_every_root_search_of_an_iteration() {
+        let pos = Position::startpos();
+        let mut searcher = Search::new(&HandCrafted);
+        searcher.begin();
+        searcher.search_root(&pos, 4, -INFINITY, INFINITY);
+        let deep = searcher.seldepth();
+        assert!(deep > 4, "{deep}");
+        // A second root search that alone reaches only ply 1.
+        searcher.search_root(&pos, 1, -INFINITY, INFINITY);
+        assert_eq!(searcher.seldepth(), deep);
+        // Under iterate each iteration starts again: depth 1 from the start
+        // position reaches ply 1 only, whatever the searcher did before.
+        let mut reports = Vec::new();
+        searcher.limits = Limits::depth(2);
+        searcher.iterate(&pos, &mut |report| reports.push(report.seldepth));
+        assert_eq!(reports[0], 1);
+        assert!(reports[1] >= 2);
+    }
+
     /// Every report carries the selective depth of its own iteration. In
     /// this endgame it is never less than the depth; it can be where every
     /// line ends sooner in a draw by rule.
@@ -2242,6 +2626,9 @@ mod tests {
     #[test]
     fn killers_are_quiet_moves_kept_for_one_search() {
         let mut searcher = Search::new(&HandCrafted);
+        // Without check extensions, which would carry the main search past
+        // ply 4 after a check.
+        searcher.check_extensions = false;
         searcher.fixed_depth(&fen(crate::board::START_FEN), 5);
         // Nothing cuts off at the root, and below ply 4 there is only
         // quiescence search, which keeps none.
@@ -2263,6 +2650,37 @@ mod tests {
         assert_eq!(searcher.killers, first);
         searcher.fixed_depth(&fen(ROOK_ENDGAME), 1);
         assert!(searcher.killers.iter().all(|at| *at == Killers::NONE));
+    }
+
+    /// The history table fills during a search, with rewards and with
+    /// punishments, for both sides, and lasts for that search only.
+    #[test]
+    fn history_is_gathered_during_a_search_and_kept_for_one() {
+        let pos = fen(crate::board::START_FEN);
+        let mut searcher = Search::new(&HandCrafted);
+        assert_eq!(searcher.history, History::new());
+        searcher.fixed_depth(&pos, 5);
+        // Every first move of either side, by what the search made of it.
+        let values = |searcher: &Search, pos: &Position| -> Vec<i32> {
+            legal_moves(pos)
+                .iter()
+                .map(|&mv| searcher.history.value(pos.side_to_move(), mv))
+                .collect()
+        };
+        let mut black = pos.clone();
+        let _undo = black.make_move(legal_moves(&pos).as_slice()[0]);
+        for side in [&pos, &black] {
+            let found = values(&searcher, side);
+            assert!(found.iter().any(|&value| value > 0), "{found:?}");
+            assert!(found.iter().any(|&value| value < 0), "{found:?}");
+        }
+        // The same search gathers the same history, and the next search
+        // of anything starts without it.
+        let first = searcher.history.clone();
+        searcher.fixed_depth(&pos, 5);
+        assert_eq!(searcher.history, first);
+        searcher.fixed_depth(&fen("7k/8/8/8/8/8/8/K7 w - - 0 1"), 1);
+        assert_eq!(searcher.history, History::new());
     }
 
     #[test]
@@ -2532,6 +2950,170 @@ mod tests {
         }
     }
 
+    /// A fixed-depth search with and without principal variation search,
+    /// the rest of the search as `prunings` says (null moves, reverse
+    /// futility pruning, late move reductions): the outcome, the nodes and
+    /// the number of moves searched again with the whole window.
+    fn with_and_without_zero_windows(
+        text: &str,
+        depth: u32,
+        prunings: bool,
+    ) -> [(Outcome, u64, u64); 2] {
+        [true, false].map(|zero_window| {
+            let mut searcher = Search::new(&HandCrafted);
+            (searcher.null_moves, searcher.futility, searcher.reductions) =
+                (prunings, prunings, prunings);
+            searcher.zero_window = zero_window;
+            let outcome = searcher.fixed_depth(&fen(text), depth);
+            (outcome, searcher.nodes(), searcher.pvs_researches)
+        })
+    }
+
+    /// Without the prunings that depend on the window, asking a move first
+    /// whether it beats alpha changes the work but not the answer: the
+    /// root's value is the same, and so is its move. Some moves do beat
+    /// alpha and are searched again; without it none is.
+    #[test]
+    fn principal_variation_search_keeps_the_value() {
+        for (text, depth) in [
+            (crate::board::START_FEN, 5),
+            (KIWIPETE, 4),
+            (ROOK_ENDGAME, 6),
+            (
+                "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10",
+                4,
+            ),
+        ] {
+            let [(with, _, again), (without, _, none)] =
+                with_and_without_zero_windows(text, depth, false);
+            assert_eq!(with.score, without.score, "{text}");
+            assert_eq!(with.best_move, without.best_move, "{text}");
+            assert!(again > 0, "{text}");
+            assert_eq!(none, 0, "{text}");
+        }
+    }
+
+    /// With every pruning on, mates are found with the same score and
+    /// move: a move that might mate is searched again for its value.
+    #[test]
+    fn principal_variation_search_does_not_change_what_mates_are_found() {
+        for (text, depth) in [
+            ("7k/8/8/8/8/8/R7/1R4K1 w - - 0 1", 5),
+            ("7k/1R6/8/8/8/8/R7/6K1 b - - 0 1", 4),
+            ("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", 3),
+            ("3q2k1/5ppp/8/8/Q7/8/6K1/4R3 w - - 0 1", 5),
+        ] {
+            let [(with, _, _), (without, _, _)] = with_and_without_zero_windows(text, depth, true);
+            assert!(crate::search::is_mate_score(without.score), "{text}");
+            assert_eq!(with.score, without.score, "{text}");
+            assert_eq!(with.best_move, without.best_move, "{text}");
+        }
+    }
+
+    /// A root search with a window that misses the value on either side
+    /// says so with a bound, and one that holds it gives the value itself.
+    #[test]
+    fn a_root_window_that_misses_gives_a_bound() {
+        for (text, depth) in [(crate::board::START_FEN, 4), (KIWIPETE, 3)] {
+            let pos = fen(text);
+            let mut searcher = Search::new(&HandCrafted);
+            (searcher.null_moves, searcher.futility, searcher.reductions) = (false, false, false);
+            let value = searcher.fixed_depth(&pos, depth).score;
+            let mut root = |lower: Score, upper: Score| {
+                searcher.begin();
+                searcher.search_root(&pos, depth, lower, upper)
+            };
+            let low = root(value + 50, value + 100);
+            assert!(low.score <= value + 50 && low.best_move.is_some(), "{text}");
+            let high = root(value - 100, value - 50);
+            assert!(
+                high.score >= value - 50 && high.best_move.is_some(),
+                "{text}"
+            );
+            let held = root(value - 1, value + 1);
+            assert_eq!(held.score, value, "{text}");
+        }
+    }
+
+    /// Deepening with and without aspiration windows: the outcome, the
+    /// nodes and how many times a window missed.
+    fn with_and_without_aspiration(
+        text: &str,
+        depth: u32,
+        prunings: bool,
+    ) -> [(Outcome, u64, u64); 2] {
+        [true, false].map(|aspiration| {
+            let mut searcher = Search::new(&HandCrafted).with_limits(Limits::depth(depth));
+            (searcher.null_moves, searcher.futility, searcher.reductions) =
+                (prunings, prunings, prunings);
+            searcher.aspiration = aspiration;
+            let outcome = searcher.iterate(&fen(text), &mut |_| {});
+            (outcome, searcher.nodes(), searcher.aspiration_researches)
+        })
+    }
+
+    /// Without the prunings that depend on the window, starting an
+    /// iteration with a narrow window changes the work but not the answer:
+    /// the root's value and move are the same. Some windows miss and are
+    /// widened; without aspiration none is.
+    #[test]
+    fn aspiration_windows_keep_the_value() {
+        let mut missed = 0;
+        for (text, depth) in [
+            (crate::board::START_FEN, 6),
+            (KIWIPETE, 5),
+            (ROOK_ENDGAME, 8),
+            (
+                "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10",
+                5,
+            ),
+        ] {
+            let [(with, _, again), (without, _, none)] =
+                with_and_without_aspiration(text, depth, false);
+            assert_eq!(with.score, without.score, "{text}");
+            assert_eq!(with.best_move, without.best_move, "{text}");
+            assert_eq!(none, 0, "{text}");
+            missed += again;
+        }
+        assert!(missed > 0);
+    }
+
+    /// With every pruning on, mates are found with the same score and
+    /// move when deepening with aspiration windows as without them.
+    ///
+    /// The first four are proven by depth 3, before any window is used
+    /// (from depth 4, after a score that is not a mate). The last three
+    /// are mates in 3 and 4 that the search sees only after depth 4, so
+    /// the iteration that finds them starts with a window, which misses.
+    #[test]
+    fn aspiration_windows_do_not_change_what_mates_are_found() {
+        let mut missed = 0;
+        for (text, depth) in [
+            ("7k/8/8/8/8/8/R7/1R4K1 w - - 0 1", 5),
+            ("7k/1R6/8/8/8/8/R7/6K1 b - - 0 1", 4),
+            ("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", 3),
+            ("3q2k1/5ppp/8/8/Q7/8/6K1/4R3 w - - 0 1", 5),
+            (DEEP_QUEEN_MATE, 9),
+            (DEEP_QUEEN_MATE_BLACK, 9),
+            (DEEP_ROOK_MATE, 10),
+        ] {
+            let [(with, _, again), (without, _, _)] =
+                with_and_without_aspiration(text, depth, true);
+            assert!(crate::search::is_mate_score(without.score), "{text}");
+            assert_eq!(with.score, without.score, "{text}");
+            assert_eq!(with.best_move, without.best_move, "{text}");
+            missed += again;
+        }
+        assert!(missed > 0, "no aspiration window was used");
+    }
+
+    /// A queen and king against a king, mate in 3, seen only after depth 4.
+    const DEEP_QUEEN_MATE: &str = "8/3k4/8/3K4/8/8/8/7Q w - - 0 1";
+    /// The same with the colours reversed: Black mates.
+    const DEEP_QUEEN_MATE_BLACK: &str = "7q/8/8/8/3k4/8/3K4/8 b - - 0 1";
+    /// Two rooks against a king, mate in 4, seen only after depth 4.
+    const DEEP_ROOK_MATE: &str = "8/4k3/8/8/8/8/R7/1R4K1 w - - 0 1";
+
     /// Each condition of reverse futility pruning, on a position where
     /// White is a queen up.
     #[test]
@@ -2616,6 +3198,201 @@ mod tests {
             assert!(crate::search::is_mate_score(without.score), "{text}");
             assert_eq!(with.score, without.score, "{text}");
             assert_eq!(with.best_move, without.best_move, "{text}");
+        }
+    }
+
+    /// Each condition of internal iterative reduction.
+    #[test]
+    fn internal_iterative_reduction_needs_depth_a_table_and_no_move_from_it() {
+        let known = legal_moves(&fen(crate::board::START_FEN))[0];
+        // Without a table nothing is reduced, however deep.
+        let mut alone = Search::new(&HandCrafted);
+        assert_eq!(alone.internal_reduction(20, None), 0);
+        let mut table = TranspositionTable::new(1).unwrap();
+        let mut searcher = Search::new(&HandCrafted).with_table(&mut table);
+        // One ply, from the least depth up.
+        assert_eq!(searcher.internal_reduction(IIR_MIN_DEPTH, None), 1);
+        assert_eq!(searcher.internal_reduction(20, None), 1);
+        assert_eq!(searcher.internal_reduction(IIR_MIN_DEPTH - 1, None), 0);
+        // Not with a move from the table.
+        assert_eq!(searcher.internal_reduction(20, Some(known)), 0);
+        assert_eq!(searcher.iir_reductions, 2);
+        // Switched off.
+        searcher.iir = false;
+        assert_eq!(searcher.internal_reduction(20, None), 0);
+        assert_eq!(searcher.iir_reductions, 2);
+    }
+
+    /// Deepening with a table, with and without internal iterative
+    /// reduction: the outcome, the nodes and the positions it reduced.
+    fn with_and_without_iir(text: &str, depth: u32) -> [(Outcome, u64, u64); 2] {
+        [true, false].map(|iir| {
+            let mut table = TranspositionTable::new(1).unwrap();
+            let mut searcher = Search::new(&HandCrafted)
+                .with_limits(Limits::depth(depth))
+                .with_table(&mut table);
+            searcher.iir = iir;
+            let outcome = searcher.iterate(&fen(text), &mut |_| {});
+            (outcome, searcher.nodes(), searcher.iir_reductions)
+        })
+    }
+
+    /// Positions are reduced, and over four positions the searches with
+    /// it visit fewer nodes than those without.
+    #[test]
+    fn internal_iterative_reduction_saves_work() {
+        let (mut fewer, mut more) = (0, 0);
+        for (text, depth) in [
+            (crate::board::START_FEN, 7),
+            (KIWIPETE, 6),
+            (ROOK_ENDGAME, 9),
+            (
+                "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10",
+                6,
+            ),
+        ] {
+            let [(with, nodes_with, reduced), (without, nodes_without, none)] =
+                with_and_without_iir(text, depth);
+            assert_eq!(none, 0, "{text}");
+            assert!(reduced > 0, "{text}");
+            assert!(with.best_move.is_some() && without.best_move.is_some());
+            fewer += nodes_with;
+            more += nodes_without;
+        }
+        assert!(fewer < more, "{fewer} with, {more} without");
+    }
+
+    /// With internal iterative reduction the search finds a mate for the
+    /// same side wherever it finds one without it.
+    ///
+    /// The first four stop by depth 3, where nothing is deep enough to be
+    /// reduced (from depth 4), so score and move are the same too. The last
+    /// three are searched deeper and positions are reduced on the way, and
+    /// there the mate can be longer: from `DEEP_QUEEN_MATE` the search with
+    /// it stops at a mate in 4, where the one without finds the mate in 3,
+    /// because a reduction kept the shorter line from being seen until the
+    /// longer mate fitted inside the depth (known issue KI-16).
+    #[test]
+    fn internal_iterative_reduction_still_finds_the_mates() {
+        for (text, depth) in [
+            ("7k/8/8/8/8/8/R7/1R4K1 w - - 0 1", 5),
+            ("7k/1R6/8/8/8/8/R7/6K1 b - - 0 1", 4),
+            ("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", 3),
+            ("3q2k1/5ppp/8/8/Q7/8/6K1/4R3 w - - 0 1", 5),
+        ] {
+            let [(with, _, _), (without, _, _)] = with_and_without_iir(text, depth);
+            assert!(crate::search::is_mate_score(without.score), "{text}");
+            assert_eq!(with.score, without.score, "{text}");
+            assert_eq!(with.best_move, without.best_move, "{text}");
+        }
+        for (text, depth) in [
+            (DEEP_QUEEN_MATE, 9),
+            (DEEP_QUEEN_MATE_BLACK, 9),
+            (DEEP_ROOK_MATE, 10),
+        ] {
+            let [(with, _, reduced), (without, _, _)] = with_and_without_iir(text, depth);
+            assert!(crate::search::is_mate_score(without.score), "{text}");
+            assert!(crate::search::is_mate_score(with.score), "{text}");
+            assert_eq!(with.score > 0, without.score > 0, "{text}");
+            assert!(reduced > 0, "{text}: nothing was reduced");
+        }
+    }
+
+    /// Each condition of the check extension.
+    #[test]
+    fn a_position_in_check_is_searched_a_ply_deeper() {
+        let checked = fen("4r1k1/8/8/8/8/8/8/R2QK3 w - - 0 1");
+        let quiet = fen(crate::board::START_FEN);
+        assert!(checked.in_check() && !quiet.in_check());
+        let mut searcher = Search::new(&HandCrafted);
+        assert_eq!(searcher.check_extension(&checked), 1);
+        assert_eq!(searcher.check_extension(&quiet), 0);
+        assert_eq!(searcher.extended, 1);
+        // Switched off.
+        searcher.check_extensions = false;
+        assert_eq!(searcher.check_extension(&checked), 0);
+        assert_eq!(searcher.extended, 1);
+    }
+
+    /// A position in check at the horizon is searched by the main search,
+    /// not left to the quiescence search: with the extension it is one
+    /// node of the main search and every other node is the quiescence
+    /// search's (none of the evasions gives check); without it every node
+    /// is the quiescence search's.
+    #[test]
+    fn a_position_in_check_at_the_horizon_is_searched() {
+        let checked = fen("4r1k1/8/8/8/8/8/8/R2QK3 w - - 0 1");
+        let [with, without] = [true, false].map(|extend| {
+            let mut searcher = Search::new(&HandCrafted);
+            searcher.check_extensions = extend;
+            let score = searcher.negamax(&checked, 0, 1, -INFINITY, INFINITY);
+            let stats = searcher.stats();
+            (
+                score,
+                searcher.nodes(),
+                stats.quiescence_nodes,
+                searcher.extended,
+            )
+        });
+        assert_eq!((with.3, without.3), (1, 0));
+        assert_eq!(with.1, with.2 + 1);
+        assert_eq!(without.1, without.2);
+        // White is a queen and a rook up whichever way: not a mate score.
+        assert!(with.0 > 300 && !crate::search::is_mate_score(with.0));
+    }
+
+    /// A fixed-depth search with and without check extensions: the
+    /// outcome, the nodes and the positions extended.
+    fn with_and_without_extensions(text: &str, depth: u32) -> [(Outcome, u64, u64); 2] {
+        [true, false].map(|extend| {
+            let mut searcher = Search::new(&HandCrafted);
+            searcher.check_extensions = extend;
+            let outcome = searcher.fixed_depth(&fen(text), depth);
+            (outcome, searcher.nodes(), searcher.extended)
+        })
+    }
+
+    /// Positions in check are extended in ordinary searches, and none
+    /// without the extension.
+    #[test]
+    fn check_extensions_extend_positions_in_check() {
+        for (text, depth) in [
+            (crate::board::START_FEN, 5),
+            (KIWIPETE, 4),
+            (ROOK_ENDGAME, 6),
+            (
+                "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10",
+                4,
+            ),
+        ] {
+            let [(with, _, extended), (without, _, none)] =
+                with_and_without_extensions(text, depth);
+            assert_eq!(none, 0, "{text}");
+            assert!(extended > 0, "{text}");
+            assert!(with.best_move.is_some() && without.best_move.is_some());
+        }
+    }
+
+    /// Every mate found without check extensions is found with them, and
+    /// none longer: a line of checks is only searched deeper.
+    #[test]
+    fn check_extensions_lose_no_mate() {
+        for (text, depth) in [
+            ("7k/8/8/8/8/8/R7/1R4K1 w - - 0 1", 5),
+            ("7k/1R6/8/8/8/8/R7/6K1 b - - 0 1", 4),
+            ("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", 3),
+            ("3q2k1/5ppp/8/8/Q7/8/6K1/4R3 w - - 0 1", 5),
+        ] {
+            let [(with, _, _), (without, _, _)] = with_and_without_extensions(text, depth);
+            assert!(crate::search::is_mate_score(without.score), "{text}");
+            assert!(crate::search::is_mate_score(with.score), "{text}");
+            assert!(
+                with.score.signum() == without.score.signum()
+                    && with.score.abs() >= without.score.abs(),
+                "{text}: {} with, {} without",
+                with.score,
+                without.score
+            );
         }
     }
 
@@ -2811,15 +3588,22 @@ mod tests {
     }
 
     /// A search with a table and one without, each iterating to `depth`.
-    /// Both are exact searches, without null moves, reductions and reverse
-    /// futility pruning: only of an exact search can it be asked that a table changes no answer.
+    /// Both are exact searches, without null moves, reductions, reverse
+    /// futility pruning and internal iterative reduction (which reduces
+    /// only with a table, so the two would not search alike): only of an
+    /// exact search can it be asked that a table changes no answer.
     fn with_and_without_a_table(text: &str, depth: u32) -> ((Outcome, u64), (Outcome, u64)) {
         let pos = fen(text);
         let mut table = TranspositionTable::new(1).unwrap();
         let mut helped = Search::new(&HandCrafted)
             .with_limits(Limits::depth(depth))
             .with_table(&mut table);
-        (helped.null_moves, helped.reductions, helped.futility) = (false, false, false);
+        (
+            helped.null_moves,
+            helped.reductions,
+            helped.futility,
+            helped.iir,
+        ) = (false, false, false, false);
         let with = (helped.iterate(&pos, &mut |_| {}), helped.nodes());
         let mut plain = Search::new(&HandCrafted).with_limits(Limits::depth(depth));
         (plain.null_moves, plain.reductions, plain.futility) = (false, false, false);
@@ -2827,8 +3611,13 @@ mod tests {
         (with, without)
     }
 
-    /// The table saves work and changes no answer: the same score and the
-    /// same first move as the search without it, in fewer positions.
+    /// The table saves work and changes no answer: the same score as the
+    /// search without it, in fewer positions, and a move worth that score.
+    /// Not always the same move: where several are equally good, the move
+    /// the table tries first can make another of them the first found (in
+    /// the queen against two pawns ten moves are worth 695 at depth 5
+    /// with check extensions). So the table's move is searched again
+    /// without a table, and must be worth exactly the score.
     #[test]
     fn a_table_saves_work_and_changes_no_answer() {
         for (text, depth) in [
@@ -2843,7 +3632,14 @@ mod tests {
         ] {
             let ((with, fewer), (without, nodes)) = with_and_without_a_table(text, depth);
             assert_eq!(with.score, without.score, "{text}");
-            assert_eq!(with.best_move, without.best_move, "{text}");
+            let best = with.best_move.unwrap();
+            let pos = fen(text);
+            let mut next = pos.clone();
+            let _undo = next.make_move(best);
+            let mut plain = Search::new(&HandCrafted).with_history(&[pos.hash()]);
+            (plain.null_moves, plain.reductions, plain.futility) = (false, false, false);
+            let worth = -plain.reply_value(&next, depth - 1);
+            assert_eq!(worth, without.score, "{text}: {best}");
             assert!(fewer < nodes, "{text}: {fewer} with, {nodes} without");
         }
     }

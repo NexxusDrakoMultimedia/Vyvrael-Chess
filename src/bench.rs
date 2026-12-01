@@ -149,8 +149,8 @@ pub const BENCH_POSITIONS: [&str; 40] = [
 pub const QUICK_DEPTH: u32 = 4;
 
 /// The quick bench: the seven positions of the bench before queued task 2,
-/// kept so that its node count, 28,175 at [`QUICK_DEPTH`], can still be
-/// checked in a fraction of a second. It is too short to time.
+/// kept so that its node count at [`QUICK_DEPTH`] (pinned in
+/// `tests/bench.rs`) can still be checked in a fraction of a second. It is too short to time.
 pub const QUICK_POSITIONS: [&str; 7] = [
     // The start position.
     "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
@@ -287,18 +287,22 @@ mod tests {
     }
 
     /// The hash size reaches the tables: the default size is the plain
-    /// bench, a table of one slot remembers next to nothing and so visits
-    /// more, and a size no machine has is an answer. (Depth 5, not 4:
-    /// since the search reduces late moves, what it visits at low depth
-    /// depends on the table in more ways than how much is remembered, and
-    /// at depth 4, on the seven positions of the bench before queued task
-    /// 2, the one slot visited a little less. From depth 5 it visits far
-    /// more.)
+    /// bench, a table of one slot visits fewer, and a size no machine has
+    /// is an answer.
+    ///
+    /// Fewer, not more: a table of one slot remembers next to nothing, so
+    /// almost no position has a move from it, and internal iterative
+    /// reduction searches almost every position from depth 4 up a ply
+    /// shallower. From depth 5 that outweighs what is lost by remembering
+    /// nothing (at depth 8 the one slot visited two thirds of the plain
+    /// bench when this was measured, before check extensions); at depth 4
+    /// it still visited more. Before internal iterative
+    /// reduction the one slot visited far more from depth 5 up.
     #[test]
     fn the_hash_size_is_used() {
         let plain = bench(5).nodes;
         assert_eq!(bench_with_hash(5, HASH_DEFAULT).unwrap().nodes, plain);
-        assert!(bench_with_hash(5, 0).unwrap().nodes > plain);
+        assert!(bench_with_hash(5, 0).unwrap().nodes < plain);
         assert_eq!(bench_with_hash(1, u32::MAX), None);
     }
 

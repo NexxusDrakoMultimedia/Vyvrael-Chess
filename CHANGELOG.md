@@ -28,18 +28,79 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   place.
 - **`bench::quick_bench`, `bench::QUICK_POSITIONS`, `bench::QUICK_DEPTH`
   and `bench::bench_positions`:** the seven positions of the old bench at
-  depth 4 (28,175 nodes), and the bench's workload over any list of
-  positions.
+  depth 4 (28,175 nodes when added, 22,887 after the small search
+  items), and the bench's workload over any list of positions.
 
 ### Changed
 
+- **The small search items, confirmed together:** the search with the
+  history heuristic, internal iterative reduction, check extensions and
+  the other kept items of the pass (4, 8, 11, 7, 14 and 12) against
+  `main` from before it, SPRT [0, 5] at 10+0.1: H1 accepted, +218.5 +/-
+  43.3 Elo in 244 games (run `1bd5ac913cb9`). They change the weakened
+  levels of `UCI_Elo` too, whose calibration has not been measured
+  again for them.
+- **Check extensions:** a position whose side to move is in check is
+  searched a ply deeper, so a line of checks no longer stops a ply short
+  and a position in check is never left to the quiescence search from
+  the main search. The bench counts 5,248,883 nodes, from 4,873,072, and
+  takes about 10% more time; the quick bench counts 22,887, from 20,290;
+  two pinned scores and three lines change (position 3 +29 from +107,
+  the queen against two pawns +686 from +683). SPRT [0, 5] at 100,000
+  nodes a move against the search before it: H1 accepted, +14.3 +/- 8.8 Elo in 4,172 games (run `1a3c23a2abb1`).
+- **Internal iterative reduction:** a position four or more plies from
+  the horizon that the transposition table knows no move for is searched
+  a ply shallower. The bench counts 4,873,072 nodes, from 6,413,409, and
+  takes 24% less time; the quick bench and every pinned search are
+  unchanged (they search too shallow, or without a table). With a very
+  small Hash the search is shallower, since few positions then have a
+  move from the table. SPRT [0, 5] at 100,000 nodes a move against the
+  search before it: H1 accepted, +20.1 +/- 10.7 Elo in 2,887 games (run `e1633397666a`).
+- **The history heuristic:** the main search tries the quiet moves that
+  are not killers by how often each, by side and squares, has cut the
+  search off, the best first (built in milestone 7 and deferred, brought
+  back onto today's staged move picker). The bench counts 6,413,409
+  nodes, from 7,188,500, and takes 5 to 7% less time; the quick bench
+  counts 20,290, from 20,699. One pinned score changes back to what it
+  was before late move reductions: the queen against two pawns is worth
+  +683 by `e1d2 e8e7 e2e4 e7e6`, from +689. SPRT [0, 5] at 100,000
+  nodes a move against the search before it: H1 accepted, +57.0 +/- 19.0
+  Elo in 971 games (run `ec9d077023ec`).
+- **Aspiration windows:** from depth 4, each iteration first searches
+  the root with a window of 25 on each side of the score of the
+  iteration before, and widens the side that missed, twice as far each
+  time, until the score lands inside; a mate score, or a step past
+  1,000, opens that side completely. The bench counts 7,188,500 nodes,
+  from 7,181,839, and the quick bench 20,699, from 20,772, with every
+  pinned score and line unchanged; the bench takes the same time within
+  the spread. SPRT [0, 5] at 100,000 nodes a move against the search
+  before it: H1 accepted, +19.2 +/- 10.4 Elo in 3,159 games (run
+  `d5d6b432f58d`).
+- **Principal variation search:** every move after the first of a
+  position, the root's included, is first only asked with a window of one
+  point whether it beats the best so far, and searched again with the
+  whole window only if it does without reaching beta; not at depth 1,
+  where every move leads to a quiescence search. The bench counts
+  7,181,839 nodes, from 8,655,084, and takes about 19% less time; the
+  quick bench counts 20,772, from 24,588, with every pinned score and
+  line unchanged. SPRT [0, 5] at 100,000 nodes a move against the search
+  before it: H1 accepted, +19.6 +/- 10.6 Elo in 3,051 games (run
+  `eb97eeefa678`).
+- **Delta pruning in quiescence:** out of check, a capture that could not
+  lift the score to alpha even if what it takes were won for nothing,
+  with a margin of two pawns to spare, is not tried; captures that give
+  check are tried all the same. The bench counts 8,655,084 nodes, from
+  9,129,069, and the quick bench 24,588, from 28,175, with every pinned
+  score and line unchanged. SPRT [0, 5] at 100,000 nodes a move against
+  the search before it: H1 accepted, +8.7 +/- 6.3 Elo in 8,465 games
+  (run `07c6ded6c01f`).
 - **`vyvrael bench` searches forty positions at depth 9** (ten each of
   openings, middlegames, endgames and tactical positions), where it
   searched seven at depth 4: about two seconds on the Windows
-  workstation instead of 9 ms, long
-  enough to time a speed change. It counts 9,129,069 nodes. The seven old
-  positions stay in the library as the quick bench, whose count, 28,175,
-  is still pinned.
+  workstation instead of 9 ms when widened, long enough to time a speed
+  change. It counted 9,129,069 nodes then (5,248,883, about a second,
+  after the small search items). The seven old positions stay in the
+  library as the quick bench, whose count is pinned too.
 - **Faster quiescence search:** out of check it generates only the
   captures and promotions (unless the test for stalemate has already
   generated every move), and hands out the captures and queen promotions
@@ -63,12 +124,17 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   unchanged (the same nodes everywhere).
 - **Measured:** together, the speed-ups above scored 59.1% against 0.2.0
   in 400 games at 10+0.1 (+64 ± 28 Elo), with the same moves at any fixed
-  depth. `UCI_Elo` 1670 rated where it was calibrated, so the table is
-  unchanged
+  depth. `UCI_Elo` 1670 rated where it was calibrated, so the table was
+  left unchanged (measured on `9087760`, before the small search items)
   ([docs/testing/results-dev-9087760.md](docs/testing/results-dev-9087760.md)).
 
 ### Fixed
 
+- **`seldepth` covers the whole iteration again.** Since aspiration
+  windows, an iteration whose window missed reported the selective depth
+  of its last root search only; it now reports the deepest ply of all of
+  them, as `info` and `Report` describe. The search is unchanged (the
+  bench counts the same nodes).
 - **`stop`, `quit` and the clock now reach the first root move of the
   first search depth** too, once every 65,536 positions, as they reach the
   rest of that depth. So do `position`, `go` and `ucinewgame`, which end a
@@ -81,8 +147,8 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   (`UCI_LimitStrength`), which always completed: over two minutes in that
   position, about 35 ms now. If it is cut short the move is chosen among
   those it scored, or is the move the ordinary search tries first, and
-  the `info` line says depth 0. Ordinary weakened play is unchanged, and
-  so is its calibration. With the entry above this fixes known issue
+  the `info` line says depth 0. This fix leaves ordinary weakened play
+  unchanged. With the entry above this fixes known issue
   KI-10.
 
 ## [0.2.0] - 2026-11-29

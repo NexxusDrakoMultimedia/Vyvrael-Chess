@@ -17,10 +17,10 @@ them.
 | 5 | UCI | `milestone/5-uci` | done, merged into `main` |
 | 6 | Strength testing | `milestone/6-strength-testing` | done, merged into `main` |
 | - | Preparation before milestone 7: diagnostics, a suite runner and small UCI features (the [A] items of "Extra features and QoL") | `task/pre-7-tooling-and-qol` | done, merged into `main`; the second half of KI-12 was measured after 0.2.0 and dropped |
-| 7 | Search heuristics (move ordering, transposition table, null move, late move reductions), each accepted by SPRT | `milestone/7-search-heuristics` | done, merged into `main` on 2026-11-28; items 4, 7, 8, 11, 12 and 14 to 16 of its checklist are deferred beyond it. Its strength was measured in Ladder Baseline 3 ([results-0.2.0.md](testing/results-0.2.0.md)) and `UCI_Elo` calibrated again on that ladder's scale |
-| - | Extra features with and after milestone 7 (the [B] items) | within milestone 7, or a branch each | in progress: `Clear Hash`, `hashfull`, `go mate`, `searchmoves` and reverse futility pruning done in milestone 7; the other search features deferred beyond it (see its checklist); pondering and the `tune` tool not started |
+| 7 | Search heuristics (move ordering, transposition table, null move, late move reductions), each accepted by SPRT | `milestone/7-search-heuristics` | done, merged into `main` on 2026-11-28; items 4, 7, 8, 11, 12 and 14 to 16 of its checklist were deferred beyond it and taken up in the small search items (row below). Its strength was measured in Ladder Baseline 3 ([results-0.2.0.md](testing/results-0.2.0.md)) and `UCI_Elo` calibrated again on that ladder's scale |
+| - | Extra features with and after milestone 7 (the [B] items) | within milestone 7, or a branch each | in progress: `Clear Hash`, `hashfull`, `go mate`, `searchmoves` and reverse futility pruning done in milestone 7; the other search features deferred beyond it and taken up in the small search items (row below); pondering and the `tune` tool not started |
 | - | Larger extra features (the [C] items), asked about first | a branch each | not started |
-| - | Small search items of milestone 7, tested at a fixed node count | `tooling/fixed-nodes`, then `task/small-search-items` | in progress: the method decided 2026-11-30 |
+| - | Small search items of milestone 7, tested at a fixed node count | `tooling/fixed-nodes`, then `task/small-search-items` | done, merged into `main` on 2026-12-01: the method decided 2026-11-30; items 4, 8, 11, 7, 14 and 12 kept (H1), items 15 (H0) and 16 (undecided) reverted; confirmed at 10+0.1 against `99f99ad` (+218.5 +/- 43.3 Elo, H1); the review's findings fixed, and one limit recorded as KI-16 |
 | - | Queued task 2: benchmark and speed up | `task/2-benchmark` | done, merged into `main` on 2026-11-30: the bench about 55% faster with every node count unchanged; 59.1% against 0.2.0 in 400 games at 10+0.1 ([results-dev-9087760.md](testing/results-dev-9087760.md)) |
 | - | After 0.2.0: the second half of KI-12 and the rest of KI-10 | `task/ki12-ki10` | done, merged into `main`: KI-10 fixed; the overhead change measured and dropped, KI-12 kept as an accepted limit |
 | 8 | Open data tooling | `milestone/8-data` | not started |
@@ -57,7 +57,8 @@ What follows 0.2.0 was confirmed by the maintainer on 2026-11-29:
    4, 7, 8, 11, 12, 14, 15 and 16). How to test them cheaply is proposed
    first and decided by the maintainer before anything is built: decided
    on 2026-11-30 ([proposals/small-search-items.md](proposals/small-search-items.md);
-   checklist under "Small search items (after task 2)").
+   checklist under "Small search items (after task 2)"). Every item
+   tested, confirmed, reviewed and merged on 2026-12-01.
 9. **Pondering**, on a branch of its own.
 10. **Milestone 8:** open data tooling, KI-2 first, with a reproducible
     builder of a Polyglot opening book from the Lichess database.
@@ -71,7 +72,7 @@ What follows 0.2.0 was confirmed by the maintainer on 2026-11-29:
 15. **Milestone 10:** tablebases, optional; the maintainer is asked first.
 
 An in-engine book reader is not scheduled: only if the maintainer asks.
-KI-14 is proposed for after items 7 and 8, with the strength measured
+KI-14 is proposed for after steps 7 and 8, with the strength measured
 again; KI-11, KI-13 and KI-15 on a small tooling branch if the maintainer
 says yes.
 
@@ -156,8 +157,8 @@ is due to be fixed. An entry is removed in the commit that fixes it; a
 limit that is accepted rather than fixed stays, with no fix planned.
 Where the design behind an issue is explained elsewhere, it is in
 [ARCHITECTURE.md](ARCHITECTURE.md) (KI-2, KI-8), [UCI.md](UCI.md)
-(KI-12, KI-14) or [TESTING.md](TESTING.md) (KI-8, KI-11, KI-12, KI-13,
-KI-14).
+(KI-12, KI-14, KI-16) or [TESTING.md](TESTING.md) (KI-8, KI-11, KI-12,
+KI-13, KI-14, KI-16).
 
 **Left for after 0.2.0** (the maintainer, 2026-11-29): KI-2, KI-10,
 KI-11, KI-12 and KI-13 are not fixed before the release, because a
@@ -166,17 +167,21 @@ calibration hold for the build measured. KI-12 and the rest of KI-10
 came first after the release, on `task/ki12-ki10`: KI-10 is fixed there
 and its row is gone, and KI-12 is accepted as a limit, with no fix
 planned (see "After 0.2.0: KI-12 and KI-10"). KI-14 and KI-15 were recorded while
-the release was prepared and wait likewise.
+the release was prepared and wait likewise. KI-16 was found by the
+review of the small search items (2026-12-01) and waits for a task of
+its own after their merge (the maintainer chose to record it rather
+than change the search on that branch).
 
 | # | Issue | Effect today | Fix planned |
 | --- | --- | --- | --- |
 | KI-2 | **FEN parsing rejects inconsistent positions and has no repair mode.** A castling right without its king and rook at home, or an en passant square that does not match a double push, is an error. | Sloppy FENs from other tools (stale castling rights are the usual case) fail to load instead of being corrected. | Later, milestone not fixed yet: an opt-in "repair and warn" mode that drops the bad right or square and reports what it changed. Strict parsing stays the default. To be revisited by milestone 8 at the latest, when third-party data is first read. |
-| KI-8 | **The evaluation is untuned, and its strength is measured for the builds named here only.** The hand-crafted evaluation is tested for correctness (symmetry, material, phase arithmetic); its values and tables are reasoned, not tuned. Milestone 6 measured 0.1.0-alpha.2 on Ladder Baseline 2 (full-strength play did not change from then until milestone 7 began: the bench counted 16,611,416 nodes throughout): between Stockfish 19-1800 and Rodent IV-2000, level with 0.1.0-alpha.1 within the noise ([results-0.1.0-alpha.2.md](testing/results-0.1.0-alpha.2.md)). The same search was measured again for the 0.1.0 release, as an `avx2` build with other openings: level with Rodent IV-2000 and 0.1.0-alpha.2, 56 points lower on the scale, which is the spread between such runs ([results-0.1.0.md](testing/results-0.1.0.md)). After milestone 7 the build of 0.2.0 was measured in Ladder Baseline 3, a round robin of 44 engines with the three earlier builds in it: 19th, level with Tantabus 1.0.2 and Stockfish 19-2400, and it won all twelve games against the earlier builds, which finished level with one another and with Rodent IV-2000 ([results-0.2.0.md](testing/results-0.2.0.md)). That rests on 172 games, four against each opponent, on another ladder's scale than the earlier two measurements. After queued task 2, which changed no node count, an `avx2` build of `9087760` scored 59.1% against that build of 0.2.0 in 400 games (+64 ± 28 Elo, the worth of the speed at 10+0.1), and rated 53 points above it in one Ordo run with Baseline 3's games ([results-dev-9087760.md](testing/results-dev-9087760.md)). | A measurement holds for its build only: any change to search or evaluation makes it out of date. `UCI_Elo` was calibrated again for the build of 0.2.0, on Ladder Baseline 3's scale (720 to 1670); that too is provisional. Its top setting, 1670, was checked after queued task 2 and rated 2 points from its number; the others were not played again. | Tuning the terms by SPRT follows from milestone 7 on. |
+| KI-8 | **The evaluation is untuned, and its strength is measured for the builds named here only.** The hand-crafted evaluation is tested for correctness (symmetry, material, phase arithmetic); its values and tables are reasoned, not tuned. Milestone 6 measured 0.1.0-alpha.2 on Ladder Baseline 2 (full-strength play did not change from then until milestone 7 began: the bench counted 16,611,416 nodes throughout): between Stockfish 19-1800 and Rodent IV-2000, level with 0.1.0-alpha.1 within the noise ([results-0.1.0-alpha.2.md](testing/results-0.1.0-alpha.2.md)). The same search was measured again for the 0.1.0 release, as an `avx2` build with other openings: level with Rodent IV-2000 and 0.1.0-alpha.2, 56 points lower on the scale, which is the spread between such runs ([results-0.1.0.md](testing/results-0.1.0.md)). After milestone 7 the build of 0.2.0 was measured in Ladder Baseline 3, a round robin of 44 engines with the three earlier builds in it: 19th, level with Tantabus 1.0.2 and Stockfish 19-2400, and it won all twelve games against the earlier builds, which finished level with one another and with Rodent IV-2000 ([results-0.2.0.md](testing/results-0.2.0.md)). That rests on 172 games, four against each opponent, on another ladder's scale than the earlier two measurements. After queued task 2, which changed no node count, an `avx2` build of `9087760` scored 59.1% against that build of 0.2.0 in 400 games (+64 ± 28 Elo, the worth of the speed at 10+0.1), and rated 53 points above it in one Ordo run with Baseline 3's games ([results-dev-9087760.md](testing/results-dev-9087760.md)). | A measurement holds for its build only: any change to search or evaluation makes it out of date. `UCI_Elo` was calibrated again for the build of 0.2.0, on Ladder Baseline 3's scale (720 to 1670); that too is provisional. Its top setting, 1670, was checked after queued task 2 and rated 2 points from its number; the others were not played again. The small search items changed the search at every level, the weakened ones included, so that check and the Baseline 3 placement hold for `9087760` and earlier only, and `UCI_Elo` needs calibrating again for the current search. | Tuning the terms by SPRT follows from milestone 7 on. |
 | KI-12 | **A long game without increment, at a clock of a second or less, can be lost on time.** The plan never spends the `Move Overhead` reserve, but what it cannot see (the first depth, the GUI) still comes off the clock, and without an increment nothing puts time back. | Seen once in the soak test (TESTING.md): 1 of 204 games at 1+0 seconds. None at 3+2 or 60+0 seconds, and none in games with an increment; the Lichess bot's games all have one. | None: an accepted limit (the maintainer, 2026-11-29). A plan keeps the reserve longer only by thinking less on every move; taking the overhead off first did that and cost 181.7 +/- 36.8 Elo at 0.1+0 ("Move Overhead taken off first" in TESTING.md). |
 | KI-11 | **The installer does not repair a half-made virtual environment for lichess-bot.** If the first run fails while creating it (seen on the Linux machine when Python's `venv` package was missing), the folder is left without `pip`, and later runs reuse it and fail with "No module named pip". | Installing lichess-bot fails again and again until the folder is removed by hand: delete `venv` inside the lichess-bot folder under the install prefix and run the installer again. Nothing else is lost; `config.yml` is kept elsewhere. | Not scheduled: the maintainer declined a fix for now (2026-11-21). The fix would be to check that `pip` works in an existing environment and recreate it if not. |
 | KI-13 | **A failed rating leaves Ordo's empty output files behind.** When Ordo fails (for example on games that are not connected), `rate.ps1` and `rate.sh` stop with Ordo's status, but the text and CSV files Ordo had already created stay in place, empty. | A stray pair of empty `-ratings.txt` and `.csv` files next to the PGNs after a failed rating; the next run with the same `-Out` overwrites them. Seen in the smoke test (TESTING.md). | Not scheduled: the maintainer decides. A fix would remove the two files when Ordo fails, if the script created them. |
-| KI-14 | **Nothing can be played between `UCI_Elo` 1670 and full strength.** The weakened search scores every legal move separately to the same depth, which costs far more than the ordinary search: at 10+0.1 a move gets about 0.26 s, six plies take 0.22 to 0.29 s and seven 0.62 to 0.65 s. So the calibration stops at six plies with 5 centipawns of misjudgement, measured at 1670 on the ladder's scale, and full strength is about 2,080 on the same scale ("Calibration of `UCI_Elo` (0.2.0)" in TESTING.md). | A hole of about 410 points in which no strength can be chosen (about 700 before the range was extended from 1380). The six-ply settings also depend on the time for a move: measured at 10+0.1, they play a little stronger than their number at slower time controls and weaker at faster ones. | A task of its own after 0.2.0: another mechanism for the upper levels (the ordinary search with a depth cap), measured and calibrated like the others. |
+| KI-14 | **Nothing can be played between `UCI_Elo` 1670 and full strength.** The weakened search scores every legal move separately to the same depth, which costs far more than the ordinary search: at 10+0.1 a move gets about 0.26 s, six plies take 0.22 to 0.29 s and seven 0.62 to 0.65 s. So the calibration stops at six plies with 5 centipawns of misjudgement, measured at 1670 on the ladder's scale, and full strength was about 2,080 on the same scale for 0.2.0 ("Calibration of `UCI_Elo` (0.2.0)" in TESTING.md). | A hole of about 410 points for 0.2.0, wider since queued task 2 and the small search items made full strength stronger and not measured for the current search, in which no strength can be chosen (about 700 before the range was extended from 1380). The six-ply settings also depend on the time for a move: measured at 10+0.1, they play a little stronger than their number at slower time controls and weaker at faster ones. | A task of its own after 0.2.0: another mechanism for the upper levels (the ordinary search with a depth cap), measured and calibrated like the others. |
 | KI-15 | **The installer cannot fetch 0.1.0-alpha.1.** `install_tools.py --vyvrael <version>` looks for release files named as they have been since 0.1.0-alpha.2. The files of 0.1.0-alpha.1 follow an older pattern (`vyvrael-0.1.0-alpha.1-windows-x86_64.exe` and the like), which it does not know. | Tools only: that one release cannot be put in place by the installer, for lichess-bot or beside the ladder's engines. Its files can still be downloaded from the release page by hand. No other release is affected. | Not scheduled; after 0.2.0 at the earliest. A fix would teach the installer the older names for that one version. |
+| KI-16 | **The search can stop at a longer mate than the shortest.** Iterative deepening stops once a mate fits inside the depth searched and takes it as the shortest, but reductions (internal iterative reduction, and in principle late move reductions and the null move) can search the line of a shorter mate too shallow to see it at that depth. Found by the review of the small search items: from `8/3k4/8/3K4/8/8/8/7Q w - - 0 1`, deepening with a table stops at a mate in 4 with internal iterative reduction and finds the mate in 3 without it. | The search still mates, sometimes a move later than it could. `go mate N` can answer with a mate in more than N moves where one in N or fewer exists, once the longer one fits inside the depth. | After the small search items are merged, as a task of its own: a stop rule that goes on deepening past a mate it has found (a search change, with its own SPRT). |
 
 ## Milestone 2: move generation
 
@@ -1346,8 +1351,11 @@ show it; a change worth about 5 Elo needs some 20,000 games at bounds
 of [0, 5], about a day of the Windows workstation each, and item 4
 spent eleven hours to stay undecided. They stay on this list, unticked,
 for a later pass over the search, where they can be tested at a faster
-time control or together. Nothing of them is in the code: the two that
-were committed (items 4 and 7) were reverted.
+time control or together. Nothing of them was in the code at the end
+of the milestone: the two that were committed (items 4 and 7) were
+reverted. The pass in "Small search items (after task 2)" took them up
+again, kept 4, 8, 11, 7, 14 and 12 and reverted 15 and 16; its checklist
+supersedes the boxes above.
 
 **Not search changes:**
 
@@ -1415,19 +1423,92 @@ before any item is built):
 
 **The items** (branch `task/small-search-items`), in this order:
 
-- [ ] Item 4, delta pruning in quiescence (the revert of `2bdb660`), also
-  a check of the method.
-- [ ] Item 8, principal variation search.
-- [ ] Item 11, aspiration windows at the root.
-- [ ] Item 7, the history heuristic (from `db0d976`).
-- [ ] Item 15, the countermove heuristic.
-- [ ] Item 16, continuation history.
-- [ ] Item 14, internal iterative reduction.
-- [ ] Item 12, check extensions.
-- [ ] The confirmation: the build with every kept item against `main`
-  from before the pass, SPRT at 10+0.1, bounds [0, 5].
-- [ ] Docs drift pass, an independent review, the merge into `main`,
-  and the report.
+- [x] Item 4, delta pruning in quiescence (the revert of `2bdb660`), also
+  a check of the method. Built 2026-11-30, ported by hand onto the
+  quiescence search of task 2 (the same rule and tests as `4bfd377`):
+  bench 8,655,084 nodes from 9,129,069, every pinned score and line
+  unchanged, the bench 1.2% faster in time though 4% slower a node
+  (`38ff0d6`). SPRT [0, 5] at 100,000 nodes a move: H1 accepted, +8.7
+  +/- 6.3 Elo in 8,465 games (run `07c6ded6c01f`), in line with the
+  undecided +5 of the deferred SPRT at 10+0.1.
+- [x] Item 8, principal variation search. Built 2026-11-30
+  (`search_later`, at the root too, not at depth 1): bench 7,181,839
+  nodes from 8,655,084, every pinned score and line unchanged, the bench
+  about 19% faster in time and 2% faster a node, where in milestone 7
+  it was a small and uneven gain (`ce730bf`). SPRT [0, 5] at 100,000
+  nodes a move: H1 accepted, +19.6 +/- 10.6 Elo in 3,051 games (run
+  `eb97eeefa678`).
+- [x] Item 11, aspiration windows at the root. Built 2026-11-30
+  (`search_aspirated`, from depth 4, 25 on each side, doubling, opened
+  past 1,000 or on a mate score): bench 7,188,500 nodes from 7,181,839,
+  every pinned score and line unchanged, the bench the same in time
+  within the spread (`7008257`). SPRT [0, 5] at 100,000 nodes a move:
+  H1 accepted, +19.2 +/- 10.4 Elo in 3,159 games (run `d5d6b432f58d`),
+  though the bench showed no saving: the gain is in the moves chosen,
+  not in the nodes counted.
+- [x] Item 7, the history heuristic (from `db0d976`). Built 2026-11-30,
+  ported onto the staged move picker (the history handed to
+  `MovePicker::pick` at each call, the quiet moves sorted by it when
+  they are generated): bench 6,413,409 nodes from 7,188,500, the bench
+  5 to 7% faster in time though 4 to 6% slower a node. One pinned score
+  and line change: the queen against two pawns +683 by
+  `e1d2 e8e7 e2e4 e7e6`, as before late move reductions, from +689
+  (`beea05e`). SPRT [0, 5] at 100,000 nodes a move: H1 accepted, +57.0
+  +/- 19.0 Elo in 971 games (run `ec9d077023ec`), where in milestone 7
+  it was undecided: the reductions, principal variation search and
+  aspiration windows added since all make the order of the quiet moves
+  count for more.
+- [x] Item 15, the countermove heuristic. Built 2026-11-30
+  (`CounterMoves`, by the piece that moved and its destination, tried
+  after the killers): bench 6,752,603 nodes from 6,413,409, 5% more,
+  every pinned search unchanged (`5cbb744`). SPRT [0, 5] at 100,000
+  nodes a move: H0 accepted, -0.0 +/- 4.0 Elo in 20,699 games (run
+  `263a261f3693`), so it was reverted (`10073ab`). With the history
+  heuristic in place, a fixed slot after the killers gains nothing; a
+  countermove that only adds to a move's history would be a new change
+  with an SPRT of its own.
+- [x] Item 16, continuation history. Built 2026-11-30
+  (`ContinuationHistory`, by piece and destination of each move of a
+  pair, after the moves one and two plies before, added to the
+  history): bench 7,043,088 nodes from 6,413,409, 10% more, the bench
+  13 to 15% slower in time and 3 to 5% slower a node; two pinned node
+  counts change, no score or line (`a12220f`). SPRT [0, 5] at 100,000
+  nodes a move: undecided at the cap, +3.9 +/- 3.4 Elo in 30,000 games,
+  LLR 2.47 (run `f20f15927a60`), so it was dropped and reverted
+  (`b4f5102`). The gain in the moves chosen is likely real but small,
+  and the time it costs would likely take more than that back at a
+  clock; see "Ideas for later".
+- [x] Item 14, internal iterative reduction. Built 2026-12-01
+  (`internal_reduction`: one ply from depth 4 up when the table gives no
+  move, only with a table): bench 4,873,072 nodes from 6,413,409, the
+  bench 24% faster in time and the same a node; the quick bench and
+  every pinned search unchanged. A test that a table of one slot visits
+  more nodes at depth 5 now checks that it visits fewer: with almost no
+  move from the table almost every position is reduced (`687d9ed`).
+  SPRT [0, 5] at 100,000 nodes a move: H1 accepted, +20.1 +/- 10.7 Elo in 2,887 games (run `e1633397666a`). The search
+  needs no more time a node, so the gain should hold at a clock.
+- [x] Item 12, check extensions. Built 2026-12-01 (`check_extension`:
+  one ply for a position in check, on entry before the horizon test,
+  not restricted): bench 5,248,883 nodes from 4,873,072, the bench about
+  10% slower in time and 2% slower a node. Two pinned scores and three
+  lines change (position 3 +29 from +107, the queen against two pawns
+  +686 from +683, position 4 a ply longer), accepted by the maintainer.
+  Tests that need the search to stop at its depth (minimax, killers,
+  the repetition at three plies) run without the extension; the table
+  test checks that the table's move is worth the score, not that it is
+  the same move, since moves can tie (`e0265e6`). SPRT [0, 5] at
+  100,000 nodes a move: H1 accepted, +14.3 +/- 8.8 Elo in 4,172 games (run `1a3c23a2abb1`), though the
+  extension spends nodes on forcing lines that the fixed budget takes
+  from everywhere else.
+- [x] The confirmation: the build with every kept item against `main`
+  from before the pass, SPRT at 10+0.1, bounds [0, 5]. `e0265e6` (the
+  code of `726cf28`) against `99f99ad`, Hash 64, 6 games at once:
+  H1 accepted, +218.5 +/- 43.3 Elo in 244 games (run `1bd5ac913cb9`). The six items at a fixed node count add up to about +139;
+  with a clock the nodes they save also buy depth.
+- [x] Docs drift pass, an independent review, the merge into `main`,
+  and the report (2026-12-01). The review's five findings were fixed;
+  the fifth showed that reductions can make the search stop at a longer
+  mate, recorded as KI-16 rather than fixed here.
 
 ## After 0.2.0: KI-12 and KI-10
 
@@ -1660,9 +1741,15 @@ accept challenges from humans, other bots or both.
 Not commitments; candidates to evaluate (each needs SPRT evidence):
 
 - Aggression tuning: king-safety and king-attack terms, mobility, initiative.
-- Search: aspiration windows, principal variation search, singular
-  extensions, futility and reverse futility pruning, SEE-based pruning,
-  continuation history.
+- Search: singular extensions, futility pruning, SEE-based pruning,
+  continuation history (aspiration windows, principal variation search
+  and reverse futility pruning are in the search since milestone 7 and
+  the small search items). Continuation history was tried in the small
+  search items (item 16, 2026-11-30): +3.9 +/- 3.4 Elo at 100,000 nodes
+  a move, undecided after 30,000 games, and 13 to 15% more bench time,
+  so it was reverted. Worth trying again once the evaluation costs more
+  a node (NNUE), which makes the table's cost smaller beside it, or with
+  a table that is not cleared at every search.
 - Lazy SMP for `Threads > 1`.
 - Time management tuned by self-play.
 - Chess960 (Fischer random) support.
