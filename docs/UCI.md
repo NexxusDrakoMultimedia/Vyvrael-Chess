@@ -161,6 +161,9 @@ long first depth, before and after" in [TESTING.md](TESTING.md).
   when there is none to give: the position has no legal move, or the line
   is for a weakened move (see "Limited strength"). The extra line for a
   varied move (see `Variety`) repeats that of the search's last depth.
+  A depth is reported twice when the check of a mate (see `go mate`)
+  finds a shorter mate than the one its iteration reported: the second
+  line, with the shorter mate, stands.
   `hashfull` is how full the transposition table is, in slots per
   thousand, counted over its first thousand slots. Nothing in the table
   ages yet, so the figure rises through a game and goes back to 0 at
