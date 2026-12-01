@@ -80,9 +80,10 @@ On a branch `release/<version>` from `main`:
 ## 3. Merge and tag (the maintainer)
 
 - [ ] Review the release branch and merge it into `main`.
-- [ ] For 0.2.0: the workflow's `pext` build (added 2026-11-28) has not
-      run before. Consider a trial on a test tag first, as for 0.1.0 (see
+- [ ] If the release workflow changed since the last release, consider a
+      trial on a test tag first, as for 0.1.0 (see
       [`proposals/release-workflow.md`](proposals/release-workflow.md)).
+      Its `pext` build first ran with the tag `v0.2.0`.
 - [ ] Create the annotated tag on that merge and push it:
 
       ```sh

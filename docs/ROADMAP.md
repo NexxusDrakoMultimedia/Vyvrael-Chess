@@ -74,7 +74,8 @@ What follows 0.2.0 was confirmed by the maintainer on 2026-11-29:
     Reviewed and merged on 2026-12-01.
 11. **The opening book for the Lichess bot**: documentation and
     configuration only, on a small branch of its own. Planned 2026-12-01:
-    see "Opening book for the Lichess bot (step 11)".
+    see "Opening book for the Lichess bot (step 11)". Built, reviewed and
+    merged on 2026-12-01; the bot opens from the book since that night.
 12. **Release 0.3.0** (the maintainer, 2026-12-01): everything since
     0.2.0 (the speed-ups, the small search items, the KI-16 fix,
     pondering, milestone 8 and the bot's book), prepared with
@@ -109,7 +110,7 @@ installer still work on both systems.
 
 Where the releases fall: **0.1.0-alpha.1** came before step 1, after
 milestone 5; **0.1.0-alpha.2** follows step 2; **0.1.0** follows step 3;
-**0.2.0** follows step 5. The
+**0.2.0** follows step 5; **0.3.0** is step 12. The
 casual-only Lichess bot starts once the maintainer has tagged
 0.1.0-alpha.1, so it runs alongside all of the steps above; rated games
 and matchmaking start with the 1.0.0 release, not before (the
@@ -464,6 +465,7 @@ annotated, `vX.Y.Z`, and made by the maintainer only.
 | 0.1.0-alpha.2 | after queued task 1 | The options `Seed` and `Variety` and the `bench` command, with their tests and docs; the three gates green; complete games in `cutechess-cli` as for alpha.1. Still an alpha: `UCI_Elo` is not calibrated, and the only measurement is the snapshot of alpha.1, which its notes may cite as such because full-strength play is unchanged. Plain builds made by hand. **Released 2026-11-22.** |
 | 0.1.0 | after milestone 6 | The scripts documented and smoke-tested; `UCI_Elo` calibrated; KI-8 measured for the build released; a measured Ordo rating against the ladder in the release notes. The calibration and the rating are provisional: they are for the build measured. The first release with binaries built by a workflow, in the `avx2` primary build and the plain build (see "Release artifacts" and [RELEASING.md](RELEASING.md)). **Released 2026-11-23**, built by the release workflow ([results-0.1.0.md](testing/results-0.1.0.md)). |
 | 0.2.0 | after milestone 7 | The search heuristics, each accepted by SPRT. The first release with the optional `pext` build beside `avx2` and plain (see "Release artifacts"). `UCI_Elo` and the Ordo rating measured again, and release notes that say the 0.1.0 calibration was provisional. They were measured once more after queued task 2 ([results-dev-9087760.md](testing/results-dev-9087760.md)). **Released 2026-11-29**, built by the release workflow from the tag `v0.2.0` (six binaries; [results-0.2.0.md](testing/results-0.2.0.md)). |
+| 0.3.0 | after milestone 8 and the bot's book (step 12 of the order of work) | Everything since 0.2.0: queued task 2, the small search items, the KI-16 fix, pondering and milestone 8, each search change accepted by SPRT. Measured again by the maintainer before the tag: a rating against the ladder with an `avx2` build of the release branch (`results-0.3.0.md`), `UCI_Elo` calibrated for the current search (KI-8), complete games in `cutechess-cli` at 10+0.1, and the two runs of "Pondering in real games" on the release build. Prepared on `release/0.3.0` from 2026-12-02. |
 
 Later minor versions follow milestones 8, 9 and 10. When 1.0.0 comes, and
 whether there are further alphas, is the maintainer's call. The Lichess bot
