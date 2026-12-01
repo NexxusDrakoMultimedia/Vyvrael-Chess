@@ -322,6 +322,77 @@ fn go_mate_answers_when_the_mate_is_found() {
     assert!(engine.finish().0);
 }
 
+/// The answer of a `bestmove` line, checked to be legal in `pos`.
+fn legal_answer(line: &str, pos: &Position) -> String {
+    let best = line.strip_prefix("bestmove ").expect("a bestmove line");
+    let best = best.split(' ').next().unwrap();
+    assert!(find_legal_move(pos, best).is_some(), "{line}");
+    best.to_string()
+}
+
+/// A ponder hit as a GUI plays it: `go ponder` with the clocks, no answer
+/// while the engine thinks on the opponent's time, however far past its
+/// own time it gets, then `ponderhit` and a legal answer in time.
+#[test]
+fn a_ponder_hit_is_answered_on_the_clock() {
+    let mut engine = Engine::start();
+    engine.send("position startpos moves e2e4 e7e5");
+    // A millisecond a move: a plain `go` would answer after the first depth.
+    engine.send("go ponder movetime 1");
+    let lines = engine.lines_until("info depth 6 ");
+    assert!(lines.iter().all(|line| !line.starts_with("bestmove")));
+    engine.send("isready");
+    let seen = engine.lines_until("readyok");
+    assert!(
+        seen.iter().all(|line| !line.starts_with("bestmove")),
+        "{seen:?}"
+    );
+    let hit = Instant::now();
+    engine.send("ponderhit");
+    let answer = engine.lines_until("bestmove").pop().unwrap();
+    assert!(hit.elapsed() < Duration::from_secs(5));
+    let mut pos = Position::startpos();
+    for mv in ["e2e4", "e7e5"] {
+        let _undo = pos.make_move(find_legal_move(&pos, mv).unwrap());
+    }
+    legal_answer(&answer, &pos);
+    engine.send("isready");
+    assert_eq!(engine.line(), "readyok");
+    engine.send("quit");
+    assert!(engine.finish().0);
+}
+
+/// A ponder miss as a GUI plays it: `stop` (one answer, which the GUI
+/// throws away), then the position actually reached and a new `go`.
+#[test]
+fn a_ponder_miss_is_stop_then_a_new_search() {
+    let mut engine = Engine::start();
+    engine.send("position startpos moves e2e4 e7e5");
+    engine.send("go ponder wtime 60000 btime 60000");
+    assert!(engine.line().starts_with("info depth 1 "));
+    engine.send("stop");
+    engine.lines_until("bestmove");
+    engine.send("position startpos moves e2e4 c7c5");
+    engine.send("go depth 3");
+    let lines = engine.lines_until("bestmove");
+    assert_eq!(
+        lines
+            .iter()
+            .filter(|line| line.starts_with("bestmove"))
+            .count(),
+        1
+    );
+    let mut pos = Position::startpos();
+    for mv in ["e2e4", "c7c5"] {
+        let _undo = pos.make_move(find_legal_move(&pos, mv).unwrap());
+    }
+    legal_answer(lines.last().unwrap(), &pos);
+    engine.send("isready");
+    assert_eq!(engine.line(), "readyok");
+    engine.send("quit");
+    assert!(engine.finish().0);
+}
+
 #[test]
 fn with_arguments_it_is_not_a_uci_engine() {
     let output = Command::new(env!("CARGO_BIN_EXE_vyvrael"))
