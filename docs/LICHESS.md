@@ -172,22 +172,114 @@ lichess-bot is installed or set up afresh.
     [TESTING.md](TESTING.md).
 12. **Set the engine options.** Under `engine: uci_options:`, keep only
     options Vyvræl offers: `Move Overhead: 100`, `Threads: 1`, `Hash: 64`,
-    and, from 0.1.0-alpha.2 on, `Variety: 10`. Delete `SyzygyPath`, which
+    and, only while the opening book is off (see "The opening book"
+    below), `Variety: 10`. Delete `SyzygyPath`, which
     Vyvræl does not have, and `UCI_ShowWDL` (Vyvræl has it after 0.1.0,
     but its numbers are a model and not a measured win rate, so the bot
     does not show them; see [UCI.md](UCI.md)), and change the default
     `Threads: 4`, which Vyvræl refuses. Leave `UCI_LimitStrength` out, so
     the bot plays at full strength, and leave `Seed` out, so every game takes
-    its own seed (logged in lichess-bot's engine output). `Variety: 10` lets
-    the bot vary its first twelve moves among moves checked to be within 10
-    centipawns of its best, so it does not repeat the same games; a release
-    before 0.1.0-alpha.2 has no `Variety` and refuses it.
+    its own seed (logged in lichess-bot's engine output). Without a book,
+    `Variety: 10` lets the bot vary its first twelve moves among moves
+    checked to be within 10 centipawns of its best, so it does not repeat
+    the same games; with the book, the book varies them instead and
+    `Variety` is left out. A release before 0.1.0-alpha.2 has no `Variety`
+    and refuses it.
 13. **Keep lichess-bot's own `move_overhead: 2000`** (top level, in
     milliseconds). See "Move overhead" below.
 14. **Start the bot and watch the first games** from start to finish. Stop
     it at the first sign of trouble (see "No constant aborting").
 
 The Lichess Bots team membership is already done.
+
+### The opening book
+
+The bot can play its first moves from an opening book: a Polyglot file
+built from Lichess's own games with `vyvrael-data book` (see
+[DATA.md](DATA.md)). lichess-bot reads the book itself, before it asks
+the engine anything; Vyvræl has no book and nothing in the engine
+changes, so the bench, the SPRT results and the ladder ratings are the
+same with or without it.
+
+1. **Build the book** on the Windows workstation, from a monthly file
+   downloaded and checked as [DATA.md](DATA.md) describes:
+
+   ```
+   zstd -dc lichess_db_standard_rated_2026-10.pgn.zst | cargo run --release -p vyvrael-data -- book - --out vyvrael-lichess-2026-10.bin --max-entries 120000000
+   ```
+
+   The defaults are the ones the bot needs: games between players rated
+   2000 or more, at blitz, rapid and classical, no bots; the first 20
+   plies of each game; a move kept only if it was played in at least five
+   games and did not only lose; weight 2 x wins + draws. `--max-entries`
+   raises the safety limit on the different moves counted while building
+   (30,000,000 by default): October 2026 counted 29,227,656, close enough
+   that a bigger month would fail at the default. The build of October
+   2026 took 30 minutes and wrote a book of 25.7 MB (see
+   [DATA.md](DATA.md)). The manifest written beside the book records all
+   of it.
+2. **Copy the book and its manifest to the Linux machine** by hand, into
+   a directory outside lichess-bot's, for example
+   `~/.local/share/vyvrael-tools/books/`. Check that the copy has the
+   same size as the original.
+3. **Turn it on** under `engine: polyglot:` in `config.yml`, with the
+   book's **absolute** path:
+
+   ```yaml
+   engine:
+     polyglot:
+       enabled: true
+       book:
+         standard:
+           - /home/USER/.local/share/vyvrael-tools/books/vyvrael-lichess-2026-10.bin
+       min_weight: 1
+       selection: "weighted_random"
+       max_depth: 10
+       normalization: "none"
+   ```
+
+   lichess-bot opens the path as written, so a relative path would be
+   read from whatever directory lichess-bot was started in. `max_depth`
+   counts each side's moves: 10 asks the book up to Black's tenth move
+   (ply 20), which is as deep as the book goes. `weighted_random` picks a
+   move with a chance in proportion to its weight, so the bot plays the
+   moves strong players chose and won with, in varying games; it ignores
+   `min_weight`, which only applies to `best_move` and `uniform_random`.
+4. **Take `Variety` out** of `engine: uci_options:` (step 12): the book
+   now varies the bot's openings, with moves strong players chose, where
+   `Variety` did it by playing moves up to 10 centipawns worse on purpose
+   (the maintainer's choice, 2026-12-01). The bot then plays at full
+   strength from its first move out of the book.
+5. **Start the bot and watch the first games.** Once a position is not
+   in the book, or after ply 20, the engine plays its best move. The
+   trade-off: when an opponent leaves the book early and plays the same
+   way every time, the bot's games against it may repeat more often than
+   with `Variety`, since the engine itself draws no random numbers at
+   `Variety` 0 (only the clock makes its searches differ).
+
+To rebuild the book from a newer month, repeat steps 1 to 3 with the new
+file and change the path; `vyvrael-data book-probe BOOK.bin [FEN]` shows
+what the book holds for a position. To turn the book off, set
+`enabled: false` and put `Variety: 10` back.
+
+The October 2026 book was read on 2026-12-01 with python-chess 1.11.2,
+the library lichess-bot reads books with, on the Windows workstation:
+its keys are in order (python-chess finds positions by binary search), no
+move has weight 0, it gives the same moves and weights as `book-probe`,
+and 2,000 games played from it with `weighted_choice` on both sides, as
+far as `max_depth: 10` allows, held no illegal move. A quarter of those
+games stayed in the book for all 20 plies and most left it between plies
+11 and 19; against real opponents, who do not play from the book, the
+bot leaves it sooner.
+
+What the code says, read on 2026-12-01 in `lib/engine_wrapper.py` of the
+pinned commit: the book is asked for both colours (it is chosen by
+variant, not by colour); a book move is played without asking the engine,
+so the engine does not search or ponder on that move; and a missing or
+unreadable book file raises an error in the function that reads it, which
+does not catch or log it. **So check the path before setting `enabled:
+true`.** What happens to the game after that error is not known: the code
+that calls that function was not read.
 
 ### Upgrading the bot to a new release
 

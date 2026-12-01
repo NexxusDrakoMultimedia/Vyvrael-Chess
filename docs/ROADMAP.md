@@ -1718,7 +1718,7 @@ bot's own moves, not plies) and `normalization` (`none`, `sum`, `max`).
 - [x] Plan the chunks (this checklist).
 - [ ] Download and check the game file; build a trial book, then the
   month's book; look at a few positions with `book-probe`.
-- [ ] `docs(lichess)`: how the book is built, copied and configured
+- [x] `docs(lichess)`: how the book is built, copied and configured
   (`engine.polyglot` values), how it is rebuilt, and that it changes
   nothing in the engine or its strength measures.
 - [ ] `docs(data)`: the game file and the book as artefacts in DATA.md,
