@@ -676,13 +676,21 @@ mod tests {
         let (status, out, err) = run_with(&[], "");
         assert_eq!(status, EXIT_USAGE);
         assert!(out.is_empty());
-        assert!(err.starts_with("vyvrael-data "), "{err}");
-        assert!(err.contains(vyvrael::ENGINE_VERSION), "{err}");
+        assert!(
+            err.starts_with(&format!(
+                "vyvrael-data {}, on {} {}\n",
+                env!("CARGO_PKG_VERSION"),
+                vyvrael::ENGINE_NAME,
+                vyvrael::ENGINE_VERSION
+            )),
+            "{err}"
+        );
         assert!(err.ends_with(USAGE));
         let (status, out, err) = run_with(&["frobnicate"], "");
         assert_eq!(status, EXIT_USAGE);
         assert!(out.is_empty());
         assert!(err.starts_with("vyvrael-data: unknown command `frobnicate`\n"));
+        assert!(err.ends_with(USAGE));
     }
 
     /// Two games: one the default filter keeps, one it does not.
@@ -745,8 +753,11 @@ mod tests {
     struct BookFile(std::path::PathBuf);
 
     impl Drop for BookFile {
+        /// Removes the file and the manifest written beside it, whether the
+        /// test passed or not.
         fn drop(&mut self) {
             let _ = std::fs::remove_file(&self.0);
+            let _ = std::fs::remove_file(path_for(&self.0));
         }
     }
 

@@ -130,7 +130,7 @@ fn damaged_games_never_stop_the_reader() {
         "only {whole} games of damaged files were whole"
     );
     assert!(
-        skipped_or_wrong > 100,
+        skipped_or_wrong > 400,
         "only {skipped_or_wrong} games were refused"
     );
 }

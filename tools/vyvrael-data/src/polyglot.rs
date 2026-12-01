@@ -344,8 +344,11 @@ mod tests {
             assert_eq!(decode_move(&castles, encode_move(mv)), Some(mv));
         }
         let black = Position::from_fen("r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1").unwrap();
-        let mv = find_legal_move(&black, "e8g8").unwrap();
-        assert_eq!(encode_move(mv), 63 | 60 << 6);
+        for (uci, written) in [("e8g8", (63, 60)), ("e8c8", (56, 60))] {
+            let mv = find_legal_move(&black, uci).unwrap();
+            assert_eq!(encode_move(mv), written.0 | written.1 << 6, "{uci}");
+            assert_eq!(decode_move(&black, encode_move(mv)), Some(mv));
+        }
         let promoting = Position::from_fen("3r3k/4P3/8/8/8/8/8/4K3 w - - 0 1").unwrap();
         for (uci, piece) in [
             ("e7e8n", 1),

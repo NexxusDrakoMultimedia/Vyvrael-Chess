@@ -363,6 +363,10 @@ mod tests {
         );
         // A comment may hold blank lines and a line that starts with `[`.
         assert_eq!(read[2].as_ref().unwrap().movetext.moves, ["e4", "e5"]);
+        // Each game's starting line, counted from the byte-order mark.
+        assert_eq!(read[2].as_ref().unwrap().line, 17);
+        assert_eq!(read[3].as_ref().unwrap_err().line, 22);
+        assert_eq!(read[4].as_ref().unwrap().line, 25);
         assert_eq!(
             read[3].as_ref().unwrap_err().reason,
             SkipReason::Pgn(PgnError::UnbalancedVariation)

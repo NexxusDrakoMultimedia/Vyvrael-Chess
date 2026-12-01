@@ -323,8 +323,8 @@ mod tests {
         assert_eq!(output(SuiteLimit::Depth(2)), (first, text));
         // The smallest node limit there is: each search ends as soon as
         // its first depth is done.
-        let (few, _) = output(SuiteLimit::Nodes(1));
-        assert_eq!(output(SuiteLimit::Nodes(1)).0, few);
+        let (few, few_text) = output(SuiteLimit::Nodes(1));
+        assert_eq!(output(SuiteLimit::Nodes(1)), (few, few_text));
         let (deeper, _) = output(SuiteLimit::Depth(3));
         assert!(few.nodes < first.nodes && first.nodes < deeper.nodes);
         // A move time is a limit too: the first depth alone finds these.
