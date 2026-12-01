@@ -1650,7 +1650,7 @@ Chess960 and NNUE.
 - [x] `refactor(data)`: `vyvrael-data` a library and CLI on the engine
   crate.
 - [x] `feat(data)`: tokenize PGN tag pairs and movetext.
-- [ ] `feat(data)`: stream PGN games and replay them to a ply limit.
+- [x] `feat(data)`: stream PGN games and replay them to a ply limit.
 - [ ] `test(data)`: fuzz the PGN reader with generated and mutated games.
 - [ ] `feat(data)`: filter Lichess games by their headers.
 - [ ] `feat(data)`: the `pgn-check` command.

@@ -1261,6 +1261,17 @@ same input and arguments give the same output.
   unclosed comment, unbalanced or too deep variations, a token or comment
   over its limit (`MAX_TOKEN`, `MAX_COMMENT`, `MAX_VARIATION_DEPTH`) or
   anything after the result is an error for that game.
+- **Games** (`games.rs`): `GameReader` reads a PGN file as a stream, one
+  game in memory at a time. A game is its tag lines and the movetext up to
+  the next tag line outside a comment, so a comment may hold blank lines
+  and a line starting with `[`. A game that cannot be read (not UTF-8, a
+  line or game over `MAX_LINE` or `MAX_GAME`, a bad tag or movetext) is
+  returned as `Skipped`, with its first line and the reason, and reading
+  goes on at the next game. `Game::replay(max_plies)` plays the main line
+  out from the start position (or a `SetUp` game's `FEN`) with
+  `find_san_move`, giving each position and the move played from it; a
+  move that is not exactly one legal move is an error at its ply, and
+  moves beyond `max_plies` are not looked at.
 
 ## How search, evaluation and UCI fit together
 
