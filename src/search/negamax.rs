@@ -2059,7 +2059,10 @@ mod tests {
     }
 
     /// A deadline set from another thread while the search runs reaches it:
-    /// a search with no limits at all ends soon after.
+    /// a search with no limits at all, which would otherwise go on to the
+    /// maximum depth, ends soon after, and not before. (Whether it ends
+    /// inside an iteration or between two, where `was_stopped` stays false
+    /// because the last iteration finished, depends on the moment.)
     #[test]
     fn a_deadline_set_while_searching_ends_the_search() {
         let pos = fen(KIWIPETE);
@@ -2072,7 +2075,7 @@ mod tests {
             });
             let mut searcher = Search::new(&HandCrafted).with_deadline_cell(&cell);
             let outcome = searcher.iterate(&pos, &mut |_| {});
-            assert!(searcher.was_stopped());
+            assert!(start.elapsed() >= Duration::from_millis(50));
             assert!(outcome.best_move.is_some());
         });
         assert!(
