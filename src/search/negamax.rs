@@ -173,8 +173,9 @@ pub struct Search<'a> {
     /// the table orders moves but settles nothing, and lines that cannot
     /// beat a mate already in the window are cut at once.
     checking_mate: bool,
-    /// How many mates were checked in this search, and how many of them
-    /// the check made shorter. For the tests.
+    /// How many mates were checked in this search, and how many checks
+    /// gave a different score: the check is exact within the depth, so
+    /// that is a shorter mate. For the tests.
     mate_checks: (u64, u64),
 }
 
@@ -3424,7 +3425,14 @@ mod tests {
             "7k/1R6/8/8/8/8/R7/6K1 b - - 0 1",
             "3q2k1/5ppp/8/8/Q7/8/6K1/4R3 w - - 0 1",
         ] {
-            let (outcome, reports, _) = iterate(text, Limits::depth(12));
+            let mut reports = Vec::new();
+            let mut searcher = Search::new(&HandCrafted).with_limits(Limits::depth(12));
+            let outcome = searcher.iterate(&fen(text), &mut |report| reports.push(report.clone()));
+            assert_eq!(
+                searcher.mate_checks,
+                (1, 0),
+                "{text}: checked and confirmed"
+            );
             let last = reports.last().unwrap();
             assert_eq!(last.score, outcome.score, "{text}");
             assert_eq!(last.pv.first(), outcome.best_move.as_ref(), "{text}");
