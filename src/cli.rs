@@ -27,7 +27,7 @@ Usage:
   vyvrael eval [FEN]                       show the static evaluation
   vyvrael search <depth> [--stats] [FEN]   search to a fixed depth
   vyvrael bench [depth [threads [hash]]]   a fixed search workload: nodes and speed
-  vyvrael suite <file> (--depth N | --nodes N | --movetime MS)
+  vyvrael suite <file> (--depth N | --nodes N | --movetime MS) [--repair]
                                            run an EPD test suite
   vyvrael help                             show this text
 
@@ -60,6 +60,9 @@ suite searches every position of an EPD file, each to the depth, node count
 or time in milliseconds given, and says for each whether the move found is
 one of its best moves (bm) and none of its moves to avoid (am), then how many
 were solved. It is a quick check of the search, not a measure of strength.
+Positions are read strictly; with --repair a castling right whose king or rook
+is not at home, or an en passant square no double push explains, is dropped
+instead of skipping the line, and the line says what was dropped.
 ";
 
 /// Exit status for success.
@@ -277,11 +280,19 @@ fn suite_arguments(args: &[String]) -> Option<(&str, SuiteLimit)> {
 }
 
 fn run_suite(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
-    let Some((file, limit)) = suite_arguments(args) else {
+    // `--repair` may stand anywhere, once.
+    let repair = args.iter().filter(|arg| *arg == "--repair").count();
+    let args: Vec<String> = args
+        .iter()
+        .filter(|arg| *arg != "--repair")
+        .cloned()
+        .collect();
+    let arguments = suite_arguments(&args).filter(|_| repair <= 1);
+    let Some((file, limit)) = arguments else {
         writeln!(
             err,
             "suite: expected a file and one of --depth (1 to {MAX_PLY}), --nodes or --movetime \
-             (milliseconds), with a number"
+             (milliseconds), with a number, and --repair at most once"
         )?;
         write!(err, "{USAGE}")?;
         return Ok(EXIT_USAGE);
@@ -296,7 +307,11 @@ fn run_suite(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io::R
         }
     };
     let start = Instant::now();
-    let result = suite::run(&text, limit, out)?;
+    let result = if repair == 1 {
+        suite::run_repaired(&text, limit, out)?
+    } else {
+        suite::run(&text, limit, out)?
+    };
     writeln!(
         err,
         "time: {} ms, {} nodes",
@@ -642,6 +657,19 @@ total for the side to move: +0
             err.starts_with("time: ") && err.trim_end().ends_with(" nodes"),
             "{err}"
         );
+        // With --repair, anywhere, the same lines and a count of repairs.
+        for args in [
+            ["suite", file.path(), "--depth", "2", "--repair"],
+            ["suite", "--repair", file.path(), "--depth", "2"],
+        ] {
+            let (status, repaired, _) = run_args(&args);
+            assert_eq!(status, EXIT_OK, "{args:?}");
+            assert_eq!(
+                repaired,
+                out.replace("(1 line skipped)", "(1 line skipped, 0 repaired)"),
+                "{args:?}"
+            );
+        }
         // The limit may come first, and the other limits work.
         assert_eq!(run_args(&["suite", "--depth", "2", file.path()]).1, out);
         for limit in [["--nodes", "200"], ["--movetime", "0"]] {
@@ -670,6 +698,8 @@ total for the side to move: +0
             &["suite", path, "--time", "5"],
             &["suite", "--depth", "2", "--nodes"],
             &["suite", path, "--depth", "2", "--nodes", "5"],
+            &["suite", path, "--depth", "2", "--repair", "--repair"],
+            &["suite", "--repair"],
         ] {
             let (status, out, err) = run_args(args);
             assert_eq!(status, EXIT_USAGE, "{args:?}");

@@ -1643,7 +1643,7 @@ Chess960 and NNUE.
   push explains, rehashes, and reports what it changed; everything else
   stays an error. Strict parsing stays the default. Fixes KI-2.
 - [x] `test(board)`: fuzz the repair mode against strict parsing.
-- [ ] `feat(suite)`: `suite --repair` reads inconsistent FENs.
+- [x] `feat(suite)`: `suite --repair` reads inconsistent FENs.
 - [ ] `feat(movegen)`: write moves in SAN (`to_san`), checked by a round
   trip through the SAN reader.
 - [ ] `feat(epd)`: write EPD records, checked by a round trip.

@@ -16,6 +16,11 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   square that no double pawn push explains, are dropped instead of
   refused, and the repairs are reported; every other problem is still an
   error. `Position::from_fen` stays strict and unchanged.
+- **`vyvrael suite --repair`**, with `EpdRecord::parse_repaired`,
+  `suite::run_repaired` and `suite::solve_repaired`: a suite's positions
+  are read in the repair mode, each repaired line says what was dropped,
+  and the last line counts them. Without the flag a suite runs exactly as
+  before.
 - **`go ponder` and `ponderhit`:** the engine searches the position the
   GUI sets up (after the move it expects its opponent to play) without
   the clock, and answers only after `ponderhit` or `stop`. Depth, nodes,

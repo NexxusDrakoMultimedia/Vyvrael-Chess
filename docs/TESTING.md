@@ -58,8 +58,8 @@ Unit tests live next to the code in `#[cfg(test)]` modules.
 | `cli` `search` | One line per depth and then the best move, identical on repeated runs; the exact first line from the start position; mates reported in moves with the right sign, stopping at the depth that proves them; checkmate and stalemate at the root; bad depths and FENs are usage errors. |
 | `cli` `eval` | The exact output for the start position; both points of view after 1.e4 (+40 for White, -40 for the side to move); quoted and unquoted FENs; material and phase lines for a lone queen; a bad FEN is a usage error. |
 | `epd` | A record with `bm` and a quoted `id`; several moves, odd spacing, an empty operation and no last semicolon; a semicolon inside quotes stays in the operand; an opcode alone has an empty operand; `hmvc` and `fmvn` are kept as operations and do not reach the position; a bare position has no operations. Refused: fewer than four fields, a position the FEN rules refuse, an open quote. |
-| `suite` | A suite of eleven lines written for the test, pinned line for line at depth 2: two mates in one (either of two mating moves counts), a hanging queen, a move to avoid, a best move that is wrong on purpose (failed), and lines skipped with their reason (no `bm` or `am`, a move that is not one legal move, a position the FEN rules refuse, a stalemate, whose moves cannot be read); comments and blank lines are passed over; the total line. The output is the same on every run with a depth or a node limit, fewer nodes are used with a smaller limit, a move time works as a limit, and an empty suite is zero of zero. |
-| `cli` | No arguments writes only to stderr; `help` prints the usage text; unknown commands exit with status 2; `perft` from the start position and from a quoted or unquoted FEN; `--divide` output format, order and total; bad depths and FENs are usage errors; `bench` prints `<nodes> nodes <nps> nps` with the same count on every run, accepts `bench <depth> <threads> <hash>`, where the default hash size gives the count of the bench without arguments and other sizes run, and refuses a bad depth, more than one thread, a hash size outside the option's range and a fourth argument. `search --stats` adds six lines after the best move of a depth-3 search (21, 74 and 574 nodes, factors 3.52 and 7.75), leaves what comes before them unchanged, and gives the same output wherever the flag stands. `suite` runs a file (with a byte that is not UTF-8 in a comment) and prints a line per record and the total, with the limit before or after the file and with each of the three limits; eleven wrong command lines (no file, no limit, two limits, a bad number, an unknown flag) are usage errors; a file that is not there gives status 1 and no usage text. |
+| `suite` | A suite of eleven lines written for the test, pinned line for line at depth 2: two mates in one (either of two mating moves counts), a hanging queen, a move to avoid, a best move that is wrong on purpose (failed), and lines skipped with their reason (no `bm` or `am`, a move that is not one legal move, a position the FEN rules refuse, a stalemate, whose moves cannot be read); comments and blank lines are passed over; the total line. The output is the same on every run with a depth or a node limit, fewer nodes are used with a smaller limit, a move time works as a limit, and an empty suite is zero of zero. A line whose castling right has no king at home is skipped with its reason strictly (without its `id`, as for any line that does not read), and with the repair mode (`run_repaired`, `solve_repaired`) searched and solved, ending `; repaired: dropped castling rights K`, with `1 repaired` in the last line; a suite that needs no repair gives the same lines both ways, only the count added. |
+| `cli` | No arguments writes only to stderr; `help` prints the usage text; unknown commands exit with status 2; `perft` from the start position and from a quoted or unquoted FEN; `--divide` output format, order and total; bad depths and FENs are usage errors; `bench` prints `<nodes> nodes <nps> nps` with the same count on every run, accepts `bench <depth> <threads> <hash>`, where the default hash size gives the count of the bench without arguments and other sizes run, and refuses a bad depth, more than one thread, a hash size outside the option's range and a fourth argument. `search --stats` adds six lines after the best move of a depth-3 search (21, 74 and 574 nodes, factors 3.52 and 7.75), leaves what comes before them unchanged, and gives the same output wherever the flag stands. `suite` runs a file (with a byte that is not UTF-8 in a comment) and prints a line per record and the total, with the limit before or after the file and with each of the three limits, and with `--repair` before or after the file the same lines with a count of repairs; thirteen wrong command lines (no file, no limit, two limits, a bad number, an unknown flag, `--repair` twice or alone) are usage errors; a file that is not there gives status 1 and no usage text. |
 | `bench` | Every bench position is a valid FEN, appears once, and is written back by `to_fen` exactly as given; the node count is the same over three runs; the speed is nodes over seconds, and 0 when no time was measured. At depth 5 the default hash size gives the plain count, a table of one slot a smaller one (it remembers next to nothing, so internal iterative reduction searches almost every position a ply shallower; before that reduction it gave a larger one), and a size no machine has is refused. |
 | `perft` copy-make | `perft_copy_make` gives the same counts as `perft` at every depth for three positions; the `--copy-make` flag works and cannot be combined with `--divide`. |
 | `eval` interface | `relative_to` flips the sign for Black; an evaluator works as a `Box<dyn Evaluator>` and reports from the side to move's view; an evaluator can be moved to another thread and shared by four threads at once. |
@@ -2353,7 +2353,7 @@ counts, test results, and whether games complete without failures.
 ## Test suites
 
 ```sh
-cargo run --release -- suite <file> (--depth N | --nodes N | --movetime MS)
+cargo run --release -- suite <file> (--depth N | --nodes N | --movetime MS) [--repair]
 ```
 
 searches every position of an EPD file and says whether the move found is
@@ -2379,9 +2379,14 @@ solved 1 of 2 positions (1 line skipped)
   varies with the machine, and a first depth of ordinary length is
   finished whatever the time.
 - **A line that cannot be used is skipped, said so, and counted:** not a
-  position the engine accepts (the suite parses FENs strictly and repairs
-  nothing), no `bm` or `am`, or a move that is not exactly one
-  legal move of the position. Results are of the positions that loaded.
+  position the engine accepts (positions are read as strictly as any
+  FEN), no `bm` or `am`, or a move that is not exactly one
+  legal move of the position. With `--repair` a castling right whose
+  king or rook is not at home, or an en passant square no double push
+  explains, is dropped instead (as `Position::from_fen_repaired` does):
+  the line ends with `; repaired:` and what was dropped, and the last
+  line counts the repaired lines (`..., 1 repaired)`). Other files'
+  stale castling rights are the usual case. Results are of the positions that loaded.
   Blank lines and lines starting with `#` are passed over.
 - Time and nodes go to stderr. Status 1 means the file could not be read,
   2 that the command line was not understood.

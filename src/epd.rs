@@ -16,7 +16,7 @@
 
 use std::fmt;
 
-use crate::board::{FenError, Position};
+use crate::board::{FenError, Position, Repairs};
 
 /// One line of an EPD file, read.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,6 +67,22 @@ impl EpdRecord {
     /// Returns an [`EpdError`] if the line has no four fields, they are not
     /// an acceptable position, or a quote is left open.
     pub fn parse(line: &str) -> Result<EpdRecord, EpdError> {
+        EpdRecord::parse_with(line, false).map(|(record, _)| record)
+    }
+
+    /// Reads one line as [`EpdRecord::parse`] does, but repairs the
+    /// position's castling rights and en passant square where they do not
+    /// fit the board, as [`Position::from_fen_repaired`] does, and says
+    /// what it changed.
+    ///
+    /// # Errors
+    ///
+    /// As for [`EpdRecord::parse`], for every problem but those two.
+    pub fn parse_repaired(line: &str) -> Result<(EpdRecord, Repairs), EpdError> {
+        EpdRecord::parse_with(line, true)
+    }
+
+    fn parse_with(line: &str, repair: bool) -> Result<(EpdRecord, Repairs), EpdError> {
         let line = line.trim();
         // The end of the fourth field: four runs of non-space.
         let mut end = 0;
@@ -81,7 +97,13 @@ impl EpdRecord {
             }
             end += start + word;
         }
-        let position = Position::from_fen(&line[..end]).map_err(EpdError::Position)?;
+        let fen = &line[..end];
+        let (position, repairs) = if repair {
+            Position::from_fen_repaired(fen)
+        } else {
+            Position::from_fen(fen).map(|position| (position, Repairs::default()))
+        }
+        .map_err(EpdError::Position)?;
 
         let mut operations = Vec::new();
         let mut current = String::new();
@@ -100,10 +122,13 @@ impl EpdRecord {
             return Err(EpdError::OpenQuote);
         }
         operations.extend(operation(&current));
-        Ok(EpdRecord {
-            position,
-            operations,
-        })
+        Ok((
+            EpdRecord {
+                position,
+                operations,
+            },
+            repairs,
+        ))
     }
 
     /// The operand of the first operation with this opcode, if there is one.
