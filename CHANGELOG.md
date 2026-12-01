@@ -20,6 +20,9 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   notation as game scores do (`Nbd2`, `exd8=Q+`, `O-O`, `Ra8#`), with as
   little of the origin as tells it apart; `find_san_move` reads it back
   as the same move.
+- **`EpdRecord::to_epd`** (and `Display`): writes an EPD record as a
+  line that `EpdRecord::parse` reads back as the same record, quoting an
+  operand where it must and for `id` and `c0` to `c9`.
 - **`vyvrael suite --repair`**, with `EpdRecord::parse_repaired`,
   `suite::run_repaired` and `suite::solve_repaired`: a suite's positions
   are read in the repair mode, each repaired line says what was dropped,

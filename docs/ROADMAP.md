@@ -1646,7 +1646,7 @@ Chess960 and NNUE.
 - [x] `feat(suite)`: `suite --repair` reads inconsistent FENs.
 - [x] `feat(movegen)`: write moves in SAN (`to_san`), checked by a round
   trip through the SAN reader.
-- [ ] `feat(epd)`: write EPD records, checked by a round trip.
+- [x] `feat(epd)`: write EPD records, checked by a round trip.
 - [ ] `refactor(data)`: `vyvrael-data` a library and CLI on the engine
   crate.
 - [ ] `feat(data)`: tokenize PGN tag pairs and movetext.

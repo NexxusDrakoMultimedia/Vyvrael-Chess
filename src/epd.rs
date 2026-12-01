@@ -150,6 +150,50 @@ impl EpdRecord {
     }
 }
 
+impl EpdRecord {
+    /// The record as one EPD line, which [`EpdRecord::parse`] reads back as
+    /// the same record: the four position fields, then each operation as
+    /// opcode, a space and the operand, ended by `;` (an operation without
+    /// an operand is its opcode and `;`).
+    ///
+    /// An operand is quoted when it must be, to keep a `;` or spacing that
+    /// an unquoted operand would lose, and by convention for the string
+    /// opcodes `id` and `c0` to `c9`. One that holds a `"` is written as it
+    /// is, unquoted, since EPD has no way to quote it.
+    #[must_use]
+    pub fn to_epd(&self) -> String {
+        self.to_string()
+    }
+}
+
+impl fmt::Display for EpdRecord {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // The first four fields of the FEN: EPD has no move counters.
+        let fen = self.position.to_fen();
+        let fields: Vec<&str> = fen.split(' ').take(4).collect();
+        f.write_str(&fields.join(" "))?;
+        for (opcode, operand) in &self.operations {
+            if operand.is_empty() {
+                write!(f, " {opcode};")?;
+                continue;
+            }
+            let string_opcode = opcode == "id"
+                || (opcode.len() == 2
+                    && opcode.starts_with('c')
+                    && opcode.as_bytes()[1].is_ascii_digit());
+            let spaced = operand.split_whitespace().collect::<Vec<_>>().join(" ") != *operand;
+            let quote =
+                (string_opcode || spaced || operand.contains(';')) && !operand.contains('"');
+            if quote {
+                write!(f, " {opcode} \"{operand}\";")?;
+            } else {
+                write!(f, " {opcode} {operand};")?;
+            }
+        }
+        Ok(())
+    }
+}
+
 /// One operation's text as opcode and operand, or nothing for blank text.
 fn operation(text: &str) -> Option<(String, String)> {
     let text = text.trim();
@@ -245,5 +289,48 @@ mod tests {
         );
         let message = EpdError::OpenQuote.to_string();
         assert_eq!(message, "a quoted operand is not closed");
+    }
+    /// What the writer writes, the reader reads back as the same record:
+    /// for records read from text, and for one built by hand with operands
+    /// that need quotes.
+    #[test]
+    fn records_are_written_as_they_read() {
+        for line in [
+            "6k1/5ppp/8/8/8/8/8/R5K1 w - - bm Ra8+; id \"back rank\";",
+            "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - bm Qxf6 e5d7; c0 \"1. a; b\";",
+            "4k3/8/8/3pP3/8/8/8/4K3 w - d6 noop; hmvc 3; fmvn 40",
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -",
+            "4k3/8/8/8/8/8/8/4K3 b - - c0 say \"hi\" twice; id   spaced   name  ;",
+        ] {
+            let record = EpdRecord::parse(line).unwrap();
+            let written = record.to_epd();
+            assert_eq!(
+                EpdRecord::parse(&written).as_ref(),
+                Ok(&record),
+                "{line} -> {written}"
+            );
+            assert_eq!(written, record.to_string());
+        }
+        assert_eq!(
+            EpdRecord::parse("6k1/5ppp/8/8/8/8/8/R5K1 w - - bm Ra8+; id back rank")
+                .unwrap()
+                .to_epd(),
+            "6k1/5ppp/8/8/8/8/8/R5K1 w - - bm Ra8+; id \"back rank\";"
+        );
+        let built = EpdRecord {
+            position: Position::startpos(),
+            operations: vec![
+                ("bm".to_owned(), "e4 d4".to_owned()),
+                ("c1".to_owned(), "two  spaces; and a semicolon".to_owned()),
+                ("noop".to_owned(), String::new()),
+            ],
+        };
+        let written = built.to_epd();
+        assert_eq!(
+            written,
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - bm e4 d4; \
+             c1 \"two  spaces; and a semicolon\"; noop;"
+        );
+        assert_eq!(EpdRecord::parse(&written), Ok(built));
     }
 }
