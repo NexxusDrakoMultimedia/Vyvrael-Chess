@@ -157,9 +157,11 @@ mod tests {
 
     #[test]
     fn the_earlier_deadline_applies() {
+        // The cell first: a moment before it was made is stored as that
+        // moment (see the next test), which would not be `now`.
+        let cell = DeadlineCell::new();
         let now = Instant::now();
         let later = now + Duration::from_secs(1);
-        let cell = DeadlineCell::new();
         assert_eq!(earlier_deadline(None, None), None);
         assert_eq!(earlier_deadline(None, Some(&cell)), None);
         assert_eq!(earlier_deadline(Some(later), Some(&cell)), Some(later));
