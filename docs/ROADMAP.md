@@ -158,8 +158,8 @@ is due to be fixed. An entry is removed in the commit that fixes it; a
 limit that is accepted rather than fixed stays, with no fix planned.
 Where the design behind an issue is explained elsewhere, it is in
 [ARCHITECTURE.md](ARCHITECTURE.md) (KI-2, KI-8), [UCI.md](UCI.md)
-(KI-12, KI-14) or [TESTING.md](TESTING.md) (KI-8, KI-11, KI-12, KI-13,
-KI-14).
+(KI-12, KI-14, KI-16) or [TESTING.md](TESTING.md) (KI-8, KI-11, KI-12,
+KI-13, KI-14, KI-16).
 
 **Left for after 0.2.0** (the maintainer, 2026-11-29): KI-2, KI-10,
 KI-11, KI-12 and KI-13 are not fixed before the release, because a
@@ -168,7 +168,10 @@ calibration hold for the build measured. KI-12 and the rest of KI-10
 came first after the release, on `task/ki12-ki10`: KI-10 is fixed there
 and its row is gone, and KI-12 is accepted as a limit, with no fix
 planned (see "After 0.2.0: KI-12 and KI-10"). KI-14 and KI-15 were recorded while
-the release was prepared and wait likewise.
+the release was prepared and wait likewise. KI-16 was found by the
+review of the small search items (2026-12-01) and waits for a task of
+its own after their merge (the maintainer chose to record it rather
+than change the search on that branch).
 
 | # | Issue | Effect today | Fix planned |
 | --- | --- | --- | --- |
@@ -179,6 +182,7 @@ the release was prepared and wait likewise.
 | KI-13 | **A failed rating leaves Ordo's empty output files behind.** When Ordo fails (for example on games that are not connected), `rate.ps1` and `rate.sh` stop with Ordo's status, but the text and CSV files Ordo had already created stay in place, empty. | A stray pair of empty `-ratings.txt` and `.csv` files next to the PGNs after a failed rating; the next run with the same `-Out` overwrites them. Seen in the smoke test (TESTING.md). | Not scheduled: the maintainer decides. A fix would remove the two files when Ordo fails, if the script created them. |
 | KI-14 | **Nothing can be played between `UCI_Elo` 1670 and full strength.** The weakened search scores every legal move separately to the same depth, which costs far more than the ordinary search: at 10+0.1 a move gets about 0.26 s, six plies take 0.22 to 0.29 s and seven 0.62 to 0.65 s. So the calibration stops at six plies with 5 centipawns of misjudgement, measured at 1670 on the ladder's scale, and full strength was about 2,080 on the same scale for 0.2.0 ("Calibration of `UCI_Elo` (0.2.0)" in TESTING.md). | A hole of about 410 points for 0.2.0, wider since queued task 2 and the small search items made full strength stronger and not measured for the current search, in which no strength can be chosen (about 700 before the range was extended from 1380). The six-ply settings also depend on the time for a move: measured at 10+0.1, they play a little stronger than their number at slower time controls and weaker at faster ones. | A task of its own after 0.2.0: another mechanism for the upper levels (the ordinary search with a depth cap), measured and calibrated like the others. |
 | KI-15 | **The installer cannot fetch 0.1.0-alpha.1.** `install_tools.py --vyvrael <version>` looks for release files named as they have been since 0.1.0-alpha.2. The files of 0.1.0-alpha.1 follow an older pattern (`vyvrael-0.1.0-alpha.1-windows-x86_64.exe` and the like), which it does not know. | Tools only: that one release cannot be put in place by the installer, for lichess-bot or beside the ladder's engines. Its files can still be downloaded from the release page by hand. No other release is affected. | Not scheduled; after 0.2.0 at the earliest. A fix would teach the installer the older names for that one version. |
+| KI-16 | **The search can stop at a longer mate than the shortest.** Iterative deepening stops once a mate fits inside the depth searched and takes it as the shortest, but reductions (internal iterative reduction, and in principle late move reductions and the null move) can search the line of a shorter mate too shallow to see it at that depth. Found by the review of the small search items: from `8/3k4/8/3K4/8/8/8/7Q w - - 0 1`, deepening with a table stops at a mate in 4 with internal iterative reduction and finds the mate in 3 without it. | The search still mates, sometimes a move later than it could. `go mate N` can answer with a mate in more than N moves where one in N or fewer exists, once the longer one fits inside the depth. | After the small search items are merged, as a task of its own: a stop rule that goes on deepening past a mate it has found (a search change, with its own SPRT). |
 
 ## Milestone 2: move generation
 

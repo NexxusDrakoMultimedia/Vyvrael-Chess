@@ -528,7 +528,8 @@ impl<'a> Search<'a> {
             });
             let nothing_to_search = outcome.best_move.is_none();
             // A mate score counts plies from the root; within `depth` it was
-            // found by the full-width search and is the shortest there is.
+            // found by the full-width search and is taken as the shortest
+            // there is. Reductions can hide a shorter one (known issue KI-16).
             let mate_found = MATE - outcome.score.abs() <= depth as Score;
             // The mate that was asked for (`Limits::mate`), however deep
             // the search had to look to see it.
@@ -3261,10 +3262,18 @@ mod tests {
         assert!(fewer < more, "{fewer} with, {more} without");
     }
 
-    /// Mates are found with the same score and move with internal
-    /// iterative reduction as without it.
+    /// With internal iterative reduction the search finds a mate for the
+    /// same side wherever it finds one without it.
+    ///
+    /// The first four stop by depth 3, where nothing is deep enough to be
+    /// reduced (from depth 4), so score and move are the same too. The last
+    /// three are searched deeper and positions are reduced on the way, and
+    /// there the mate can be longer: from `DEEP_QUEEN_MATE` the search with
+    /// it stops at a mate in 4, where the one without finds the mate in 3,
+    /// because a reduction kept the shorter line from being seen until the
+    /// longer mate fitted inside the depth (known issue KI-16).
     #[test]
-    fn internal_iterative_reduction_does_not_change_what_mates_are_found() {
+    fn internal_iterative_reduction_still_finds_the_mates() {
         for (text, depth) in [
             ("7k/8/8/8/8/8/R7/1R4K1 w - - 0 1", 5),
             ("7k/1R6/8/8/8/8/R7/6K1 b - - 0 1", 4),
@@ -3275,6 +3284,17 @@ mod tests {
             assert!(crate::search::is_mate_score(without.score), "{text}");
             assert_eq!(with.score, without.score, "{text}");
             assert_eq!(with.best_move, without.best_move, "{text}");
+        }
+        for (text, depth) in [
+            (DEEP_QUEEN_MATE, 9),
+            (DEEP_QUEEN_MATE_BLACK, 9),
+            (DEEP_ROOK_MATE, 10),
+        ] {
+            let [(with, _, reduced), (without, _, _)] = with_and_without_iir(text, depth);
+            assert!(crate::search::is_mate_score(without.score), "{text}");
+            assert!(crate::search::is_mate_score(with.score), "{text}");
+            assert_eq!(with.score > 0, without.score > 0, "{text}");
+            assert!(reduced > 0, "{text}: nothing was reduced");
         }
     }
 

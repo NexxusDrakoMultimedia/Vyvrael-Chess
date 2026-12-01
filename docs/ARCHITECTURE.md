@@ -685,6 +685,9 @@ check extensions. Each was added on its own and accepted by an SPRT.
       searches them shallower. On the bench at depth 8 a table of one
       slot visited two thirds of the nodes of the default 16 MiB when
       this was added (`687d9ed`, before check extensions).
+    - Iterative deepening stops once a mate fits inside the depth and
+      takes it as the shortest; a reduced line can hide a shorter one, so
+      the search can stop at a longer mate (known issue KI-16).
   - **Check extensions** (`check_extension` in `negamax.rs`, since the
     small search items). A position below the root whose side to move
     is in check is searched a ply deeper (the root is searched to the
