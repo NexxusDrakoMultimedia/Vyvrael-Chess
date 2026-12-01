@@ -746,7 +746,14 @@ check extensions. Each was added on its own and accepted by an SPRT.
   `searchmoves`); such a search does not store the root in the table.
   A weakened search uses neither.
   A stop flag (an `AtomicBool` given with `with_stop_flag`) lets another
-  thread end a running search, which is how UCI `stop` works.
+  thread end a running search, which is how UCI `stop` works. A deadline
+  cell (`DeadlineCell`, given with `with_deadline_cell`) lets another
+  thread set or move a deadline while the search runs, beside the one in
+  `Limits`; the earlier of the two applies. It holds nanoseconds since it
+  was made in one `AtomicU64` (`u64::MAX` for none), so it needs no lock.
+  It is how a search started without a clock is given one later (UCI
+  `ponderhit`). A search with no cell, or with one never set, visits the
+  same nodes as before.
   - The node limit is exact: the search stops at the first node beyond it.
     The flag and the clock are read once every 1,024 nodes, because reading
     them at every node would cost more than the search.
