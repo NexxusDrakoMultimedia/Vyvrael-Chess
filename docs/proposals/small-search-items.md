@@ -5,7 +5,12 @@ fixed nodes at 100,000 a move with up to 14 games at once, bounds
 [0, 5] with a cap of 30,000 games (undecided counts as dropped), the
 order below with item 4 first, one confirmation at 10+0.1 at the end,
 the tooling branch first, and the Linux machine not used. The checklist
-is in [ROADMAP.md](../ROADMAP.md), "Small search items (after task 2)". This is step 8 of "Order of work" in
+is in [ROADMAP.md](../ROADMAP.md), "Small search items (after task 2)".
+Carried out from 2026-11-30 to 2026-12-01: items 4, 8, 11, 7, 14 and 12
+kept, 15 (H0) and 16 (undecided) reverted, and the six together
+confirmed at 10+0.1 against `main` from before the pass (+218.5 +/- 43.3
+Elo, run `1bd5ac913cb9`). The figures below are those of the search when
+this was written. This is step 8 of "Order of work" in
 [ROADMAP.md](../ROADMAP.md): the pass over the eight items of milestone 7
 that were deferred because each is worth only a few Elo.
 

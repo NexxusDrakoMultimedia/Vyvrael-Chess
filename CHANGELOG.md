@@ -28,15 +28,18 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   place.
 - **`bench::quick_bench`, `bench::QUICK_POSITIONS`, `bench::QUICK_DEPTH`
   and `bench::bench_positions`:** the seven positions of the old bench at
-  depth 4 (28,175 nodes), and the bench's workload over any list of
-  positions.
+  depth 4 (28,175 nodes when added, 22,887 after the small search
+  items), and the bench's workload over any list of positions.
 
 ### Changed
 
 - **The small search items, confirmed together:** the search with the
   history heuristic, internal iterative reduction, check extensions and
   the other kept items of the pass (4, 8, 11, 7, 14 and 12) against
-  `main` from before it, SPRT [0, 5] at 10+0.1: H1 accepted, +218.5 +/- 43.3 Elo in 244 games (run `1bd5ac913cb9`).
+  `main` from before it, SPRT [0, 5] at 10+0.1: H1 accepted, +218.5 +/-
+  43.3 Elo in 244 games (run `1bd5ac913cb9`). They change the weakened
+  levels of `UCI_Elo` too, whose calibration has not been measured
+  again for them.
 - **Check extensions:** a position whose side to move is in check is
   searched a ply deeper, so a line of checks no longer stops a ply short
   and a position in check is never left to the quiescence search from
@@ -94,10 +97,10 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 - **`vyvrael bench` searches forty positions at depth 9** (ten each of
   openings, middlegames, endgames and tactical positions), where it
   searched seven at depth 4: about two seconds on the Windows
-  workstation instead of 9 ms, long
-  enough to time a speed change. It counts 9,129,069 nodes. The seven old
-  positions stay in the library as the quick bench, whose count, 28,175,
-  is still pinned.
+  workstation instead of 9 ms when widened, long enough to time a speed
+  change. It counted 9,129,069 nodes then (5,248,883, about a second,
+  after the small search items). The seven old positions stay in the
+  library as the quick bench, whose count is pinned too.
 - **Faster quiescence search:** out of check it generates only the
   captures and promotions (unless the test for stalemate has already
   generated every move), and hands out the captures and queen promotions
@@ -121,8 +124,8 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   unchanged (the same nodes everywhere).
 - **Measured:** together, the speed-ups above scored 59.1% against 0.2.0
   in 400 games at 10+0.1 (+64 ± 28 Elo), with the same moves at any fixed
-  depth. `UCI_Elo` 1670 rated where it was calibrated, so the table is
-  unchanged
+  depth. `UCI_Elo` 1670 rated where it was calibrated, so the table was
+  left unchanged (measured on `9087760`, before the small search items)
   ([docs/testing/results-dev-9087760.md](docs/testing/results-dev-9087760.md)).
 
 ### Fixed
@@ -139,8 +142,8 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   (`UCI_LimitStrength`), which always completed: over two minutes in that
   position, about 35 ms now. If it is cut short the move is chosen among
   those it scored, or is the move the ordinary search tries first, and
-  the `info` line says depth 0. Ordinary weakened play is unchanged, and
-  so is its calibration. With the entry above this fixes known issue
+  the `info` line says depth 0. This fix leaves ordinary weakened play
+  unchanged. With the entry above this fixes known issue
   KI-10.
 
 ## [0.2.0] - 2026-11-29
