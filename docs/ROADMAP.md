@@ -1642,7 +1642,7 @@ Chess960 and NNUE.
   whose king or rook is not at home and an en passant square no double
   push explains, rehashes, and reports what it changed; everything else
   stays an error. Strict parsing stays the default. Fixes KI-2.
-- [ ] `test(board)`: fuzz the repair mode against strict parsing.
+- [x] `test(board)`: fuzz the repair mode against strict parsing.
 - [ ] `feat(suite)`: `suite --repair` reads inconsistent FENs.
 - [ ] `feat(movegen)`: write moves in SAN (`to_san`), checked by a round
   trip through the SAN reader.
