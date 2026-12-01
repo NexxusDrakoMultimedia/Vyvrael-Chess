@@ -39,9 +39,8 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   the main search. The bench counts 5,248,883 nodes, from 4,873,072, and
   takes about 10% more time; the quick bench counts 22,887, from 20,290;
   two pinned scores and three lines change (position 3 +29 from +107,
-  the queen against two pawns +686 from +683). SPRT at a fixed node
-  count against the search before it: see
-  `docs/testing/sprt-history.md`.
+  the queen against two pawns +686 from +683). SPRT [0, 5] at 100,000
+  nodes a move against the search before it: H1 accepted, +14.3 +/- 8.8 Elo in 4,172 games (run `1a3c23a2abb1`).
 - **Internal iterative reduction:** a position four or more plies from
   the horizon that the transposition table knows no move for is searched
   a ply shallower. The bench counts 4,873,072 nodes, from 6,413,409, and
