@@ -1653,7 +1653,7 @@ Chess960 and NNUE.
 - [x] `feat(data)`: stream PGN games and replay them to a ply limit.
 - [x] `test(data)`: fuzz the PGN reader with generated and mutated games.
 - [x] `feat(data)`: filter Lichess games by their headers.
-- [ ] `feat(data)`: the `pgn-check` command.
+- [x] `feat(data)`: the `pgn-check` command.
 - [ ] `feat(data)`: Polyglot's Random64 table, its source and licence
   recorded (about 210 lines, a fixed table).
 - [ ] `feat(data)`: Polyglot position keys, checked against the

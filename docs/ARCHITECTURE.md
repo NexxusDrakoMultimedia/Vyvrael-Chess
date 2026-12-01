@@ -1283,6 +1283,17 @@ same input and arguments give the same output.
   tag turns the game down, with the first `Rejection` that applies. The
   default is the book's (decision 4 of milestone 8): 2000, blitz, rapid
   and classical, no bots.
+- **Arguments** (`args.rs`): `Parsed::read` takes positional arguments,
+  flags with a value and switches in any order, and refuses an unknown
+  flag, one given twice or one without its value; `Parsed::filter` makes
+  the game filter from `--min-elo`, `--speed` and `--include-bots`;
+  `args::open` opens a file, or standard input for `-`.
+- **`pgn-check`** (`check.rs`): reads every game, filters it when a filter
+  flag is given, plays it out to `--max-ply`, and prints how many games
+  there were, how many were skipped, filtered out or could not be played
+  out (each by reason) and how many were played out, with their plies.
+  It is the first look at a file, and the way to try a filter on a slice
+  before building from it.
 
 ## How search, evaluation and UCI fit together
 

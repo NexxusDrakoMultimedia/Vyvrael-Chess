@@ -9,6 +9,8 @@
 //! See `docs/ROADMAP.md`, "Milestone 8: open data tooling", and
 //! `docs/DATA.md`.
 
+pub mod args;
+pub mod check;
 pub mod cli;
 pub mod filter;
 pub mod games;

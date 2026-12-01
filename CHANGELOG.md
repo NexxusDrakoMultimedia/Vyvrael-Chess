@@ -10,6 +10,12 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ### Added
 
+- **`vyvrael-data pgn-check`:** reads every game of a PGN file (or of
+  standard input, so that Lichess's `.zst` files are piped in through
+  `zstd -dc`), plays each out, and counts what was read, skipped,
+  filtered out or could not be played out, by reason. With `--min-elo`,
+  `--speed` or `--include-bots` it applies the book's filter of Lichess
+  games, from its defaults (2000, blitz, rapid and classical, no bots).
 - **`Position::from_fen_repaired` and `board::Repairs` (known issue KI-2,
   fixed):** an opt-in repair mode for FENs from other tools. A castling
   right whose king or rook is not on its home square, and an en passant
