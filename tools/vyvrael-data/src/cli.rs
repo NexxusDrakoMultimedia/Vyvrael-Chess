@@ -38,7 +38,8 @@ Usage:
                                            omitted; it may be unquoted)
   vyvrael-data help                        show this text
 
-filter (any of these flags filters the games, from the book's defaults):
+filter (book and openings always filter the games, with these defaults;
+pgn-check only when one of these flags is given):
   --min-elo N        both players rated at least N (default 2000)
   --speed LIST       speeds kept, separated by commas, from ultrabullet,
                      bullet, blitz, rapid, classical and correspondence
@@ -47,7 +48,8 @@ filter (any of these flags filters the games, from the book's defaults):
 
 book counts every move of the first --max-ply plies (20) of each game the
 filter keeps, for the side that played it, keeps those played in at least
---min-games games (5), weighs each 2 x wins + draws, and writes them sorted:
+--min-games games (5), weighs each 2 x wins + draws (leaving out a move that
+only lost), and writes them sorted:
 the same games give the same book. It stops after --max-games games used,
 and fails rather than prune if it would hold more than --max-entries moves
 (30000000). A manifest of how the book was made is written beside it, as

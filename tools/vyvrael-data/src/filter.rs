@@ -3,9 +3,12 @@
 
 //! Choosing games by their tags, as the Lichess database writes them.
 //!
-//! Every check reads tags only, so a game is turned down before any of its
-//! moves are played out. A tag that is missing or cannot be read turns the
-//! game down too: a filter never guesses.
+//! Every check reads tags only (and the result after the moves), so a game
+//! is turned down before any of its moves are played out. A tag a check
+//! needs (`Result`, `Termination`, `Event`, `WhiteElo`, `BlackElo`,
+//! `TimeControl`) that is missing or cannot be read turns the game down
+//! too: a filter never guesses. A game without a `Variant` tag is standard
+//! chess, as Lichess writes it.
 
 use std::fmt;
 

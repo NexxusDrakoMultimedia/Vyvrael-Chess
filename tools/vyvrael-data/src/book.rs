@@ -5,7 +5,8 @@
 //!
 //! Each game the filter keeps is played out to a number of plies, and every
 //! move played counts a win, a draw or a loss for the side that played it.
-//! A move played in too few games is left out. What is left is weighed as
+//! A move played in too few games is left out, and so is one whose weight
+//! comes to 0 (one that only ever lost). What is left is weighed as
 //! PolyGlot's own `make-book` weighs it, two points a win and one a draw,
 //! and written sorted, so that the same games give the same book, byte for
 //! byte. Nothing is chosen at random.
@@ -65,7 +66,8 @@ pub struct BookReport {
     pub used: u64,
     /// Different moves of different positions counted.
     pub moves: u64,
-    /// Entries written: the moves played in enough games.
+    /// Entries written: the moves played in enough games whose weight is
+    /// above 0 (a move that only ever lost weighs 0 and is left out).
     pub entries: u64,
     /// Different positions with at least one entry.
     pub positions: u64,

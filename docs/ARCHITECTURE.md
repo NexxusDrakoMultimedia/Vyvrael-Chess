@@ -33,12 +33,12 @@ dependencies, so the engine binary stays small and builds fast.
 | --- | --- | --- |
 | crate root (`lib.rs`) | implemented | Engine identity constants (`ENGINE_NAME`, `ENGINE_NAME_ASCII`, `ENGINE_AUTHOR`, `ENGINE_VERSION`). |
 | `rng` | implemented | The only source of randomness: `Rng` (SplitMix64) with `Rng::new`, `Rng::from_state`, `Rng::stream`, `next_u64`, `next_u32` and `next_below`; `DEFAULT_SEED`; the stream indices in `rng::stream`; `entropy_seed` and `SEED_MAX`; `mix64`. |
-| `board` | implemented | Board representation: `Color`, `Square`, `PieceKind`, `Piece`, `Bitboard`, `CastlingRights`, `Move`, `Position`, FEN parsing, validation and serialisation, Zobrist keys (`board::zobrist`), the position hash, make/unmake, coordinate-notation move parsing and a text diagram (`Position::diagram`). |
+| `board` | implemented | Board representation: `Color`, `Square`, `PieceKind`, `Piece`, `Bitboard`, `CastlingRights`, `Move`, `Position`, FEN parsing, validation and serialisation, the opt-in repair mode (`Position::from_fen_repaired`, `Repairs`), Zobrist keys (`board::zobrist`), the position hash, make/unmake, coordinate-notation move parsing and a text diagram (`Position::diagram`). |
 | `attacks` | implemented | Attack tables: knight, king and pawn tables, slider attacks by ray scanning, and magic bitboards for bishops, rooks and queens. |
 | `movegen` | implemented | Move generation: `MoveList`, `pseudo_legal_moves` (all pieces, pawns and castling), its two parts `noisy_moves` (captures, en passant included, and promotions) and `quiet_moves` (the rest), each in the full list's order, `is_pseudo_legal` (whether one move is among them, its kind included, without generating the rest) and `legal_moves`. `find_legal_move` and `find_san_move` turn outside text (UCI notation, standard algebraic notation) into a legal move or nothing, and `to_san` writes a legal move in standard algebraic notation, with as little of the origin as tells it apart, which `find_san_move` reads back. |
 | `cli` | implemented | Command line of the binary: engine identification, `perft`, `eval`, `search`, `bench`, `suite`, `help`. |
 | `bench` | implemented | `bench(depth)`, `bench_with_hash`, `bench_positions`, `BenchResult`, `BENCH_POSITIONS`, `BENCH_DEPTH`, and the quick bench (`quick_bench`, `QUICK_POSITIONS`, `QUICK_DEPTH`): fixed full-strength search workloads whose node counts are pinned. |
-| `epd` | implemented | `EpdRecord::parse` reads one line of an EPD file (a position and its operations, such as `bm`, `am` and `id`), for test suites. The position is checked as strictly as a FEN; `EpdRecord::parse_repaired` repairs it as `Position::from_fen_repaired` does. `EpdRecord::to_epd` (and `Display`) writes a record as a line that reads back as the same record. |
+| `epd` | implemented | `EpdRecord::parse` reads one line of an EPD file (a position and its operations, such as `bm`, `am` and `id`), for test suites. The position is checked as strictly as a FEN; `EpdRecord::parse_repaired` repairs it as `Position::from_fen_repaired` does. `EpdRecord::to_epd` (and `Display`) writes a record as a line that reads back as the same record, unless an operand holds a `"`, which EPD cannot quote and is written as it is. |
 | `suite` | implemented | `suite::run` searches every record of an EPD test suite for a depth, a node count or a time (`SuiteLimit`) and reports whether the move played is a `bm` move and not an `am` move; `suite::solve` does one line; `run_repaired` and `solve_repaired` read the positions in the repair mode and count what they repaired. A quick check of the search, not a measure of strength. |
 | `perft` | implemented | `perft`, `divide` and `perft_copy_make`: node counting for testing move generation. |
 | `eval` | implemented | Static evaluation: the `Evaluator` trait, `Score`, `relative_to`; material (`Material`, `piece_value`, `material_balance`); `game_phase`; `Tapered` scores; piece-square tables (`piece_square`, `piece_square_balance`); the `HandCrafted` evaluator with its `Breakdown`; `default_evaluator`; `report`, the evaluation and its parts as lines of text. |
@@ -1298,7 +1298,8 @@ same input and arguments give the same output.
   the game filter from `--min-elo`, `--speed` and `--include-bots`;
   `args::open` opens a file, or standard input for `-`.
 - **`pgn-check`** (`check.rs`): reads every game, filters it when a filter
-  flag is given, plays it out to `--max-ply`, and prints how many games
+  flag is given, plays it out (to `--max-ply` plies when given, else to its
+  end), and prints how many games
   there were, how many were skipped, filtered out or could not be played
   out (each by reason) and how many were played out, with their plies.
   It is the first look at a file, and the way to try a filter on a slice
@@ -1365,7 +1366,9 @@ same input and arguments give the same output.
   `id`, and rating and themes in `c0`. A line with missing fields, a
   rating that is not a number, a FEN or a move that cannot be read is
   skipped and counted by reason; the filter (rating range, themes) and the
-  limit keep the file's order.
+  limit keep the file's order. With `--repair` the FEN is read as
+  `Position::from_fen_repaired` reads it, and the manifest counts the
+  puzzles repaired.
 
 ## How search, evaluation and UCI fit together
 

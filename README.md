@@ -9,8 +9,11 @@ Vyvræl is an Australian chess engine by Nexxus Drako Multimedia. It speaks the
 piece activity, built on a foundation that is correct first.
 
 The engine is a single dependency-free Rust crate (`vyvrael`). Two tool
-crates under `tools/` will handle open-data processing (`vyvrael-data`) and
-NNUE training (`vyvrael-train`).
+crates live under `tools/`: `vyvrael-data` reads open data (PGN games and
+the Lichess puzzle database) and builds reproducible Polyglot opening
+books, opening EPDs and tactical EPD suites from it (`cargo run --release
+-p vyvrael-data -- help`; see [docs/DATA.md](docs/DATA.md)), and
+`vyvrael-train` is the place of NNUE training (milestone 9).
 
 ## AI disclosure: 0rwx level X
 
@@ -32,7 +35,9 @@ merged. Since 0.2.0 a very long first search depth can be interrupted
 merged, the pass over the small search items is complete and merged,
 and the search ends on the shortest mate (known issue KI-16, fixed).
 Pondering (`go ponder`, `ponderhit` and the option `Ponder`) is complete
-and merged.** The engine plays chess: it speaks UCI, so it can be used in a
+and merged, and milestone 8 (open data tooling) is complete and being
+merged: an opt-in repair mode for FENs (known issue KI-2, fixed), SAN and
+EPD writers, and `vyvrael-data`.** The engine plays chess: it speaks UCI, so it can be used in a
 GUI and in match tools. Milestone 7 gave the search a transposition
 table, move ordering (the table's move, captures by what they win,
 killer moves), null-move pruning, late move reductions and reverse
@@ -74,7 +79,7 @@ cargo run --release -- perft 5 --copy-make  # same count, copy-make style
 cargo run --release -- eval               # static evaluation, with its parts
 cargo run --release -- search 4           # search 4 plies and name the best move
 cargo run --release -- bench              # a fixed search workload: nodes and speed
-cargo run --release -- suite wac.epd --depth 4  # run an EPD test suite (a file of your own)
+cargo run --release -- suite wac.epd --depth 4  # run an EPD test suite (a file of your own; add --repair for other tools' stale FENs)
 cargo run --release -- help
 ```
 

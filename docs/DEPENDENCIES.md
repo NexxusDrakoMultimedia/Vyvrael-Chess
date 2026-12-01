@@ -38,7 +38,8 @@ copy was generated on 2026-12-01 from `POLYGLOT_RANDOM_ARRAY` of
 python-chess 1.11.2 (GPL-3.0-or-later, as `pip show chess` reports it),
 already installed on the Windows workstation, after checking that its
 keys for the nine test positions of the format's description are the
-published ones; the table's test pins its two ends and two sums of all
+published ones; the table's test pins its two ends, checks that all 781 values are
+distinct, and pins two sums of all
 its values, and the key tests check the same nine keys against it. Both
 licences are compatible with GPL-3.0-or-later.
 

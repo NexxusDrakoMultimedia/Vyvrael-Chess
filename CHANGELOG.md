@@ -28,12 +28,15 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   from the Lichess puzzle database, for `vyvrael suite`: the position
   after the opponent's move, the solver's reply as `bm` (every mate when
   it mates), the puzzle's id, rating and themes; filtered by rating range
-  and themes, limited, and written with a manifest.
+  and themes (`--min-rating`, `--max-rating`, `--themes`), limited
+  (`--limit`), with FENs read in the repair mode on `--repair`, and
+  written with a manifest.
 - **`vyvrael-data book-probe <book> [FEN]`:** the moves a Polyglot book
   gives for a position, each with its SAN, UCI move, weight and share.
 - **`vyvrael-data pgn-check`:** reads every game of a PGN file (or of
   standard input, so that Lichess's `.zst` files are piped in through
-  `zstd -dc`), plays each out, and counts what was read, skipped,
+  `zstd -dc`), plays each out (to N plies with `--max-ply N`), and counts
+  what was read, skipped,
   filtered out or could not be played out, by reason. With `--min-elo`,
   `--speed` or `--include-bots` it applies the book's filter of Lichess
   games, from its defaults (2000, blitz, rapid and classical, no bots).
@@ -97,8 +100,8 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 - **`vyvrael-data` is a library and a command-line tool on the engine
   crate** (its only dependency, the allowed direction), with `help` and
-  the exit codes of `vyvrael`'s commands; the commands of milestone 8
-  follow.
+  the exit codes of `vyvrael`'s commands; its commands are listed under
+  Added.
 - **`search::weakened_move` and `search::varied_move` take a deadline
   cell** (`Option<&DeadlineCell>`, after `stop`), so that a deadline set
   while they run reaches them; `None` keeps them as they were.

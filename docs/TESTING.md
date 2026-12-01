@@ -2427,6 +2427,7 @@ live anywhere.
 that the `suite` command above runs:
 
 ```sh
+mkdir -p data
 zstd -dc lichess_db_puzzle.csv.zst | cargo run --release -p vyvrael-data -- \
   puzzles - --out data/puzzles-1500-2000.epd --min-rating 1500 --max-rating 2000 --limit 1000
 cargo run --release -- suite data/puzzles-1500-2000.epd --depth 8

@@ -19,7 +19,8 @@ pub struct Parsed {
     switches: BTreeSet<String>,
 }
 
-/// The flags of the game filter, all taking a value but `--include-bots`.
+/// The game filter's flags that take a value; its switch is
+/// [`FILTER_SWITCH`].
 pub const FILTER_FLAGS: [&str; 2] = ["--min-elo", "--speed"];
 /// The filter's switch.
 pub const FILTER_SWITCH: &str = "--include-bots";

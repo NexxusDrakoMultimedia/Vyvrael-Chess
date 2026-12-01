@@ -11,8 +11,10 @@
 //! A record is the first four fields of a FEN (placement, side to move,
 //! castling rights, en passant square) and then any number of operations,
 //! each an opcode, its operand and a semicolon. This module reads a line
-//! into the position and its operations; what the operations mean (`bm` is
-//! the best move, `am` a move to avoid, `id` a name) is for its users.
+//! into the position and its operations (strictly, or repairing stale
+//! castling rights and en passant squares) and writes a record back as a
+//! line; what the operations mean (`bm` is the best move, `am` a move to
+//! avoid, `id` a name) is for its users.
 
 use std::fmt;
 
@@ -152,7 +154,8 @@ impl EpdRecord {
 
 impl EpdRecord {
     /// The record as one EPD line, which [`EpdRecord::parse`] reads back as
-    /// the same record: the four position fields, then each operation as
+    /// the same record unless an operand holds a `"` (below): the four
+    /// position fields, then each operation as
     /// opcode, a space and the operand, ended by `;` (an operation without
     /// an operand is its opcode and `;`).
     ///

@@ -16,7 +16,8 @@ use vyvrael::movegen::find_san_move;
 use crate::pgn::{Movetext, PgnError, parse_movetext, parse_tag};
 
 /// The longest line the reader accepts, in bytes. A longer line is read in
-/// pieces of this size (each counted as a line) and its game is skipped.
+/// pieces of at most one byte more than this (each counted as a line) and
+/// its game is skipped.
 pub const MAX_LINE: usize = 1 << 20;
 /// The most text one game may have, in bytes.
 pub const MAX_GAME: usize = 4 << 20;
