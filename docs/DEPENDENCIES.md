@@ -20,7 +20,13 @@ None.
 
 ## Tool crate: `vyvrael-data`
 
-None.
+| Crate | Version | Licence | Used by | Why it is needed |
+| --- | --- | --- | --- | --- |
+| `vyvrael` | the workspace's (a path dependency) | GPL-3.0-or-later | `vyvrael-data` | The engine crate of this project: positions, move generation, SAN and EPD. A tool may depend on the engine, never the other way round. Added in milestone 8 (2026-12-01). |
+
+No third-party crate: Lichess's compressed files are piped in through
+`zstd -dc` rather than read with a zstd crate (the maintainer's decision
+for milestone 8, 2026-12-01).
 
 ## Tool crate: `vyvrael-train`
 

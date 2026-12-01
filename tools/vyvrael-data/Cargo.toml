@@ -8,4 +8,15 @@ authors.workspace = true
 repository.workspace = true
 publish = false
 
+[lib]
+name = "vyvrael_data"
+path = "src/lib.rs"
+
+[[bin]]
+name = "vyvrael-data"
+path = "src/main.rs"
+
+# The engine crate, from this workspace: the allowed direction (a tool may
+# depend on the engine, never the engine on a tool). See docs/DEPENDENCIES.md.
 [dependencies]
+vyvrael = { path = "../.." }

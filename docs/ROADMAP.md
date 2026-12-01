@@ -1647,7 +1647,7 @@ Chess960 and NNUE.
 - [x] `feat(movegen)`: write moves in SAN (`to_san`), checked by a round
   trip through the SAN reader.
 - [x] `feat(epd)`: write EPD records, checked by a round trip.
-- [ ] `refactor(data)`: `vyvrael-data` a library and CLI on the engine
+- [x] `refactor(data)`: `vyvrael-data` a library and CLI on the engine
   crate.
 - [ ] `feat(data)`: tokenize PGN tag pairs and movetext.
 - [ ] `feat(data)`: stream PGN games and replay them to a ply limit.

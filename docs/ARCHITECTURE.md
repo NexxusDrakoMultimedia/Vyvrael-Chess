@@ -10,7 +10,7 @@ intent for a later milestone, not code that exists.
 Cargo.toml              workspace root + engine package `vyvrael`
 src/lib.rs              engine library (all engine logic lives here)
 src/main.rs             engine binary (thin wrapper over the library)
-tools/vyvrael-data/     data and database tooling (stub; milestone 8)
+tools/vyvrael-data/     data tooling: library and CLI on the engine crate (milestone 8)
 tools/vyvrael-train/    NNUE training (stub; milestone 9)
 tests/                  integration tests (public API only)
 scripts/                tool installer, match and rating scripts, SPRT recorder, their tests
@@ -19,9 +19,9 @@ docs/                   documentation
 ```
 
 The engine is a library plus a thin binary so that the binary and the
-integration tests exercise one implementation, and the tool crates can do the
-same once they depend on it (today they are empty stubs with no
-dependencies).
+integration tests exercise one implementation, and the tool crates do the
+same: `vyvrael-data` is a library and a thin binary on the engine crate
+(since milestone 8); `vyvrael-train` is still an empty stub.
 
 **Dependency direction:** the tool crates may depend on the engine crate. The
 engine crate must never depend on a tool crate, and aims for zero
@@ -1256,10 +1256,11 @@ and send them as `info string` lines.
 
 Implemented in `src/rng.rs`.
 
-All randomness in the engine goes through one module, `rng`. The tool crates
-are stubs with no dependencies today; when they need randomness they will use
-this module through a dependency on the engine crate (or mirror it exactly if
-that dependency is ever undesirable). Tools may take a `--seed` argument,
+All randomness in the engine goes through one module, `rng`. A tool crate
+that needs randomness uses this module through its dependency on the engine
+crate (or mirrors it exactly if that dependency is ever undesirable).
+`vyvrael-data` depends on the engine but uses no randomness: every
+selection it makes is deterministic. Tools may take a `--seed` argument,
 which defaults to `DEFAULT_SEED`.
 
 - **Algorithm:** SplitMix64 (Steele, Lea and Flood, 2014; the reference

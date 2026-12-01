@@ -68,6 +68,10 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ### Changed
 
+- **`vyvrael-data` is a library and a command-line tool on the engine
+  crate** (its only dependency, the allowed direction), with `help` and
+  the exit codes of `vyvrael`'s commands; the commands of milestone 8
+  follow.
 - **`search::weakened_move` and `search::varied_move` take a deadline
   cell** (`Option<&DeadlineCell>`, after `stop`), so that a deadline set
   while they run reaches them; `None` keeps them as they were.
