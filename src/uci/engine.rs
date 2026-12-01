@@ -519,15 +519,16 @@ impl Engine {
         // here changes the search or touches the generator.
         let variety = self.options.variety;
         let show_wdl = self.options.show_wdl;
-        // With `Ponder` on, a full-strength answer names the reply its
-        // line expects; a weakened one names none, so that a GUI does not
-        // ponder on a move chosen with noise.
-        let name_reply = self.options.ponder && !self.options.limit_strength;
         let search_stats = self.options.search_stats;
         // Not with `searchmoves`: a varied move is chosen among all moves.
         let varying = !self.options.limit_strength
             && root_moves.is_empty()
             && variety_applies(&self.position, variety);
+        // With `Ponder` on, a full-strength answer names the reply its
+        // line expects; a weakened one names none, nor one while `Variety`
+        // applies, so that a GUI does not ponder on moves chosen with
+        // noise (the maintainer's decision for pondering).
+        let name_reply = self.options.ponder && !self.options.limit_strength && !varying;
         let (search_limits, check_limits) = if varying {
             split_limits(limits, Instant::now())
         } else {
@@ -662,8 +663,7 @@ impl Engine {
                 thread::sleep(Duration::from_millis(1));
             }
             // The second move of the line, when the line starts with the
-            // move played: none after a varied move, whose line is that move
-            // alone.
+            // move played.
             let reply = match outcome.pv.as_slice() {
                 [first, second, ..] if name_reply && Some(*first) == outcome.best_move => {
                     Some(*second)
@@ -2256,6 +2256,52 @@ mod tests {
         ]);
         assert!(weak.last().unwrap().starts_with("bestmove "));
         assert!(!weak.last().unwrap().contains(" ponder "), "{weak:?}");
+    }
+
+    /// While `Variety` applies (the first twelve full moves) no reply is
+    /// named, whether the move played is the best one or not; after it, a
+    /// reply is named again.
+    #[test]
+    fn ponder_names_no_reply_while_variety_applies() {
+        // Black's queen on g5 hangs: only taking it is within 1 cp of the
+        // best, so `Variety` keeps the best move, whose line has a reply.
+        // From the start position `Variety` 100 often plays another move.
+        let hanging_queen = "position fen             r3k2r/p1pp1pb1/bn2pnp1/3PN1q1/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
+        for (variety, position) in [(1, hanging_queen), (100, "position startpos")] {
+            for seed in 1..=5 {
+                let early = played(&[
+                    &format!("setoption name Seed value {seed}"),
+                    &format!("setoption name Variety value {variety}"),
+                    "setoption name Ponder value true",
+                    position,
+                    "go depth 3",
+                ]);
+                assert!(early.last().unwrap().starts_with("bestmove "));
+                assert!(
+                    !early.last().unwrap().contains(" ponder "),
+                    "{variety} {early:?}"
+                );
+            }
+        }
+        // The same capture is named with its reply without `Variety`.
+        let plain = played(&[
+            "setoption name Ponder value true",
+            hanging_queen,
+            "go depth 3",
+        ]);
+        assert!(
+            plain.last().unwrap().starts_with("bestmove d2g5 ponder "),
+            "{plain:?}"
+        );
+        // Perft position 6 at move 20, where `Variety` no longer applies.
+        let late_position = format!("position fen {MIDDLEGAME} w - - 0 20");
+        let late = played(&[
+            "setoption name Variety value 100",
+            "setoption name Ponder value true",
+            &late_position,
+            "go depth 3",
+        ]);
+        assert!(late.last().unwrap().contains(" ponder "), "{late:?}");
     }
 
     /// A full-strength ponder search draws no random numbers either.

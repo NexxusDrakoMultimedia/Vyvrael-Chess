@@ -18,8 +18,8 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   from the `ponderhit`; nothing is restarted. With the new option
   `Ponder` (off by default) a full-strength answer names the reply the
   engine expects, the second move of its line: `bestmove X ponder Y`
-  (none after a move `Variety` chose, for `0000` or when the line is one
-  move long). Off, every answer is as before; `uci` lists one more
+  (none while `Variety` applies, for `0000` or when the line is one move
+  long). Off, every answer is as before; `uci` lists one more
   option.
 - **`search::DeadlineCell`, `search::earlier_deadline`,
   `Search::with_deadline_cell`, `search::split_deadline` and
