@@ -98,10 +98,10 @@ Where the releases fall: **0.1.0-alpha.1** came before step 1, after
 milestone 5; **0.1.0-alpha.2** follows step 2; **0.1.0** follows step 3;
 **0.2.0** follows step 5. The
 casual-only Lichess bot starts once the maintainer has tagged
-0.1.0-alpha.1, so it runs alongside all of the steps above; rated play
-waits for the branding and the maintainer's open choices, and is not
-taken up with 0.2.0: the bot stays casual with that release (the
-maintainer, 2026-11-28).
+0.1.0-alpha.1, so it runs alongside all of the steps above; rated games
+and matchmaking start with the 1.0.0 release, not before (the
+maintainer, 2026-12-01), once the branding is done and the maintainer's
+open choices are made.
 
 ## Milestone 0: setup
 
@@ -453,7 +453,9 @@ annotated, `vX.Y.Z`, and made by the maintainer only.
 | 0.2.0 | after milestone 7 | The search heuristics, each accepted by SPRT. The first release with the optional `pext` build beside `avx2` and plain (see "Release artifacts"). `UCI_Elo` and the Ordo rating measured again, and release notes that say the 0.1.0 calibration was provisional. They were measured once more after queued task 2 ([results-dev-9087760.md](testing/results-dev-9087760.md)). **Released 2026-11-29**, built by the release workflow from the tag `v0.2.0` (six binaries; [results-0.2.0.md](testing/results-0.2.0.md)). |
 
 Later minor versions follow milestones 8, 9 and 10. When 1.0.0 comes, and
-whether there are further alphas, is the maintainer's call.
+whether there are further alphas, is the maintainer's call. The Lichess bot
+starts rated games and matchmaking with 1.0.0, not before (see "Playing on
+Lichess with lichess-bot" below and [LICHESS.md](LICHESS.md)).
 
 ### Release artifacts
 
@@ -1878,7 +1880,10 @@ plan of a private test first and a public bot only after milestone 7:
   decides when, and re-reads the Lichess Terms of Service and Bot API
   documentation first. **Decided on 2026-11-28:** the bot stays casual
   with 0.2.0. Rated play is taken up later, as a separate step, after
-  the branding and the open choices below.
+  the branding and the open choices below. **Decided on 2026-12-01:**
+  rated games and matchmaking start with the 1.0.0 release and not
+  before. Until then the bot accepts casual challenges only and sends
+  none of its own.
 - Before the upgrade nobody played a game on the account, because one game
   would have made the upgrade impossible.
 - A bot that loses on time is worse than no bot: the option `Move Overhead`
@@ -1897,7 +1902,8 @@ can overrun its time for the move ("The first depth" in
 [UCI.md](UCI.md)); the mitigation is in [LICHESS.md](LICHESS.md), "Move
 overhead".
 
-Still open for the maintainer, before rated play: the rest of the branding
+Still open for the maintainer, before rated play and matchmaking start
+with 1.0.0: the rest of the branding
 (see above), which time controls and variants to accept, and whether to
 accept challenges from humans, other bots or both.
 

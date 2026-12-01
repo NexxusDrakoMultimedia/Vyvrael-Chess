@@ -102,6 +102,12 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   crate** (its only dependency, the allowed direction), with `help` and
   the exit codes of `vyvrael`'s commands; its commands are listed under
   Added.
+- **The Lichess bot plays rated games and matchmaking only from 1.0.0.**
+  Until the bot runs the 1.0.0 release it accepts casual challenges only
+  and sends none of its own; with 1.0.0 the maintainer switches on rated
+  games and lichess-bot's matchmaking. The branding and the maintainer's
+  open choices (time controls, variants, humans or bots) still come first.
+  Decided by the maintainer on 2026-12-01; see `docs/LICHESS.md`.
 - **`search::weakened_move` and `search::varied_move` take a deadline
   cell** (`Option<&DeadlineCell>`, after `stop`), so that a deadline set
   while they run reaches them; `None` keeps them as they were.

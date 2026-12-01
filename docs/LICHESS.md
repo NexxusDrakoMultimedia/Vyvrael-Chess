@@ -40,16 +40,18 @@ agent stops and says so.
 - **Casual games only, from the first release.** After tagging
   `v0.1.0-alpha.1`, the maintainer upgraded the account to BOT and has run
   it with lichess-bot in casual mode only since 2026-11-20.
-- **Rated play stays off until the maintainer says so.** The earliest point
-  is after 0.2.0 (milestone 7), when the engine's strength has been measured
-  (milestone 6) and its search heuristics have each been accepted by SPRT,
-  and after the branding in [ROADMAP.md](ROADMAP.md) is done. Before
-  enabling it, the maintainer re-reads the Terms of Service and the Bot API
-  documentation, because Lichess may change them.
-- **The bot stays casual with 0.2.0** (the maintainer, 2026-11-28). Rated
-  play is taken up later, as a separate step, after the branding and the
-  choices still open: which time controls and variants to accept, and
-  whether to accept challenges from humans, other bots or both.
+- **Rated games and matchmaking start with the 1.0.0 release, not before**
+  (the maintainer, 2026-12-01). Until the bot runs 1.0.0 it accepts casual
+  challenges only and sends none of its own: `modes:` stays `casual` and
+  `allow_matchmaking:` stays `false` (checklist step 8). With 1.0.0 the
+  maintainer switches both on. This replaces the decision of 2026-11-28,
+  which kept the bot casual with 0.2.0 and left the start of rated play
+  open.
+- **Before rated play starts**, the branding in [ROADMAP.md](ROADMAP.md) is
+  done, the maintainer has chosen which time controls and variants to
+  accept and whether to accept challenges from humans, other bots or both,
+  and re-reads the Terms of Service and the Bot API documentation, because
+  Lichess may change them.
 - **Strength is measured only on the project's own ladder.** Milestone 6
   measured 0.1.0-alpha.2 there ([results-0.1.0-alpha.2.md](testing/results-0.1.0-alpha.2.md)):
   an ordering against other engines, not a Lichess, CCRL or FIDE rating.
@@ -146,9 +148,10 @@ lichess-bot is installed or set up afresh.
    (see [TESTING.md](TESTING.md)).
 8. **Casual only.** Under `challenge:`, reduce `modes:` to the single entry
    `casual` (delete `rated`). Leave `matchmaking: allow_matchmaking: false`.
-   If you ever switch matchmaking on, set `matchmaking: challenge_mode:` to
-   `"casual"` first; its default is `"random"`, which sends rated challenges
-   too.
+   Keep both so until the bot runs 1.0.0 (see "Policy"). Its default
+   `matchmaking: challenge_mode:` is `"random"`, which sends rated
+   challenges too: when matchmaking is switched on with 1.0.0, set it to
+   the mode chosen then.
 9. **Conservative time controls.** Under `challenge:`, take `bullet` out of
    `time_controls:` and keep `blitz`, `rapid` and `classical`; keep
    `variants:` at `standard` only; keep `concurrency: 1`. Set
@@ -289,5 +292,6 @@ as a Lichess rating. For example:
 > only against the project's own engine ladder.
 > Source: github.com/NexxusDrakoMultimedia/Vyvrael-Chess
 
-Update the version when the bot's binary changes. The profile's flag is
+Update the version when the bot's binary changes, and drop "Casual games
+only" when rated play starts with 1.0.0. The profile's flag is
 Australia (see the branding section of [ROADMAP.md](ROADMAP.md)).
