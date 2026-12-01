@@ -695,9 +695,12 @@ check extensions. Each was added on its own and accepted by an SPRT.
     - A check leaves few replies and often starts something forcing; at
       the usual depth the line would end a ply short of its point, and
       the quiescence search looks at nothing quiet after the evasion.
-    - It always ends: along a run of checks the side giving them still
-      loses a ply every two plies, and the search stops at `MAX_PLY` and
-      at a repetition in any case.
+    - The depth does not always fall along a run of checks: where every
+      evasion gives check as well (cross-checks), every position is
+      extended and the depth stays level. What ends the search there is
+      `MAX_PLY` and repetition, as anywhere else; where the evasions give
+      no check, the side giving the checks still loses a ply every two
+      plies.
     - It is not restricted (by the exchange value of the check, say):
       with a queen or rook loose nearly every move can be a check, and
       two pinned endings take four to five times the nodes. The bench

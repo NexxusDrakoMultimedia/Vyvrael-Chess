@@ -612,9 +612,10 @@ impl<'a> Search<'a> {
 
     /// Searches `pos` to `depth` plies (lines can go deeper through check
     /// extensions and the quiescence search, or shallower through
-    /// reductions and pruning) and returns the score and the best move. The position is not modified: each move is played on
-    /// a copy ("copy-make"), which measured slightly faster here than making
-    /// and unmaking moves in place.
+    /// reductions and pruning) and returns the score and the best move.
+    /// The position is not modified: each move is played on a copy
+    /// ("copy-make"), which measured slightly faster here than making and
+    /// unmaking moves in place.
     ///
     /// The node limit, deadline and stop flag apply (the depth limit does
     /// not: the depth is the argument). If one of them cuts the search short,
@@ -1017,10 +1018,14 @@ impl Search<'_> {
     /// the usual depth, the line would end a ply short of its point, and a
     /// position in check at the horizon would be left to the quiescence
     /// search, which looks at nothing quiet after the evasion. A position
-    /// in check is cheap to search a ply deeper, having few moves. The
-    /// extension always ends: along a run of checks the side giving them
-    /// still loses a ply every two plies, and the search stops at
-    /// [`MAX_PLY`] and at a repetition in any case.
+    /// in check is cheap to search a ply deeper, having few moves.
+    ///
+    /// Along a run of checks the depth does not always fall: where every
+    /// evasion gives check as well (cross-checks), every position on the
+    /// line is extended and the depth stays level from ply to ply. What
+    /// ends the search there is [`MAX_PLY`] and repetition, as anywhere
+    /// else; where the evasions give no check, the side giving the checks
+    /// still loses a ply every two plies.
     fn check_extension(&mut self, pos: &Position) -> u32 {
         if self.check_extensions && pos.in_check() {
             self.extended += 1;
