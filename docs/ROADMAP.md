@@ -1651,7 +1651,7 @@ Chess960 and NNUE.
   crate.
 - [x] `feat(data)`: tokenize PGN tag pairs and movetext.
 - [x] `feat(data)`: stream PGN games and replay them to a ply limit.
-- [ ] `test(data)`: fuzz the PGN reader with generated and mutated games.
+- [x] `test(data)`: fuzz the PGN reader with generated and mutated games.
 - [ ] `feat(data)`: filter Lichess games by their headers.
 - [ ] `feat(data)`: the `pgn-check` command.
 - [ ] `feat(data)`: Polyglot's Random64 table, its source and licence
