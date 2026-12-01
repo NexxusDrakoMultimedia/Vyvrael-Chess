@@ -8,6 +8,15 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ## [Unreleased]
 
+### Changed
+
+- **The Lichess bot plays rated games and matchmaking only from 1.0.0.**
+  Until the bot runs the 1.0.0 release it accepts casual challenges only
+  and sends none of its own; with 1.0.0 the maintainer switches on rated
+  games and lichess-bot's matchmaking. The branding and the maintainer's
+  open choices (time controls, variants, humans or bots) still come first.
+  Decided by the maintainer on 2026-12-01; see `docs/LICHESS.md`.
+
 ### Fixed
 
 - **`stop`, `quit` and the clock now reach the first root move of the
