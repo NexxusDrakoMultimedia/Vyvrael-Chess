@@ -92,7 +92,8 @@ pub struct Search<'a> {
     /// What the first iteration is spared, so that there is always a move
     /// to play.
     shield: Shield,
-    /// The deepest ply visited since the last search from the root began.
+    /// The deepest ply visited since the current iteration (or fixed-depth
+    /// search) began, over every root search it made.
     /// It is only ever written here and read by [`Search::seldepth`]: the
     /// search decides nothing by it.
     seldepth: usize,
@@ -497,6 +498,9 @@ impl<'a> Search<'a> {
             } else {
                 Shield::Nothing
             };
+            // Once per iteration, not per root search: the searches again
+            // after an aspiration window misses belong to the same one.
+            self.seldepth = 0;
             let outcome = match &best {
                 Some(before)
                     if self.aspiration
@@ -695,9 +699,11 @@ impl<'a> Search<'a> {
     /// is an upper bound on the value, and its move only the first one
     /// searched; a score at or above `upper` is a lower bound, and the
     /// root stops at the move that reached it.
+    ///
+    /// The selective depth carries on too: the caller resets it once per
+    /// iteration, so that it covers every search of the iteration.
     fn search_root(&mut self, pos: &Position, depth: u32, lower: Score, upper: Score) -> Outcome {
         self.pv[0].clear();
-        self.seldepth = 0;
         let mut alpha = lower;
         let mut best = -INFINITY;
         let mut best_move = None;
@@ -2568,6 +2574,30 @@ mod tests {
         // No legal move: nothing below the root was visited.
         searcher.fixed_depth(&fen("R5k1/5ppp/8/8/8/8/8/6K1 b - - 0 1"), 3);
         assert_eq!(searcher.seldepth(), 0);
+    }
+
+    /// The selective depth covers the whole iteration: a root search made
+    /// again in the same iteration, as when an aspiration window misses,
+    /// keeps the deepest ply of the ones before, and the next iteration
+    /// starts from nothing.
+    #[test]
+    fn the_selective_depth_covers_every_root_search_of_an_iteration() {
+        let pos = Position::startpos();
+        let mut searcher = Search::new(&HandCrafted);
+        searcher.begin();
+        searcher.search_root(&pos, 4, -INFINITY, INFINITY);
+        let deep = searcher.seldepth();
+        assert!(deep > 4, "{deep}");
+        // A second root search that alone reaches only ply 1.
+        searcher.search_root(&pos, 1, -INFINITY, INFINITY);
+        assert_eq!(searcher.seldepth(), deep);
+        // Under iterate each iteration starts again: depth 1 from the start
+        // position reaches ply 1 only, whatever the searcher did before.
+        let mut reports = Vec::new();
+        searcher.limits = Limits::depth(2);
+        searcher.iterate(&pos, &mut |report| reports.push(report.seldepth));
+        assert_eq!(reports[0], 1);
+        assert!(reports[1] >= 2);
     }
 
     /// Every report carries the selective depth of its own iteration. In

@@ -130,6 +130,11 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ### Fixed
 
+- **`seldepth` covers the whole iteration again.** Since aspiration
+  windows, an iteration whose window missed reported the selective depth
+  of its last root search only; it now reports the deepest ply of all of
+  them, as `info` and `Report` describe. The search is unchanged (the
+  bench counts the same nodes).
 - **`stop`, `quit` and the clock now reach the first root move of the
   first search depth** too, once every 65,536 positions, as they reach the
   rest of that depth. So do `position`, `go` and `ucinewgame`, which end a
