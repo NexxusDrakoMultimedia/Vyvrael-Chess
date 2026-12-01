@@ -1315,6 +1315,15 @@ same input and arguments give the same output.
   the order given, and `entries_for` finds a position's entries in a
   sorted book by binary search. `vyvrael-data book-probe <book> [FEN]`
   lists them, each with its SAN, UCI move, weight and share.
+- **Manifests** (`manifest.rs`): each output gets `<output>.manifest.txt`
+  beside it, plain `name: value` lines in a fixed order: the tool and the
+  engine version, the command and its arguments, every parameter in
+  effect (defaults included), the input and the bytes read from it
+  (`Counting` counts them, from a pipe too), the counts of what was kept
+  and why the rest was not, and what was written. No time or machine
+  name, so the same input and arguments give the same manifest. Outputs
+  and manifests are never committed (`/books/`, `/data/`, `*.epd` and
+  `*.manifest.txt` are ignored); a document quotes the manifest instead.
 
 ## How search, evaluation and UCI fit together
 

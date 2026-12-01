@@ -6,6 +6,9 @@
 *.zst
 *.epd
 
+# What vyvrael-data builds, and the manifests beside them: never committed
+*.manifest.txt
+
 # Match and test-run output
 /matches/
 /match-output/

@@ -14,6 +14,7 @@ pub mod check;
 pub mod cli;
 pub mod filter;
 pub mod games;
+pub mod manifest;
 pub mod pgn;
 pub mod polyglot;
 pub mod random64;
