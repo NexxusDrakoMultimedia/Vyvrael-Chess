@@ -69,6 +69,10 @@ pub struct Engine {
     history: Vec<u64>,
     /// Raised to end the running search.
     stop: Arc<AtomicBool>,
+    /// While raised, the search thread holds its `bestmove` back after the
+    /// search ends, until `stop`. Shared, so that the command thread can
+    /// release it while the search runs.
+    hold: Arc<AtomicBool>,
     /// The search thread, if a `go` has been given. It may have finished.
     worker: Option<JoinHandle<()>>,
     /// Whether the running search may never end by itself: it reports only
@@ -111,6 +115,7 @@ impl Engine {
             position: Position::startpos(),
             history: Vec::new(),
             stop: Arc::new(AtomicBool::new(false)),
+            hold: Arc::new(AtomicBool::new(false)),
             worker: None,
             until_stopped: false,
             options: Options::default(),
@@ -420,6 +425,8 @@ impl Engine {
 
         let out = Arc::clone(&self.out);
         let stop = Arc::clone(&self.stop);
+        self.hold.store(until_stopped, Ordering::Release);
+        let hold = Arc::clone(&self.hold);
         let position = self.position.clone();
         let history = self.history.clone();
         // Full strength touches the generator only when `Variety` applies
@@ -568,7 +575,7 @@ impl Engine {
             };
             // The protocol forbids answering an infinite search before
             // `stop`, even when there is nothing left to search.
-            while until_stopped && !stop.load(Ordering::Relaxed) {
+            while hold.load(Ordering::Acquire) && !stop.load(Ordering::Relaxed) {
                 thread::sleep(Duration::from_millis(1));
             }
             send(&out, &bestmove_line(outcome.best_move));

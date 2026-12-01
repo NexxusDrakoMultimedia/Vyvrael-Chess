@@ -1560,7 +1560,7 @@ ponder hit (both would change strength and need an SPRT).
   being fixed on a branch of its own).
 - [x] `feat(search)`: the weakened search and the `Variety` checks read
   the same deadline (`split_deadline` factored out of `split_limits`).
-- [ ] `refactor(uci)`: the answer to an infinite search held by a shared
+- [x] `refactor(uci)`: the answer to an infinite search held by a shared
   flag, so that it can be released while the search runs.
 - [ ] `feat(uci)`: `go ponder` holds its answer until `stop`.
 - [ ] `feat(uci)`: `ponderhit` starts the clock (and a `test(uci)`
