@@ -58,7 +58,7 @@ Layout:
 | Run a match or a baseline round robin | Linux: `scripts/linux/match.sh sprt\|h2h\|gauntlet\|roundrobin ... --dry-run` first, see `--help`; Windows: `scripts/windows/match.ps1 sprt\|h2h\|gauntlet\|roundrobin ... -DryRun` first, see `-Help`; a fixed node count instead of the clock: `--nodes N` / `-Nodes N` (sprt and h2h) |
 | Record an SPRT result | `python3 scripts/record_sprt.py RUN.notes.txt --change "TEXT" --dry-run` first (`python` on Windows); see `docs/TESTING.md` |
 | Rate PGN files | Linux: `scripts/linux/rate.sh [options] FILE.pgn ...`, see `--help`; Windows: `scripts/windows/rate.ps1 [options] FILE.pgn ...`, see `-Help` |
-| Data tools; training | `cargo run --release -p vyvrael-data -- help` (milestone 8, in progress); check a PGN file: `zstd -dc FILE.pgn.zst \| cargo run --release -p vyvrael-data -- pgn-check - [--max-ply N] [--min-elo N] [--speed LIST]`; `cargo run --release -p vyvrael-train` (stub until milestone 9) |
+| Data tools; training | `cargo run --release -p vyvrael-data -- help` (milestone 8, in progress); check a PGN file: `zstd -dc FILE.pgn.zst \| cargo run --release -p vyvrael-data -- pgn-check - [--max-ply N] [--min-elo N] [--speed LIST]`; look a position up in a Polyglot book: `... -- book-probe BOOK.bin [FEN]`; `cargo run --release -p vyvrael-train` (stub until milestone 9) |
 
 Update this table in the same commit that adds or changes a command.
 

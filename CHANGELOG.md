@@ -10,6 +10,8 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ### Added
 
+- **`vyvrael-data book-probe <book> [FEN]`:** the moves a Polyglot book
+  gives for a position, each with its SAN, UCI move, weight and share.
 - **`vyvrael-data pgn-check`:** reads every game of a PGN file (or of
   standard input, so that Lichess's `.zst` files are piped in through
   `zstd -dc`), plays each out, and counts what was read, skipped,

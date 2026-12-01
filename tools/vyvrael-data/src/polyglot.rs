@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Nexxus Drako Multimedia
 
-//! Polyglot opening books: the key of a position.
+//! Polyglot opening books: the key of a position, the moves and the
+//! entries of a book.
 //!
 //! A Polyglot book finds a position by a 64-bit key made from the fixed
 //! numbers of [`RANDOM64`], the same in every book and every program that
@@ -9,7 +10,10 @@
 //! own; only these numbers make a book other programs (lichess-bot among
 //! them) can read.
 
-use vyvrael::board::{Color, PieceKind, Position, Square};
+use std::io::{self, Read, Write};
+
+use vyvrael::board::{Color, Move, MoveKind, PieceKind, Position, Square};
+use vyvrael::movegen::legal_moves;
 
 use crate::random64::RANDOM64;
 
@@ -81,6 +85,133 @@ pub fn key(pos: &Position) -> u64 {
         key ^= RANDOM64[TURN];
     }
     key
+}
+
+/// The 16-bit Polyglot form of the legal move `mv`: the destination in
+/// bits 0 to 5 and the origin in bits 6 to 11 (each as `8 * rank + file`),
+/// and the promotion piece in bits 12 to 14 (1 knight, 2 bishop, 3 rook, 4
+/// queen, 0 none). Castling is written as the king taking its own rook:
+/// `e1h1`, `e1a1`, `e8h8`, `e8a8`.
+#[must_use]
+pub fn encode_move(mv: Move) -> u16 {
+    let index = |square: Square| u16::from(square.rank()) * 8 + u16::from(square.file());
+    let from = mv.from();
+    let to = match mv.kind() {
+        MoveKind::KingCastle => Square::new(7, from.rank()),
+        MoveKind::QueenCastle => Square::new(0, from.rank()),
+        _ => mv.to(),
+    };
+    let promotion = match mv.promotion() {
+        Some(PieceKind::Knight) => 1,
+        Some(PieceKind::Bishop) => 2,
+        Some(PieceKind::Rook) => 3,
+        Some(PieceKind::Queen) => 4,
+        _ => 0,
+    };
+    index(to) | index(from) << 6 | promotion << 12
+}
+
+/// The legal move of `pos` that the Polyglot move `raw` stands for, if
+/// there is one.
+#[must_use]
+pub fn decode_move(pos: &Position, raw: u16) -> Option<Move> {
+    legal_moves(pos)
+        .iter()
+        .copied()
+        .find(|&mv| encode_move(mv) == raw)
+}
+
+/// One entry of a Polyglot book: a move from a position, and its weight.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Entry {
+    /// The key of the position ([`key`]).
+    pub key: u64,
+    /// The move ([`encode_move`]).
+    pub mv: u16,
+    /// How often to play it, relative to the other moves of the position.
+    pub weight: u16,
+    /// Left for a program's learning; this tool writes 0.
+    pub learn: u32,
+}
+
+/// The size of an entry in a book file, in bytes.
+pub const ENTRY_BYTES: usize = 16;
+
+impl Entry {
+    /// The entry as it is stored: its four fields, big-endian.
+    #[must_use]
+    pub fn to_bytes(&self) -> [u8; ENTRY_BYTES] {
+        let mut bytes = [0; ENTRY_BYTES];
+        bytes[..8].copy_from_slice(&self.key.to_be_bytes());
+        bytes[8..10].copy_from_slice(&self.mv.to_be_bytes());
+        bytes[10..12].copy_from_slice(&self.weight.to_be_bytes());
+        bytes[12..].copy_from_slice(&self.learn.to_be_bytes());
+        bytes
+    }
+
+    /// The entry stored in `bytes`.
+    #[must_use]
+    pub fn from_bytes(bytes: &[u8; ENTRY_BYTES]) -> Entry {
+        let field = |range: std::ops::Range<usize>| {
+            bytes[range]
+                .iter()
+                .fold(0u64, |all, &byte| all << 8 | u64::from(byte))
+        };
+        Entry {
+            key: field(0..8),
+            mv: field(8..10) as u16,
+            weight: field(10..12) as u16,
+            learn: field(12..16) as u32,
+        }
+    }
+}
+
+/// Reads every entry of a book.
+///
+/// # Errors
+///
+/// An error reading, or [`io::ErrorKind::InvalidData`] if the book's size
+/// is not a whole number of entries.
+pub fn read_book(mut input: impl Read) -> io::Result<Vec<Entry>> {
+    let mut bytes = Vec::new();
+    input.read_to_end(&mut bytes)?;
+    if bytes.len() % ENTRY_BYTES != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!(
+                "{} bytes is not a whole number of 16-byte entries",
+                bytes.len()
+            ),
+        ));
+    }
+    Ok(bytes
+        .as_chunks::<ENTRY_BYTES>()
+        .0
+        .iter()
+        .map(Entry::from_bytes)
+        .collect())
+}
+
+/// Writes the entries, in the order given, as a book.
+///
+/// # Errors
+///
+/// An error writing.
+pub fn write_book(out: &mut dyn Write, entries: &[Entry]) -> io::Result<()> {
+    for entry in entries {
+        out.write_all(&entry.to_bytes())?;
+    }
+    Ok(())
+}
+
+/// The entries of `book` for `pos`, in the book's order. A book is sorted
+/// by key, so they are found by a binary search.
+#[must_use]
+pub fn entries_for<'a>(book: &'a [Entry], pos: &Position) -> &'a [Entry] {
+    let key = key(pos);
+    let start = book.partition_point(|entry| entry.key < key);
+    let end = start + book[start..].partition_point(|entry| entry.key == key);
+    &book[start..end]
 }
 
 #[cfg(test)]
@@ -198,5 +329,99 @@ mod tests {
         ] {
             assert_eq!(key(&Position::from_fen(fen).unwrap()), expected, "{fen}");
         }
+    }
+
+    /// Moves as Polyglot writes them, each read back as the same move.
+    #[test]
+    fn moves_and_their_numbers() {
+        let start = Position::startpos();
+        let e4 = find_legal_move(&start, "e2e4").unwrap();
+        assert_eq!(encode_move(e4), 28 | 12 << 6);
+        let castles = Position::from_fen("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1").unwrap();
+        for (uci, written) in [("e1g1", (7, 4)), ("e1c1", (0, 4))] {
+            let mv = find_legal_move(&castles, uci).unwrap();
+            assert_eq!(encode_move(mv), written.0 | written.1 << 6, "{uci}");
+            assert_eq!(decode_move(&castles, encode_move(mv)), Some(mv));
+        }
+        let black = Position::from_fen("r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1").unwrap();
+        let mv = find_legal_move(&black, "e8g8").unwrap();
+        assert_eq!(encode_move(mv), 63 | 60 << 6);
+        let promoting = Position::from_fen("3r3k/4P3/8/8/8/8/8/4K3 w - - 0 1").unwrap();
+        for (uci, piece) in [
+            ("e7e8n", 1),
+            ("e7e8b", 2),
+            ("e7e8r", 3),
+            ("e7e8q", 4),
+            ("e7d8q", 4),
+        ] {
+            let mv = find_legal_move(&promoting, uci).unwrap();
+            assert_eq!(encode_move(mv) >> 12, piece, "{uci}");
+            assert_eq!(decode_move(&promoting, encode_move(mv)), Some(mv), "{uci}");
+        }
+        // Every legal move of a busy position is read back as itself.
+        let kiwipete = Position::from_fen(
+            "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+        )
+        .unwrap();
+        for &mv in &legal_moves(&kiwipete) {
+            assert_eq!(decode_move(&kiwipete, encode_move(mv)), Some(mv), "{mv}");
+        }
+        // A number that is no legal move here is none.
+        assert_eq!(decode_move(&start, encode_move(e4) | 4 << 12), None);
+        assert_eq!(decode_move(&start, 0), None);
+    }
+
+    /// Entries are stored big-endian in 16 bytes, read back whole, and found
+    /// by position.
+    #[test]
+    fn entries_and_books() {
+        let entry = Entry {
+            key: 0x0102_0304_0506_0708,
+            mv: 0x090a,
+            weight: 0x0b0c,
+            learn: 0x0d0e_0f10,
+        };
+        let bytes = entry.to_bytes();
+        assert_eq!(bytes, std::array::from_fn(|i| i as u8 + 1));
+        assert_eq!(Entry::from_bytes(&bytes), entry);
+        let start = Position::startpos();
+        let e4 = find_legal_move(&start, "e2e4").unwrap();
+        let d4 = find_legal_move(&start, "d2d4").unwrap();
+        let other = Entry {
+            key: 1,
+            mv: 0,
+            weight: 1,
+            learn: 0,
+        };
+        let book = vec![
+            other,
+            Entry {
+                key: key(&start),
+                mv: encode_move(e4),
+                weight: 3,
+                learn: 0,
+            },
+            Entry {
+                key: key(&start),
+                mv: encode_move(d4),
+                weight: 2,
+                learn: 0,
+            },
+            Entry {
+                key: u64::MAX,
+                ..other
+            },
+        ];
+        let mut file = Vec::new();
+        write_book(&mut file, &book).unwrap();
+        assert_eq!(file.len(), 4 * ENTRY_BYTES);
+        let read = read_book(file.as_slice()).unwrap();
+        assert_eq!(read, book);
+        assert_eq!(entries_for(&read, &start), &book[1..3]);
+        let after = Position::from_fen("8/8/8/8/8/8/8/K6k w - - 0 1").unwrap();
+        assert_eq!(entries_for(&read, &after), []);
+        let cut = read_book(&file[..20]).unwrap_err();
+        assert_eq!(cut.kind(), io::ErrorKind::InvalidData);
+        assert_eq!(read_book(&[][..]).unwrap(), []);
     }
 }

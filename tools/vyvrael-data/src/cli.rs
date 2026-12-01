@@ -5,8 +5,12 @@
 
 use std::io::{self, BufRead, Write};
 
+use vyvrael::board::Position;
+use vyvrael::movegen::to_san;
+
 use crate::args::{self, FILTER_FLAGS, FILTER_SWITCH, Parsed};
 use crate::check::check;
+use crate::polyglot::{decode_move, entries_for, read_book};
 
 /// What `vyvrael-data help` prints.
 pub const USAGE: &str = "\
@@ -14,6 +18,9 @@ Usage:
   vyvrael-data pgn-check <pgn|-> [--max-ply N] [filter]
                                            count the games of a PGN file that
                                            can be read and played out
+  vyvrael-data book-probe <book.bin> [FEN]  the moves a Polyglot book gives
+                                           for FEN (the start position if
+                                           omitted; it may be unquoted)
   vyvrael-data help                        show this text
 
 filter (any of these flags filters the games, from the book's defaults):
@@ -73,6 +80,7 @@ pub fn run(
             Ok(EXIT_OK)
         }
         Some("pgn-check") => run_check(&args[1..], input, out, err),
+        Some("book-probe") => run_probe(&args[1..], out, err),
         Some(other) => {
             writeln!(err, "vyvrael-data: unknown command `{other}`")?;
             write!(err, "{USAGE}")?;
@@ -139,6 +147,61 @@ fn run_check(
             Ok(EXIT_FAILURE)
         }
     }
+}
+
+fn run_probe(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
+    let Some((path, fen)) = args.split_first() else {
+        return usage(
+            err,
+            "book-probe",
+            "expected a book file and, if wanted, a FEN",
+        );
+    };
+    let pos = if fen.is_empty() {
+        Position::startpos()
+    } else {
+        match Position::from_fen(&fen.join(" ")) {
+            Ok(pos) => pos,
+            Err(problem) => return usage(err, "book-probe", &format!("invalid FEN: {problem}")),
+        }
+    };
+    let book = match std::fs::File::open(path).and_then(read_book) {
+        Ok(book) => book,
+        Err(problem) => {
+            writeln!(
+                err,
+                "vyvrael-data book-probe: cannot read {path}: {problem}"
+            )?;
+            return Ok(EXIT_FAILURE);
+        }
+    };
+    let entries = entries_for(&book, &pos);
+    if entries.is_empty() {
+        writeln!(out, "not in the book")?;
+        return Ok(EXIT_OK);
+    }
+    let total: u64 = entries.iter().map(|entry| u64::from(entry.weight)).sum();
+    for entry in entries {
+        let share = if total == 0 {
+            0.0
+        } else {
+            100.0 * f64::from(entry.weight) / total as f64
+        };
+        match decode_move(&pos, entry.mv) {
+            Some(mv) => writeln!(
+                out,
+                "{} {mv} weight {} ({share:.1}%)",
+                to_san(&pos, mv),
+                entry.weight
+            )?,
+            None => writeln!(
+                out,
+                "not a legal move here: {:#06x} weight {}",
+                entry.mv, entry.weight
+            )?,
+        }
+    }
+    Ok(EXIT_OK)
 }
 
 #[cfg(test)]
@@ -232,5 +295,70 @@ mod tests {
         let (status, _, err) = run_with(&["pgn-check", "no/such/file.pgn"], "");
         assert_eq!(status, EXIT_FAILURE);
         assert!(err.starts_with("vyvrael-data pgn-check: cannot read no/such/file.pgn: "));
+    }
+
+    /// A small book written for the test, in a temporary file.
+    struct BookFile(std::path::PathBuf);
+
+    impl Drop for BookFile {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+
+    #[test]
+    fn book_probe_lists_the_moves_of_a_position() {
+        use crate::polyglot::{Entry, encode_move, key, write_book};
+        use vyvrael::movegen::find_legal_move;
+        let start = Position::startpos();
+        let entry = |uci: &str, weight| Entry {
+            key: key(&start),
+            mv: encode_move(find_legal_move(&start, uci).unwrap()),
+            weight,
+            learn: 0,
+        };
+        let book = [
+            entry("e2e4", 3),
+            entry("d2d4", 1),
+            Entry {
+                mv: 0xffff,
+                ..entry("c2c4", 0)
+            },
+        ];
+        let file = BookFile(
+            std::env::temp_dir().join(format!("vyvrael-data-{}-probe.bin", std::process::id())),
+        );
+        let mut bytes = Vec::new();
+        write_book(&mut bytes, &book).unwrap();
+        std::fs::write(&file.0, bytes).unwrap();
+        let path = file.0.to_str().unwrap();
+        let (status, out, err) = run_with(&["book-probe", path], "");
+        assert_eq!(status, EXIT_OK, "{err}");
+        assert_eq!(
+            out,
+            "e4 e2e4 weight 3 (75.0%)\nd4 d2d4 weight 1 (25.0%)\n\
+             not a legal move here: 0xffff weight 0\n"
+        );
+        let (_, elsewhere, _) = run_with(
+            &["book-probe", path, "8/8/8/8/8/8/8/K6k", "w", "-", "-"],
+            "",
+        );
+        assert_eq!(elsewhere, "not in the book\n");
+        let (status, _, err) = run_with(&["book-probe", path, "nonsense"], "");
+        assert_eq!(status, EXIT_USAGE);
+        assert!(
+            err.starts_with("vyvrael-data book-probe: invalid FEN"),
+            "{err}"
+        );
+        let (status, _, _) = run_with(&["book-probe"], "");
+        assert_eq!(status, EXIT_USAGE);
+        let (status, _, err) = run_with(&["book-probe", "no/such/book.bin"], "");
+        assert_eq!(status, EXIT_FAILURE);
+        assert!(err.starts_with("vyvrael-data book-probe: cannot read no/such/book.bin: "));
+        // A file that is not a whole number of entries is refused.
+        std::fs::write(&file.0, [0u8; 20]).unwrap();
+        let (status, _, err) = run_with(&["book-probe", path], "");
+        assert_eq!(status, EXIT_FAILURE);
+        assert!(err.contains("not a whole number"), "{err}");
     }
 }

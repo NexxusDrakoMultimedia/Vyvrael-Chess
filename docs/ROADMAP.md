@@ -1658,7 +1658,7 @@ Chess960 and NNUE.
   recorded (about 210 lines, a fixed table).
 - [x] `feat(data)`: Polyglot position keys, checked against the
   published test keys.
-- [ ] `feat(data)`: Polyglot moves and book entries, and `book-probe`.
+- [x] `feat(data)`: Polyglot moves and book entries, and `book-probe`.
 - [ ] `feat(data)`: a manifest beside each output.
 - [ ] `feat(data)`: build Polyglot books from PGN games (`book`).
 - [ ] `feat(data)`: extract opening EPDs from PGN games (`openings`).

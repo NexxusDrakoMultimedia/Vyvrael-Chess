@@ -1307,6 +1307,14 @@ same input and arguments give the same output.
   only when a pawn of the side to move stands beside the pawn that just
   made the double push, whether or not the capture would be legal (the
   engine's hash wants a legal one, so its rule must not be reused here).
+  `encode_move` writes a move in Polyglot's 16 bits (destination, origin,
+  promotion piece), castling as the king taking its own rook (`e1h1`);
+  `decode_move` finds the legal move a number stands for. An `Entry` is
+  16 bytes, big-endian: key, move, weight, learn. `read_book` refuses a
+  file that is not a whole number of entries, `write_book` writes them in
+  the order given, and `entries_for` finds a position's entries in a
+  sorted book by binary search. `vyvrael-data book-probe <book> [FEN]`
+  lists them, each with its SAN, UCI move, weight and share.
 
 ## How search, evaluation and UCI fit together
 
