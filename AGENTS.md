@@ -177,7 +177,8 @@ Milestones, in order, no skipping (details in `docs/ROADMAP.md`):
    the match and rating scripts (Cute Chess, Ordo); calibrate `UCI_Elo`.
 7. **Search heuristics:** move ordering, transposition table, null move,
    LMR. One feature per commit, each with an SPRT result.
-8. **Open data tooling:** Lichess PGN/puzzle/eval readers, opening EPDs.
+8. **Open data tooling:** Lichess PGN and puzzle readers, a Polyglot
+   book builder, opening EPDs (the eval reader comes with the tune tool).
 9. **NNUE:** datagen, `bullet` training, quantised incremental inference.
 10. **Tablebases (optional, ask first):** Syzygy probing.
 

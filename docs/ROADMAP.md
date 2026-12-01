@@ -24,7 +24,7 @@ them.
 | - | KI-16: check a mate before deepening stops | `task/ki16-mate-stop` | done, merged into `main` on 2026-12-01: the check of a mate (decided 2026-12-01); SPRT [-5, 0] at 100,000 nodes a move against `b6e4f6e`: H1, 0.0 +/- 4.0 Elo in 19,601 games of near-identical play; the review's findings fixed |
 | - | Queued task 2: benchmark and speed up | `task/2-benchmark` | done, merged into `main` on 2026-11-30: the bench about 55% faster with every node count unchanged; 59.1% against 0.2.0 in 400 games at 10+0.1 ([results-dev-9087760.md](testing/results-dev-9087760.md)) |
 | - | After 0.2.0: the second half of KI-12 and the rest of KI-10 | `task/ki12-ki10` | done, merged into `main`: KI-10 fixed; the overhead change measured and dropped, KI-12 kept as an accepted limit |
-| 8 | Open data tooling | `milestone/8-data` | not started |
+| 8 | Open data tooling | `milestone/8-data` | in progress: planned 2026-12-01 (see "Milestone 8: open data tooling") |
 | 9 | Neural evaluation (NNUE) | `milestone/9-nnue` | not started |
 | 10 | Endgame tablebases (optional, needs approval) | `milestone/10-tablebases` | not started |
 
@@ -69,11 +69,14 @@ What follows 0.2.0 was confirmed by the maintainer on 2026-11-29:
    "Pondering in real games"), reviewed and merged on 2026-12-01.
 10. **Milestone 8:** open data tooling, KI-2 first, with a reproducible
     builder of a Polyglot opening book from the Lichess database.
+    Planned 2026-12-01: see "Milestone 8: open data tooling".
 11. **The opening book for the Lichess bot**: documentation and
     configuration only, on a small branch of its own.
 12. **The `tune` tool**, after the data tooling of milestone 8; terms it
     is to tune that do not exist yet (king attack, king safety, mobility)
-    are added first, each with its SPRT.
+    are added first, each with its SPRT. The reader of Lichess's
+    evaluation database and a labelled-position export come with it
+    (moved from milestone 8 on 2026-12-01), in the format it needs.
 13. **Chess960**, asked about first.
 14. **Milestone 9:** NNUE.
 15. **Milestone 10:** tablebases, optional; the maintainer is asked first.
@@ -1581,6 +1584,89 @@ ponder hit (both would change strength and need an SPRT).
 - [x] Docs drift pass, an independent review, the merge into `main`,
   and the report (2026-12-01). The review found no bug; its three
   findings were tests that claimed more than they checked, now fixed.
+
+## Milestone 8: open data tooling
+
+Branch `milestone/8-data`, started 2026-12-01 from `main`; the plan and
+its four decisions were confirmed by the maintainer the same day. Known
+issue due: KI-2, first.
+
+**Scope.** KI-2 (an opt-in FEN repair mode); a SAN writer and an EPD
+writer in the engine; and `vyvrael-data` made a library and CLI on the
+engine crate, with a streaming PGN reader, filters on Lichess's headers,
+a reproducible Polyglot opening book builder, opening EPDs taken from
+games, and a tactical EPD suite built from the Lichess puzzle database.
+Every output gets a plain-text manifest beside it (the tool, its
+version, every parameter, the counts), and nothing it writes is
+committed. Milestone 8 uses no randomness: every selection is
+deterministic, so it registers no new `rng` stream.
+
+**Decisions** (the maintainer, 2026-12-01):
+
+1. Scope: the book, the opening EPDs and the puzzle suite. The reader
+   of Lichess's evaluation database and a labelled-position export move
+   to the `tune` tool (step 12 of the order of work), which will define
+   their format; nothing uses them before it.
+2. The SAN writer and the EPD writer go in the engine crate, beside its
+   SAN reader and `epd.rs`; PGN, Polyglot and the Lichess formats go in
+   `tools/vyvrael-data`, which depends on the engine (never the other
+   way round).
+3. No zstd crate: Lichess's `.zst` files are piped in (`zstd -dc FILE |
+   vyvrael-data book - ...`). The pure-Rust `ruzstd` (MIT) is added
+   later, in its own commit, only if piping proves awkward.
+4. The book's defaults: standard rated games, both players rated 2000
+   or more, blitz, rapid and classical, no BOT games, no abandoned or
+   rules-infraction games, the first 20 plies, a move kept when played
+   in 5 games or more, weight 2 x wins + draws, one book for both
+   colours. A first trial on a slice, then a full month. It fails
+   loudly (`--max-entries`) rather than pruning in silence.
+
+**Downloads.** No commit downloads anything. Each file from
+database.lichess.org (the puzzle file first, then one month of games)
+needs the maintainer's explicit yes, named with its size, and is
+checked against Lichess's `sha256sums.txt`; the source, licence and
+date go in [DATA.md](DATA.md). No API, no token, no lichess-bot, nothing
+in CI.
+
+**Not in this milestone:** the evaluation reader and labelled positions
+(decision 1), built-in zstd decoding (decision 3), `--repair` for
+`perft`, `eval` and `search` and a UCI option for it (GUIs send canonical
+FENs; UCI stays strict), checksums computed by the tool, the bot's book
+configuration (step 11), an in-engine book reader (not scheduled),
+Chess960 and NNUE.
+
+- [x] Plan the chunks (this checklist).
+- [ ] `feat(board)`: an opt-in FEN repair mode
+  (`Position::from_fen_repaired`, `Repairs`): it drops castling rights
+  whose king or rook is not at home and an en passant square no double
+  push explains, rehashes, and reports what it changed; everything else
+  stays an error. Strict parsing stays the default. Fixes KI-2.
+- [ ] `test(board)`: fuzz the repair mode against strict parsing.
+- [ ] `feat(suite)`: `suite --repair` reads inconsistent FENs.
+- [ ] `feat(movegen)`: write moves in SAN (`to_san`), checked by a round
+  trip through the SAN reader.
+- [ ] `feat(epd)`: write EPD records, checked by a round trip.
+- [ ] `refactor(data)`: `vyvrael-data` a library and CLI on the engine
+  crate.
+- [ ] `feat(data)`: tokenize PGN tag pairs and movetext.
+- [ ] `feat(data)`: stream PGN games and replay them to a ply limit.
+- [ ] `test(data)`: fuzz the PGN reader with generated and mutated games.
+- [ ] `feat(data)`: filter Lichess games by their headers.
+- [ ] `feat(data)`: the `pgn-check` command.
+- [ ] `feat(data)`: Polyglot's Random64 table, its source and licence
+  recorded (about 210 lines, a fixed table).
+- [ ] `feat(data)`: Polyglot position keys, checked against the
+  published test keys.
+- [ ] `feat(data)`: Polyglot moves and book entries, and `book-probe`.
+- [ ] `feat(data)`: a manifest beside each output.
+- [ ] `feat(data)`: build Polyglot books from PGN games (`book`).
+- [ ] `feat(data)`: extract opening EPDs from PGN games (`openings`).
+- [ ] `feat(data)`: a tactical EPD suite from Lichess puzzles
+  (`puzzles`).
+- [ ] `docs(data)`: the Lichess open database's licence and the book's
+  procedure in DATA.md.
+- [ ] Docs drift pass, an independent review, the merge into `main`,
+  and the report.
 
 ## After 0.2.0: KI-12 and KI-10
 
