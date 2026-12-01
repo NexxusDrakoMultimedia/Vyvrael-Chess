@@ -185,32 +185,39 @@ impl<R: BufRead> GameReader<R> {
         let mut problem = None;
         let mut tag_lines = Vec::new();
         let mut movetext = Vec::new();
+        let mut had_movetext = false;
         let mut size = 0;
-        let mut in_comment = false;
+        // Followed on the raw bytes of every line, readable or not, so that
+        // a damaged game still ends where it should.
+        let mut scan = Scan::default();
         let mut line = Some(first);
         while let Some(bytes) = line {
             if bytes.len() > MAX_LINE || size > MAX_GAME {
                 problem.get_or_insert(SkipReason::TooLong);
             }
             size += bytes.len() + 1;
-            let is_tag = !in_comment && bytes.trim_ascii_start().starts_with(b"[");
-            if is_tag && !movetext.is_empty() {
+            let is_tag = !scan.in_comment && bytes.trim_ascii_start().starts_with(b"[");
+            if is_tag && had_movetext {
                 // The first tag of the next game.
                 self.ahead = Some(bytes);
                 break;
             }
+            let blank = bytes.trim_ascii().is_empty();
+            if blank && had_movetext && !scan.in_comment && scan.ended {
+                // A blank line after the result: the game is over, tags or
+                // no tags.
+                break;
+            }
+            if !is_tag {
+                scan.line(&bytes);
+                had_movetext |= !blank;
+            }
             if problem.is_none() {
                 match String::from_utf8(bytes) {
                     Ok(text) if is_tag => tag_lines.push(text),
-                    Ok(text) => {
-                        in_comment = still_in_comment(&text, in_comment);
-                        movetext.push(text);
-                    }
+                    Ok(text) => movetext.push(text),
                     Err(_) => problem = Some(SkipReason::NotText),
                 }
-            } else if !is_tag {
-                // Keep reading the damaged game to its end, but do not keep it.
-                movetext.push(String::new());
             }
             line = self.next_line()?;
         }
@@ -242,18 +249,49 @@ impl<R: BufRead> GameReader<R> {
     }
 }
 
-/// Whether a `{` comment is still open at the end of `line`, given whether
-/// one was open at its start. A `;` comment ends with its line.
-fn still_in_comment(line: &str, mut open: bool) -> bool {
-    for letter in line.chars() {
-        match letter {
-            '{' if !open => open = true,
-            '}' if open => open = false,
-            ';' if !open => return false,
-            _ => {}
+/// What the reader follows of a game's movetext as it goes, line by line,
+/// on the raw bytes: whether a `{` comment is open, and whether the last
+/// token outside comments was a result.
+#[derive(Debug, Default)]
+struct Scan {
+    in_comment: bool,
+    ended: bool,
+}
+
+impl Scan {
+    /// Takes in one line of movetext. `{`, `}` and `;` are ASCII, so bytes
+    /// that are not text are passed over like any other.
+    fn line(&mut self, bytes: &[u8]) {
+        let mut token = Vec::new();
+        let finish = |token: &mut Vec<u8>, ended: &mut bool| {
+            if !token.is_empty() {
+                let text = String::from_utf8_lossy(token);
+                *ended = crate::pgn::GameResult::from_token(&text).is_some();
+                token.clear();
+            }
+        };
+        for &byte in bytes {
+            if self.in_comment {
+                self.in_comment = byte != b'}';
+                continue;
+            }
+            match byte {
+                b'{' => {
+                    finish(&mut token, &mut self.ended);
+                    self.in_comment = true;
+                }
+                // The rest of the line is a comment.
+                b';' => break,
+                b'(' | b')' => {
+                    finish(&mut token, &mut self.ended);
+                    self.ended = false;
+                }
+                _ if byte.is_ascii_whitespace() => finish(&mut token, &mut self.ended),
+                _ => token.push(byte),
+            }
         }
+        finish(&mut token, &mut self.ended);
     }
-    open
 }
 
 #[cfg(test)]
@@ -328,6 +366,46 @@ mod tests {
         assert_eq!(read[4].as_ref().unwrap().movetext.moves, ["d4", "d5", "c4"]);
         assert_eq!(games(""), []);
         assert_eq!(games("\n \n"), []);
+    }
+
+    /// A game damaged inside an open comment, by a line that is not UTF-8
+    /// or one too long, is skipped alone: the games after it are read.
+    #[test]
+    fn damage_inside_a_comment_costs_only_its_game() {
+        for damage in [b"\xff}".to_vec(), [b'x'; MAX_LINE + 5].to_vec()] {
+            let mut bytes = b"[Event \"a\"]\n\n1. e4 {open\n".to_vec();
+            bytes.extend_from_slice(&damage);
+            bytes.extend_from_slice(
+                b"\n} e5 *\n\n[Event \"b\"]\n\n1. d4 *\n\n[Event \"c\"]\n\n1. c4 *\n",
+            );
+            let mut reader = GameReader::new(bytes.as_slice());
+            assert!(reader.next_game().unwrap().unwrap().is_err());
+            let b = reader.next_game().unwrap().unwrap().unwrap();
+            assert_eq!(b.tag("Event"), Some("b"));
+            let c = reader.next_game().unwrap().unwrap().unwrap();
+            assert_eq!(c.movetext.moves, ["c4"]);
+            assert!(reader.next_game().unwrap().is_none());
+        }
+    }
+
+    /// Games without tags are told apart by the blank line after their
+    /// result; a blank line before the result, or inside a comment, does
+    /// not end a game.
+    #[test]
+    fn games_without_tags() {
+        let read = games("1. e4 e5 1-0\n\n1. d4\n\nd5 0-1\n\n1. c4 {a\n\nb} c5 *\n");
+        let moves: Vec<Vec<String>> = read
+            .iter()
+            .map(|game| game.as_ref().unwrap().movetext.moves.clone())
+            .collect();
+        assert_eq!(
+            moves,
+            [vec!["e4", "e5"], vec!["d4", "d5"], vec!["c4", "c5"]]
+        );
+        assert_eq!(read[1].as_ref().unwrap().line, 3);
+        // A tagged game then a tagless one.
+        let mixed = games("[Event \"a\"]\n\n1. e4 *\n\n1. d4 *\n");
+        assert_eq!(mixed.len(), 2);
     }
 
     #[test]

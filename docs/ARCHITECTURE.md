@@ -1263,11 +1263,14 @@ same input and arguments give the same output.
   anything after the result is an error for that game.
 - **Games** (`games.rs`): `GameReader` reads a PGN file as a stream, one
   game in memory at a time. A game is its tag lines and the movetext up to
-  the next tag line outside a comment, so a comment may hold blank lines
-  and a line starting with `[`. A game that cannot be read (not UTF-8, a
-  line or game over `MAX_LINE` or `MAX_GAME`, a bad tag or movetext) is
-  returned as `Skipped`, with its first line and the reason, and reading
-  goes on at the next game. `Game::replay(max_plies)` plays the main line
+  the next tag line outside a comment, or up to a blank line after its
+  result (so games without tags are told apart too); a comment may hold
+  blank lines and a line starting with `[`. Whether a comment is open is
+  followed on the raw bytes of every line, readable or not, so a damaged
+  game still ends where it should. A game that cannot be read (not UTF-8,
+  a line or game over `MAX_LINE` or `MAX_GAME`, a bad tag or movetext) is
+  returned as `Skipped`, with the number of the line it starts on and the
+  reason, and reading goes on at the next game. `Game::replay(max_plies)` plays the main line
   out from the start position (or a `SetUp` game's `FEN`) with
   `find_san_move`, giving each position and the move played from it; a
   move that is not exactly one legal move is an error at its ply, and
