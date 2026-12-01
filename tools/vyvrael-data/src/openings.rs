@@ -36,17 +36,22 @@ pub struct OpeningsReport {
 /// `filter` keeps, each with how many games reached it: the most common
 /// first, then by the text of the position, so that the order is fixed.
 /// Positions reached by fewer than `min_count` games are left out, and at
-/// most `limit` are returned.
+/// most `limit` are returned. At most `max_positions` different positions
+/// are held while counting, so that a file too large for the machine fails
+/// clearly instead of running out of memory.
 ///
 /// # Errors
 ///
-/// Only an error reading the input.
+/// An error reading the input, or one of kind
+/// [`io::ErrorKind::OutOfMemory`] when more than `max_positions` different
+/// positions are reached.
 pub fn extract(
     input: impl BufRead,
     ply: usize,
     filter: &Filter,
     min_count: u64,
     limit: Option<usize>,
+    max_positions: usize,
 ) -> io::Result<(Vec<(EpdRecord, u64)>, OpeningsReport)> {
     let mut report = OpeningsReport::default();
     // By the EPD text of the position: its four fields, in a fixed order.
@@ -98,6 +103,12 @@ pub fn extract(
             operations: Vec::new(),
         };
         *counts.entry(record.to_epd()).or_default() += 1;
+        if counts.len() > max_positions {
+            return Err(io::Error::new(
+                io::ErrorKind::OutOfMemory,
+                format!("more than {max_positions} different positions to hold"),
+            ));
+        }
     }
     report.positions = counts.len() as u64;
     let mut found: Vec<(String, u64)> = counts
@@ -169,7 +180,7 @@ mod tests {
         ]
         .concat();
         let filter = Filter::default();
-        let (found, report) = extract(games.as_bytes(), 2, &filter, 1, None).unwrap();
+        let (found, report) = extract(games.as_bytes(), 2, &filter, 1, None, usize::MAX).unwrap();
         let lines: Vec<String> = found.iter().map(|(record, _)| record.to_epd()).collect();
         assert_eq!(
             lines,
@@ -182,22 +193,32 @@ mod tests {
         assert_eq!((report.games, report.used, report.positions), (7, 6, 3));
         assert_eq!(report.unplayable.get("too short"), Some(&1));
         // Transpositions meet: 1. Nf3 d5 2. d4 and 1. d4 d5 2. Nf3.
-        let (after_three, _) = extract(games.as_bytes(), 3, &filter, 2, None).unwrap();
+        let (after_three, _) = extract(games.as_bytes(), 3, &filter, 2, None, usize::MAX).unwrap();
         assert_eq!(after_three.len(), 1);
         assert_eq!(after_three[0].1, 2);
         // A minimum count, a limit, and the start position at ply 0.
-        let (common, _) = extract(games.as_bytes(), 2, &filter, 2, None).unwrap();
+        let (common, _) = extract(games.as_bytes(), 2, &filter, 2, None, usize::MAX).unwrap();
         assert_eq!(common.len(), 2);
-        let (top, _) = extract(games.as_bytes(), 2, &filter, 1, Some(1)).unwrap();
+        let (top, _) = extract(games.as_bytes(), 2, &filter, 1, Some(1), usize::MAX).unwrap();
         assert_eq!(top.len(), 1);
-        let (start, _) = extract(games.as_bytes(), 0, &filter, 1, None).unwrap();
+        let (start, _) = extract(games.as_bytes(), 0, &filter, 1, None, usize::MAX).unwrap();
         assert_eq!(start[0].1, 7);
         // An en passant square is kept where the capture is legal.
         let capture = game("1. e4 a6 2. e5 d5");
-        let (kept, _) = extract(capture.as_bytes(), 4, &filter, 1, None).unwrap();
+        let (kept, _) = extract(capture.as_bytes(), 4, &filter, 1, None, usize::MAX).unwrap();
         assert!(kept[0].0.to_epd().contains(" w KQkq d6 "), "{kept:?}");
+        // More different positions than allowed is an error.
+        let too_many = extract(games.as_bytes(), 2, &filter, 1, None, 2).unwrap_err();
+        assert_eq!(too_many.kind(), io::ErrorKind::OutOfMemory);
+        assert_eq!(
+            extract(games.as_bytes(), 2, &filter, 1, None, 3)
+                .unwrap()
+                .0
+                .len(),
+            3
+        );
         // The same games, the same lines.
-        let (again, _) = extract(games.as_bytes(), 2, &filter, 1, None).unwrap();
+        let (again, _) = extract(games.as_bytes(), 2, &filter, 1, None, usize::MAX).unwrap();
         assert_eq!(again, found);
     }
 }

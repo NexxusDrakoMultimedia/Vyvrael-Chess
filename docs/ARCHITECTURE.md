@@ -1354,7 +1354,9 @@ same input and arguments give the same output.
   kept only where the capture is legal: the engine keeps the square after
   every double push, so without that the same position reached by two
   move orders would be two lines. A game that ends before the ply is
-  counted as too short.
+  counted as too short. More than `--max-positions` (30,000,000) different
+  positions is a failure, as `book`'s `--max-entries` is, not a silent
+  cut.
 - **Puzzles** (`puzzles.rs`, `vyvrael-data puzzles`): reads the Lichess
   puzzle CSV, finding its columns (`PuzzleId`, `FEN`, `Moves`, `Rating`,
   `Themes`) by the header's names and reading quoted fields. Each puzzle

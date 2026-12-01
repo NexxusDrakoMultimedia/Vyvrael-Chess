@@ -26,7 +26,7 @@ Usage:
                    [--max-games N] [--max-entries N] [filter]
                                            build a Polyglot opening book
   vyvrael-data openings <pgn|-> --ply N --out FILE.epd [--min-count N]
-                   [--limit N] [filter]
+                   [--limit N] [--max-positions N] [filter]
                                            the positions games reach after N
                                            plies, most common first
   vyvrael-data puzzles <csv|-> --out FILE.epd [--min-rating N]
@@ -56,7 +56,8 @@ BOOK.bin.manifest.txt, and printed.
 openings writes, as EPD, the different positions the games the filter keeps
 reach after N plies, each with a c0 comment of how many games reached it,
 the most common first: those reached by at least --min-count games (1), at
-most --limit of them.
+most --limit of them. It fails rather than run out of memory if the games
+reach more than --max-positions different positions (30000000).
 An en passant square is kept only where the capture is legal, so that a
 position reached by two move orders is one line. A manifest is written
 beside the file and printed.
@@ -337,7 +338,13 @@ fn run_openings(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> io::Result<u8> {
-    let mut with_value = vec!["--out", "--ply", "--min-count", "--limit"];
+    let mut with_value = vec![
+        "--out",
+        "--ply",
+        "--min-count",
+        "--limit",
+        "--max-positions",
+    ];
     with_value.extend(FILTER_FLAGS);
     let parsed = match Parsed::read(args, &with_value, &[FILTER_SWITCH]) {
         Ok(parsed) => parsed,
@@ -353,6 +360,10 @@ fn run_openings(
             "openings",
             "expected one PGN file (or -), --ply N and --out FILE.epd",
         );
+    };
+    let max_positions = match parsed.number("--max-positions", 1, 30_000_000) {
+        Ok(max) => max,
+        Err(problem) => return usage(err, "openings", &problem),
     };
     let numbers = (|| -> Result<(u64, u64, Option<u64>, crate::filter::Filter), String> {
         Ok((
@@ -377,9 +388,24 @@ fn run_openings(
             return Ok(EXIT_FAILURE);
         }
     };
-    let (found, report) = match extract(&mut reader, size(ply), &filter, min_count, limit.map(size))
-    {
+    let found = extract(
+        &mut reader,
+        size(ply),
+        &filter,
+        min_count,
+        limit.map(size),
+        size(max_positions),
+    );
+    let (found, report) = match found {
         Ok(found) => found,
+        Err(problem) if problem.kind() == io::ErrorKind::OutOfMemory => {
+            writeln!(
+                err,
+                "vyvrael-data openings: {problem}; use fewer games, or a higher \
+                 --max-positions if the machine has the memory"
+            )?;
+            return Ok(EXIT_FAILURE);
+        }
         Err(problem) => {
             writeln!(
                 err,
@@ -413,6 +439,7 @@ fn run_openings(
         "limit",
         limit.map_or("none".to_owned(), |limit| limit.to_string()),
     );
+    manifest.set("max positions", max_positions);
     manifest.set("games", report.games);
     set_counts(
         &mut manifest,
@@ -884,6 +911,7 @@ mod tests {
             "ply: 2",
             "min count: 1",
             "limit: none",
+            "max positions: 30000000",
             "games used: 3",
             "not played out, too short: 1",
             "positions written: 2",
@@ -897,6 +925,21 @@ mod tests {
         for line in written.lines() {
             assert!(vyvrael::epd::EpdRecord::parse(line).is_ok(), "{line}");
         }
+        let (status, _, err) = run_with(
+            &[
+                "openings",
+                "-",
+                "--ply",
+                "2",
+                "--out",
+                path,
+                "--max-positions",
+                "1",
+            ],
+            &games,
+        );
+        assert_eq!(status, EXIT_FAILURE);
+        assert!(err.contains("more than 1 different positions"), "{err}");
         let (_, _, _) = run_with(
             &["openings", "-", "--ply", "2", "--out", path, "--limit", "1"],
             &games,

@@ -21,7 +21,8 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 - **`vyvrael-data openings <pgn|-> --ply N --out FILE.epd`:** the
   different positions the games reach after N plies, as EPD with a count
   of games, the most common first (`--min-count`, `--limit`, the filter
-  flags), with a manifest beside the file; a position reached by two
+  flags), with a manifest beside the file; more than `--max-positions`
+  (30,000,000) different positions fails rather than run out of memory; a position reached by two
   move orders is one line.
 - **`vyvrael-data puzzles <csv|-> --out FILE.epd`:** a tactical EPD suite
   from the Lichess puzzle database, for `vyvrael suite`: the position
