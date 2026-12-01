@@ -49,14 +49,46 @@ where it lives locally.
 | Processing | exact command, arguments and seed |
 | Used for | what in the project depends on it |
 
+## Licence checked, not yet fetched
+
+### Lichess open database (games and puzzles)
+
+The source of milestone 8's builders (`vyvrael-data book`, `openings` and
+`puzzles`; see [ARCHITECTURE.md](ARCHITECTURE.md), "Data tooling"). Its
+page was read on 2026-12-01; **nothing has been downloaded yet**. Each
+file needs the maintainer's explicit yes, named with its size, and moves
+to "Artefacts in use" with its checksum and the exact command when it is
+first used.
+
+| Field | Value |
+| --- | --- |
+| Kind | datasets: standard rated games (PGN), puzzles (CSV) |
+| Source URL | <https://database.lichess.org/>. Games: `standard/lichess_db_standard_rated_YYYY-MM.pgn.zst`, one month a file (not cumulative). Puzzles: `lichess_db_puzzle.csv.zst` |
+| Licence | CC0. The page states: "Database exports are released under the Creative Commons CC0 license." Broadcast games are under CC BY-SA 4.0 instead; they are not used |
+| Licence checked on | 2026-12-01 |
+| Date fetched | not fetched |
+| File(s) and size | As the page stated them on 2026-12-01: October 2026, 31 GB, 95,395,628 games; September 2026, 29.2 GB, 89,616,462 games; August 2026, 30.1 GB, 91,912,325 games (about 7.1 times larger uncompressed). Puzzles: 6,193,530, last updated 2026-11-11; no size stated |
+| Checksum | The standard games' SHA-256 sums are published in `standard/sha256sums.txt`; a game file is checked against it before use. No checksum is published for the puzzles: their SHA-256 is computed and recorded when the file is fetched |
+| Local path | Under `/data/` (git-ignored) or outside the repository. The `.zst` files are piped in, never stored uncompressed |
+| Processing | Puzzles: `zstd -dc lichess_db_puzzle.csv.zst \| vyvrael-data puzzles - --out data/<name>.epd [--min-rating N] [--max-rating N] [--limit N]`. Book: first a trial on a slice, `zstd -dc lichess_db_standard_rated_YYYY-MM.pgn.zst \| vyvrael-data pgn-check - --max-ply 20 --min-elo 2000` to see what the filter keeps, then `zstd -dc ... \| vyvrael-data book - --out books/<name>.bin --max-games N`, then a full month without `--max-games`. Each build writes a manifest beside its output, quoted here when the artefact is recorded. No randomness is involved |
+| Used for | A tactical suite for `vyvrael suite`; the Polyglot book for the Lichess bot (step 11 of the order of work); opening EPDs |
+
+What the puzzle file holds, as the page describes it: the header
+`PuzzleId,FEN,Moves,Rating,RatingDeviation,Popularity,NbPlays,Themes,GameUrl,OpeningTags,DailyDate`;
+`FEN` is the position before the opponent's move, the first of `Moves`
+(UCI notation) is that move, and the second begins the solution, which is
+how `vyvrael-data puzzles` reads them (it finds the columns by name). The
+page also says games between engines carry the title `BOT`, which the
+book's default filter leaves out.
+
 ## Planned sources (not yet used, licences not yet verified)
 
 These are listed so the plan is visible. Nothing below has been downloaded,
 and each licence will be verified on the official page before first use.
 
-- Lichess open database (https://database.lichess.org/): standard game PGNs,
-  puzzles and evaluations, for opening extraction, a tactical suite and
-  possibly training data (milestone 8).
+- Lichess's evaluation database (`lichess_db_eval.jsonl.zst`, the same
+  page and licence as above), for the `tune` tool (step 12; its reader
+  was moved there from milestone 8).
 - Self-generated training data from Vyvræl's own `datagen` (milestone 9).
 - Syzygy tablebases, only if milestone 10 is approved.
 

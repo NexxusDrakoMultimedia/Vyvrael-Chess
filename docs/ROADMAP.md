@@ -1664,7 +1664,7 @@ Chess960 and NNUE.
 - [x] `feat(data)`: extract opening EPDs from PGN games (`openings`).
 - [x] `feat(data)`: a tactical EPD suite from Lichess puzzles
   (`puzzles`).
-- [ ] `docs(data)`: the Lichess open database's licence and the book's
+- [x] `docs(data)`: the Lichess open database's licence and the book's
   procedure in DATA.md.
 - [ ] Docs drift pass, an independent review, the merge into `main`,
   and the report.
