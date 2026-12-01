@@ -1716,12 +1716,12 @@ lichess-bot's settings, as its `config.yml.default` at the pinned commit
 bot's own moves, not plies) and `normalization` (`none`, `sum`, `max`).
 
 - [x] Plan the chunks (this checklist).
-- [ ] Download and check the game file; build a trial book, then the
+- [x] Download and check the game file; build a trial book, then the
   month's book; look at a few positions with `book-probe`.
 - [x] `docs(lichess)`: how the book is built, copied and configured
   (`engine.polyglot` values), how it is rebuilt, and that it changes
   nothing in the engine or its strength measures.
-- [ ] `docs(data)`: the game file and the book as artefacts in DATA.md,
+- [x] `docs(data)`: the game file and the book as artefacts in DATA.md,
   with the checksum, the exact command and the manifest.
 - [ ] A review, the merge into `main`, and the report.
 

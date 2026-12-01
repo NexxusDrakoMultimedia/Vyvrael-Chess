@@ -32,6 +32,78 @@ where it lives locally.
 | Processing | None. The match scripts pass it to `cutechess-cli` as `-openings file=... format=epd order=random`, and add `-srand <seed>` when given a seed (`--seed` in `match.sh`, `-Seed` in `match.ps1`), which fixes that random order |
 | Used for | The openings of every match, as one of the match scripts' fixed settings (see [TESTING.md](TESTING.md)): Ladder Baselines 1 and 2, the results of 0.1.0-alpha.1, 0.1.0-alpha.2 and 0.1.0, and the calibration of `UCI_Elo` and its check |
 
+### Lichess standard rated games, October 2026
+
+| Field | Value |
+| --- | --- |
+| Kind | dataset (games, PGN compressed with Zstandard) |
+| Source URL | <https://database.lichess.org/standard/lichess_db_standard_rated_2026-10.pgn.zst>, from <https://database.lichess.org/> (see "Lichess open database" below) |
+| Licence | CC0, as the page states for database exports |
+| Licence checked on | 2026-12-01 |
+| Date fetched | 2026-12-01, by an agent on the Windows workstation with the maintainer's yes, naming the file and its size: `curl -fsS -C - -o lichess_db_standard_rated_2026-10.pgn.zst https://database.lichess.org/standard/lichess_db_standard_rated_2026-10.pgn.zst`, and the sums with `curl -fsS -o sha256sums.txt https://database.lichess.org/standard/sha256sums.txt` |
+| File(s) and size | `lichess_db_standard_rated_2026-10.pgn.zst`, 30,982,323,881 bytes; 221,165,687,232 bytes once decompressed (as `vyvrael-data book` counted them); 95,395,628 games, as the page states and the book build counted |
+| Checksum | SHA-256 `043906ebfade1bfeb7c00087590fac505370936c028525e4722e2dbd4986ae86`, the same as the line for this file in Lichess's `standard/sha256sums.txt` |
+| Local path | Outside the repository, under the tools' prefix (`~/.local/share/vyvrael-tools/` by default, as `scripts/install_tools.py` uses): `data/lichess/`, beside the `sha256sums.txt` it was checked against. Never stored decompressed; never committed |
+| Processing | Piped through `zstd -dc` (Zstandard 1.6.0) into `vyvrael-data book`; see the next entry |
+| Used for | The Lichess bot's opening book (step 11 of the order of work) |
+
+### vyvrael-lichess-2026-10.bin (the Lichess bot's opening book)
+
+| Field | Value |
+| --- | --- |
+| Kind | opening book (Polyglot), built here from the games above |
+| Source URL | none: derived from the October 2026 games by `vyvrael-data book` |
+| Licence | Derived from CC0 data; not committed and not published. Whether a book ships with a release is the maintainer's open choice |
+| Licence checked on | 2026-12-01 (that of its source) |
+| Date fetched | Built 2026-12-01 on the Windows workstation, in 1,797 seconds (`vyvrael-data` 0.2.0, release build); to be copied to the Linux machine by the maintainer |
+| File(s) and size | `vyvrael-lichess-2026-10.bin`, 25,700,784 bytes: 1,606,299 entries for 967,560 positions; its manifest `vyvrael-lichess-2026-10.bin.manifest.txt` beside it |
+| Checksum | SHA-256 `5311cc30e0735685a7399de5dd6dc5165fc5b5afcc514d3b5f2082c32879a466` |
+| Local path | Outside the repository, under the tools' prefix: `books/`. On the Linux machine, where lichess-bot reads it by an absolute path (see [LICHESS.md](LICHESS.md), "The opening book") |
+| Processing | `zstd -dc lichess_db_standard_rated_2026-10.pgn.zst \| vyvrael-data book - --out vyvrael-lichess-2026-10.bin --max-entries 120000000`, with the default filter and settings. No randomness is involved: the same games give the same file. A trial on the first 200,000 games kept (`--max-games 200000`, 3,138,504 games read, 37,663 positions) came first, and agreed with the whole month on the first moves |
+| Used for | The Lichess bot's first moves, through lichess-bot's `engine: polyglot:` settings; nothing in the engine reads it |
+
+The book's manifest, as written:
+
+```
+tool: vyvrael-data 0.2.0
+engine: Vyvræl 0.2.0
+command: book
+arguments: - --out C:\Users\<user>\.local\share\vyvrael-tools\books\vyvrael-lichess-2026-10.bin --max-entries 120000000
+input: -
+input bytes: 221165687232
+min elo: 2000
+speeds: blitz,rapid,classical
+include bots: false
+max ply: 20
+min games: 5
+max games: none
+max entries: 120000000
+weight: 2 x wins + draws, scaled within a position to 16 bits
+games: 95395628
+skipped: 0
+filtered out: 89583587
+filtered out, bot: 141791
+filtered out, rating: 79228656
+filtered out, speed: 8977030
+filtered out, termination: 268299
+filtered out, unfinished: 476436
+filtered out, unrated: 491375
+not played out: 0
+games used: 5812041
+moves counted: 29227656
+positions: 967560
+entries: 1606299
+output: C:\Users\<user>\.local\share\vyvrael-tools\books\vyvrael-lichess-2026-10.bin
+output bytes: 25700784
+```
+
+The user name in its two paths is replaced by `<user>` here. What the
+book gives, read with `vyvrael-data book-probe`: from the start, 1.e4
+51.4%, 1.d4 30.9%, 1.Nf3 6.6%, 1.c4 5.3%; after 1.e4, c5 31.6%, e5
+21.5%, e6 12.7%, c6 12.1%; after 1.e4 c5, Nf3 60.1%. `moves counted`
+(the different moves held while counting, 29,227,656) came within 3% of
+the default `--max-entries` of 30,000,000, hence the raised limit.
+
 ## Entry template
 
 ### *Name*
@@ -55,7 +127,8 @@ where it lives locally.
 
 The source of milestone 8's builders (`vyvrael-data book`, `openings` and
 `puzzles`; see [ARCHITECTURE.md](ARCHITECTURE.md), "Data tooling"). Its
-page was read on 2026-12-01; **nothing has been downloaded yet**. Each
+page was read on 2026-12-01. The October 2026 game file is in use (see
+"Artefacts in use" above); nothing else from it has been downloaded. Each
 file needs the maintainer's explicit yes, named with its size, and moves
 to "Artefacts in use" with its checksum and the exact command when it is
 first used.
@@ -66,7 +139,7 @@ first used.
 | Source URL | <https://database.lichess.org/>. Games: `standard/lichess_db_standard_rated_YYYY-MM.pgn.zst`, one month a file (not cumulative). Puzzles: `lichess_db_puzzle.csv.zst` |
 | Licence | CC0. The page states: "Database exports are released under the Creative Commons CC0 license." Broadcast games are under CC BY-SA 4.0 instead; they are not used |
 | Licence checked on | 2026-12-01 |
-| Date fetched | not fetched |
+| Date fetched | October 2026 games: 2026-12-01 (see "Artefacts in use"). Nothing else |
 | File(s) and size | As the page stated them on 2026-12-01: October 2026, 31 GB, 95,395,628 games; September 2026, 29.2 GB, 89,616,462 games; August 2026, 30.1 GB, 91,912,325 games (about 7.1 times larger uncompressed). Puzzles: 6,193,530, last updated 2026-11-11; no size stated |
 | Checksum | The standard games' SHA-256 sums are published in `standard/sha256sums.txt`; a game file is checked against it before use. No checksum is published for the puzzles: their SHA-256 is computed and recorded when the file is fetched |
 | Local path | Under `/data/` (git-ignored) or outside the repository. The `.zst` files are piped in, never stored uncompressed |
