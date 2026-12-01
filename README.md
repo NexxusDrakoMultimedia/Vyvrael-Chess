@@ -32,7 +32,7 @@ merged. Since 0.2.0 a very long first search depth can be interrupted
 merged, the pass over the small search items is complete and merged,
 and the search ends on the shortest mate (known issue KI-16, fixed).
 Pondering (`go ponder`, `ponderhit` and the option `Ponder`) is complete
-and being merged.** The engine plays chess: it speaks UCI, so it can be used in a
+and merged.** The engine plays chess: it speaks UCI, so it can be used in a
 GUI and in match tools. Milestone 7 gave the search a transposition
 table, move ordering (the table's move, captures by what they win,
 killer moves), null-move pruning, late move reductions and reverse

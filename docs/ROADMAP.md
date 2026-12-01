@@ -18,7 +18,7 @@ them.
 | 6 | Strength testing | `milestone/6-strength-testing` | done, merged into `main` |
 | - | Preparation before milestone 7: diagnostics, a suite runner and small UCI features (the [A] items of "Extra features and QoL") | `task/pre-7-tooling-and-qol` | done, merged into `main`; the second half of KI-12 was measured after 0.2.0 and dropped |
 | 7 | Search heuristics (move ordering, transposition table, null move, late move reductions), each accepted by SPRT | `milestone/7-search-heuristics` | done, merged into `main` on 2026-11-28; items 4, 7, 8, 11, 12 and 14 to 16 of its checklist were deferred beyond it and taken up in the small search items (row below). Its strength was measured in Ladder Baseline 3 ([results-0.2.0.md](testing/results-0.2.0.md)) and `UCI_Elo` calibrated again on that ladder's scale |
-| - | Extra features with and after milestone 7 (the [B] items) | within milestone 7, or a branch each | in progress: `Clear Hash`, `hashfull`, `go mate`, `searchmoves` and reverse futility pruning done in milestone 7; the other search features deferred beyond it and taken up in the small search items (row below); pondering built on `task/pondering` (2026-12-01; real games passed, the review and the merge to come); the `tune` tool not started |
+| - | Extra features with and after milestone 7 (the [B] items) | within milestone 7, or a branch each | in progress: `Clear Hash`, `hashfull`, `go mate`, `searchmoves` and reverse futility pruning done in milestone 7; the other search features deferred beyond it and taken up in the small search items (row below); pondering done on `task/pondering`, merged into `main` on 2026-12-01; the `tune` tool not started |
 | - | Larger extra features (the [C] items), asked about first | a branch each | not started |
 | - | Small search items of milestone 7, tested at a fixed node count | `tooling/fixed-nodes`, then `task/small-search-items` | done, merged into `main` on 2026-12-01: the method decided 2026-11-30; items 4, 8, 11, 7, 14 and 12 kept (H1), items 15 (H0) and 16 (undecided) reverted; confirmed at 10+0.1 against `99f99ad` (+218.5 +/- 43.3 Elo, H1); the review's findings fixed, and one limit recorded as KI-16 |
 | - | KI-16: check a mate before deepening stops | `task/ki16-mate-stop` | done, merged into `main` on 2026-12-01: the check of a mate (decided 2026-12-01); SPRT [-5, 0] at 100,000 nodes a move against `b6e4f6e`: H1, 0.0 +/- 4.0 Elo in 19,601 games of near-identical play; the review's findings fixed |
@@ -66,7 +66,7 @@ What follows 0.2.0 was confirmed by the maintainer on 2026-11-29:
 9. **Pondering**, on a branch of its own (`task/pondering`). Planned
    2026-12-01: see "Pondering (after the small search items)". Built and
    checked by real games the same day (both runs pass, TESTING.md
-   "Pondering in real games"); the review and the merge to come.
+   "Pondering in real games"), reviewed and merged on 2026-12-01.
 10. **Milestone 8:** open data tooling, KI-2 first, with a reproducible
     builder of a Polyglot opening book from the Lichess database.
 11. **The opening book for the Lichess bot**: documentation and
@@ -943,10 +943,10 @@ commands `d` and `eval` in UCI mode.
   milestone 7 (see that checklist).
 - [x] `go mate` and `searchmoves`: protocol features with no effect on
   strength, tested in `tests/uci.rs`, bench node count unchanged.
-- [ ] Pondering (`Ponder`, `go ponder`, `ponderhit`), tested by the
+- [x] Pondering (`Ponder`, `go ponder`, `ponderhit`), tested by the
   integration tests and by real games in `cutechess-cli`, then described
-  for lichess-bot in `LICHESS.md`. Planned 2026-12-01: see "Pondering
-  (after the small search items)".
+  for lichess-bot in `LICHESS.md`. Done on `task/pondering` and merged
+  on 2026-12-01: see "Pondering (after the small search items)".
 - [ ] A `tune` tool in `tools/` (SPSA or Texel style) for the piece-square
   tables and the evaluation's terms, king-attack terms among them, with
   fixed seeds, recorded parameters and a manifest. Each tuned set needs
@@ -1578,8 +1578,9 @@ ponder hit (both would change strength and need an SPRT).
   10+0.1 and a fast-clock stress run, run by the maintainer), and
   lichess-bot's `ponder` in LICHESS.md (documentation only; nothing
   touches Lichess).
-- [ ] Docs drift pass, an independent review, the merge into `main`,
-  and the report.
+- [x] Docs drift pass, an independent review, the merge into `main`,
+  and the report (2026-12-01). The review found no bug; its three
+  findings were tests that claimed more than they checked, now fixed.
 
 ## After 0.2.0: KI-12 and KI-10
 
