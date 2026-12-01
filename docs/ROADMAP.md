@@ -20,7 +20,7 @@ them.
 | 7 | Search heuristics (move ordering, transposition table, null move, late move reductions), each accepted by SPRT | `milestone/7-search-heuristics` | done, merged into `main` on 2026-11-28; items 4, 7, 8, 11, 12 and 14 to 16 of its checklist were deferred beyond it and taken up in the small search items (row below). Its strength was measured in Ladder Baseline 3 ([results-0.2.0.md](testing/results-0.2.0.md)) and `UCI_Elo` calibrated again on that ladder's scale |
 | - | Extra features with and after milestone 7 (the [B] items) | within milestone 7, or a branch each | in progress: `Clear Hash`, `hashfull`, `go mate`, `searchmoves` and reverse futility pruning done in milestone 7; the other search features deferred beyond it and taken up in the small search items (row below); pondering and the `tune` tool not started |
 | - | Larger extra features (the [C] items), asked about first | a branch each | not started |
-| - | Small search items of milestone 7, tested at a fixed node count | `tooling/fixed-nodes`, then `task/small-search-items` | in progress: the method decided 2026-11-30; items 4, 8, 11, 7, 14 and 12 kept (H1), items 15 (H0) and 16 (undecided) reverted; confirmed at 10+0.1 against `99f99ad` (+218.5 +/- 43.3 Elo, H1); the docs pass, review and merge next |
+| - | Small search items of milestone 7, tested at a fixed node count | `tooling/fixed-nodes`, then `task/small-search-items` | done, merged into `main` on 2026-12-01: the method decided 2026-11-30; items 4, 8, 11, 7, 14 and 12 kept (H1), items 15 (H0) and 16 (undecided) reverted; confirmed at 10+0.1 against `99f99ad` (+218.5 +/- 43.3 Elo, H1); the review's findings fixed, and one limit recorded as KI-16 |
 | - | Queued task 2: benchmark and speed up | `task/2-benchmark` | done, merged into `main` on 2026-11-30: the bench about 55% faster with every node count unchanged; 59.1% against 0.2.0 in 400 games at 10+0.1 ([results-dev-9087760.md](testing/results-dev-9087760.md)) |
 | - | After 0.2.0: the second half of KI-12 and the rest of KI-10 | `task/ki12-ki10` | done, merged into `main`: KI-10 fixed; the overhead change measured and dropped, KI-12 kept as an accepted limit |
 | 8 | Open data tooling | `milestone/8-data` | not started |
@@ -58,8 +58,7 @@ What follows 0.2.0 was confirmed by the maintainer on 2026-11-29:
    first and decided by the maintainer before anything is built: decided
    on 2026-11-30 ([proposals/small-search-items.md](proposals/small-search-items.md);
    checklist under "Small search items (after task 2)"). Every item
-   tested and the confirmation done on 2026-12-01; the docs pass, the
-   review and the merge remain.
+   tested, confirmed, reviewed and merged on 2026-12-01.
 9. **Pondering**, on a branch of its own.
 10. **Milestone 8:** open data tooling, KI-2 first, with a reproducible
     builder of a Polyglot opening book from the Lichess database.
@@ -1506,8 +1505,10 @@ before any item is built):
   code of `726cf28`) against `99f99ad`, Hash 64, 6 games at once:
   H1 accepted, +218.5 +/- 43.3 Elo in 244 games (run `1bd5ac913cb9`). The six items at a fixed node count add up to about +139;
   with a clock the nodes they save also buy depth.
-- [ ] Docs drift pass, an independent review, the merge into `main`,
-  and the report.
+- [x] Docs drift pass, an independent review, the merge into `main`,
+  and the report (2026-12-01). The review's five findings were fixed;
+  the fifth showed that reductions can make the search stop at a longer
+  mate, recorded as KI-16 rather than fixed here.
 
 ## After 0.2.0: KI-12 and KI-10
 

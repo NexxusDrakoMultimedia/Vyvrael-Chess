@@ -29,7 +29,7 @@ search heuristics), queued task 1 (the options `Seed` and `Variety`, and
 test-suite runner, more fuzzing, small UCI additions) are complete and
 merged. Since 0.2.0 a very long first search depth can be interrupted
 (known issue KI-10, fixed), queued task 2 (benchmark and speed-up) is
-merged, and the pass over the small search items is complete and being
+merged, and the pass over the small search items is complete and
 merged.** The engine plays chess: it speaks UCI, so it can be used in a
 GUI and in match tools. Milestone 7 gave the search a transposition
 table, move ordering (the table's move, captures by what they win,
