@@ -116,6 +116,45 @@ impl fmt::Display for FenError {
 
 impl std::error::Error for FenError {}
 
+/// What [`Position::from_fen_repaired`] changed to make a FEN consistent.
+/// Empty when nothing needed repair.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Repairs {
+    /// The castling rights dropped because their king or rook was not on
+    /// its home square.
+    pub castling_dropped: CastlingRights,
+    /// The en passant square dropped because no double pawn push explains
+    /// it.
+    pub en_passant_dropped: Option<Square>,
+}
+
+impl Repairs {
+    /// Whether nothing was changed.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.castling_dropped.is_empty() && self.en_passant_dropped.is_none()
+    }
+}
+
+impl fmt::Display for Repairs {
+    /// What was changed, as `dropped castling rights Kq; dropped en passant
+    /// square e3`, or `nothing` when nothing was.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut parts = Vec::new();
+        if !self.castling_dropped.is_empty() {
+            parts.push(format!("dropped castling rights {}", self.castling_dropped));
+        }
+        if let Some(square) = self.en_passant_dropped {
+            parts.push(format!("dropped en passant square {square}"));
+        }
+        if parts.is_empty() {
+            f.write_str("nothing")
+        } else {
+            f.write_str(&parts.join("; "))
+        }
+    }
+}
+
 /// Parses an unsigned decimal number made only of ASCII digits.
 ///
 /// Stricter than `str::parse`, which would also accept a leading `+`.
@@ -164,8 +203,12 @@ fn parse_placement(pos: &mut Position, placement: &str) -> Result<(), FenError> 
 }
 
 /// Checks that a syntactically valid position is one the rest of the engine
-/// can rely on.
-fn validate(pos: &Position) -> Result<(), FenError> {
+/// can rely on. With `repair`, castling rights without their king and rook
+/// and an en passant square no double push explains are dropped instead of
+/// refused, and what was dropped is returned; every other problem is an
+/// error either way.
+fn validate(pos: &mut Position, repair: bool) -> Result<Repairs, FenError> {
+    let mut repairs = Repairs::default();
     for color in Color::ALL {
         let found = pos.pieces_of(color, PieceKind::King).count();
         if found != 1 {
@@ -192,7 +235,8 @@ fn validate(pos: &Position) -> Result<(), FenError> {
         }
     }
 
-    let holds = |square, color, kind| pos.piece_at(square) == Some(Piece::new(color, kind));
+    let holds =
+        |pos: &Position, square, color, kind| pos.piece_at(square) == Some(Piece::new(color, kind));
     for color in Color::ALL {
         let (king, kingside_rook, queenside_rook) = match color {
             Color::White => (Square::E1, Square::H1, Square::A1),
@@ -204,9 +248,14 @@ fn validate(pos: &Position) -> Result<(), FenError> {
         ];
         for (right, rook) in sides {
             if pos.castling.contains(right)
-                && !(holds(king, color, PieceKind::King) && holds(rook, color, PieceKind::Rook))
+                && !(holds(pos, king, color, PieceKind::King)
+                    && holds(pos, rook, color, PieceKind::Rook))
             {
-                return Err(FenError::CastlingWithoutPieces);
+                if !repair {
+                    return Err(FenError::CastlingWithoutPieces);
+                }
+                pos.castling = pos.castling.without(right);
+                repairs.castling_dropped = repairs.castling_dropped.with(right);
             }
         }
     }
@@ -224,10 +273,14 @@ fn validate(pos: &Position) -> Result<(), FenError> {
         let pawn_start = target.offset(0, -forward);
         let plausible = target.rank() == target_rank
             && pos.piece_at(target).is_none()
-            && pawn_now.is_some_and(|sq| holds(sq, pusher, PieceKind::Pawn))
+            && pawn_now.is_some_and(|sq| holds(pos, sq, pusher, PieceKind::Pawn))
             && pawn_start.is_some_and(|sq| pos.piece_at(sq).is_none());
         if !plausible {
-            return Err(FenError::EnPassantImpossible);
+            if !repair {
+                return Err(FenError::EnPassantImpossible);
+            }
+            pos.en_passant = None;
+            repairs.en_passant_dropped = Some(target);
         }
     }
 
@@ -236,7 +289,7 @@ fn validate(pos: &Position) -> Result<(), FenError> {
         return Err(FenError::OpponentInCheck);
     }
 
-    Ok(())
+    Ok(repairs)
 }
 
 impl Position {
@@ -264,6 +317,29 @@ impl Position {
     ///
     /// Returns a [`FenError`] describing the first problem found.
     pub fn from_fen(fen: &str) -> Result<Position, FenError> {
+        Position::parse_fen(fen, false).map(|(pos, _)| pos)
+    }
+
+    /// Parses a position from a FEN string as [`Position::from_fen`] does,
+    /// but repairs the two inconsistencies other tools often write instead
+    /// of refusing them: a castling right whose king or rook is not on its
+    /// home square is dropped (stale rights are the usual case), and so is
+    /// an en passant square that no double pawn push by the side that just
+    /// moved explains. The [`Repairs`] say what was dropped; they are empty
+    /// for a FEN that `from_fen` accepts, which gives the same position.
+    ///
+    /// # Errors
+    ///
+    /// Every other problem is still an error, as for `from_fen`: syntax,
+    /// king counts, pawns on the back ranks, impossible material and the
+    /// side not to move in check.
+    pub fn from_fen_repaired(fen: &str) -> Result<(Position, Repairs), FenError> {
+        Position::parse_fen(fen, true)
+    }
+
+    /// Parses a FEN, repairing what [`Position::from_fen_repaired`] repairs
+    /// when `repair` is set.
+    fn parse_fen(fen: &str, repair: bool) -> Result<(Position, Repairs), FenError> {
         let fields: Vec<&str> = fen.split_whitespace().collect();
         if fields.len() != 4 && fields.len() != 6 {
             return Err(FenError::FieldCount {
@@ -296,8 +372,12 @@ impl Position {
         // Work out the hash, and the en passant file it includes, now that
         // every field is set.
         pos.rehash();
-        validate(&pos)?;
-        Ok(pos)
+        let repairs = validate(&mut pos, repair)?;
+        if !repairs.is_empty() {
+            // The castling rights and the en passant file are in the hash.
+            pos.rehash();
+        }
+        Ok((pos, repairs))
     }
 
     /// Serialises the position as a six-field FEN string.
@@ -600,6 +680,119 @@ mod tests {
             "r3k2r/8/8/8/8/8/8/R3K2r w K - 0 1",
         ] {
             assert_eq!(err(fen), FenError::CastlingWithoutPieces, "{fen}");
+        }
+    }
+
+    /// The repair mode drops each castling right whose king or rook is not
+    /// at home, and only those, and gives the same position (hash included)
+    /// as the FEN corrected by hand.
+    #[test]
+    fn repair_drops_castling_rights_without_pieces() {
+        for (fen, dropped, corrected) in [
+            (
+                "r3k2r/8/8/8/8/8/8/R2K3R w KQkq - 0 1",
+                "KQ",
+                "r3k2r/8/8/8/8/8/8/R2K3R w kq - 0 1",
+            ),
+            (
+                "r3k2r/8/8/8/8/8/8/R3K3 w KQ - 0 1",
+                "K",
+                "r3k2r/8/8/8/8/8/8/R3K3 w Q - 0 1",
+            ),
+            (
+                "4k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+                "q",
+                "4k2r/8/8/8/8/8/8/R3K2R w KQk - 0 1",
+            ),
+            (
+                "r3k2r/8/8/8/8/8/8/R3K2r w K - 0 1",
+                "K",
+                "r3k2r/8/8/8/8/8/8/R3K2r w - - 0 1",
+            ),
+            (
+                "4k3/8/8/8/8/8/8/4K3 w KQkq - 0 1",
+                "KQkq",
+                "4k3/8/8/8/8/8/8/4K3 w - - 0 1",
+            ),
+        ] {
+            let (pos, repairs) = Position::from_fen_repaired(fen).unwrap();
+            assert_eq!(repairs.castling_dropped.to_string(), dropped, "{fen}");
+            assert_eq!(repairs.en_passant_dropped, None, "{fen}");
+            assert_eq!(pos, Position::from_fen(corrected).unwrap(), "{fen}");
+            assert!(pos.is_consistent(), "{fen}");
+        }
+    }
+
+    /// The repair mode drops an en passant square no double push explains,
+    /// both repairs can happen at once, and what was dropped reads plainly.
+    #[test]
+    fn repair_drops_impossible_en_passant_squares() {
+        for (fen, square, corrected) in [
+            (
+                "4k3/8/8/8/4P3/8/8/4K3 w - e3 0 1",
+                Square::E3,
+                "4k3/8/8/8/4P3/8/8/4K3 w - - 0 1",
+            ),
+            (
+                "4k3/8/8/8/8/8/8/4K3 b - e3 0 1",
+                Square::E3,
+                "4k3/8/8/8/8/8/8/4K3 b - - 0 1",
+            ),
+            (
+                "4k3/8/8/8/4P3/8/4N3/4K3 b - e3 0 1",
+                Square::E3,
+                "4k3/8/8/8/4P3/8/4N3/4K3 b - - 0 1",
+            ),
+            (
+                "4k3/3n4/8/3p4/8/8/8/4K3 w - d6 0 1",
+                Square::D6,
+                "4k3/3n4/8/3p4/8/8/8/4K3 w - - 0 1",
+            ),
+        ] {
+            let (pos, repairs) = Position::from_fen_repaired(fen).unwrap();
+            assert_eq!(repairs.castling_dropped, CastlingRights::NONE, "{fen}");
+            assert_eq!(repairs.en_passant_dropped, Some(square), "{fen}");
+            assert_eq!(pos, Position::from_fen(corrected).unwrap(), "{fen}");
+        }
+        let (pos, repairs) =
+            Position::from_fen_repaired("4k2r/8/8/8/4P3/8/8/R3K3 w KQk e3 0 1").unwrap();
+        assert_eq!(
+            repairs.to_string(),
+            "dropped castling rights K; dropped en passant square e3"
+        );
+        assert_eq!(
+            pos,
+            Position::from_fen("4k2r/8/8/8/4P3/8/8/R3K3 w Qk - 0 1").unwrap()
+        );
+        assert!(!repairs.is_empty());
+        assert_eq!(Repairs::default().to_string(), "nothing");
+    }
+
+    /// A FEN that strict parsing accepts needs no repair and gives the same
+    /// position; every other problem is an error in the repair mode too,
+    /// the same error.
+    #[test]
+    fn repair_changes_nothing_else() {
+        for fen in ROUND_TRIP_FENS {
+            let (pos, repairs) = Position::from_fen_repaired(fen).unwrap();
+            assert!(repairs.is_empty(), "{fen}");
+            assert_eq!(pos, Position::from_fen(fen).unwrap(), "{fen}");
+        }
+        for fen in [
+            "4k3/8/8/8/8/8/8/8 w - - 0 1",
+            "4k3/8/8/8/8/8/8/3PK3 w - - 0 1",
+            "qqqqkqqq/qqq5/8/8/8/8/8/4K3 w - - 0 1",
+            "4k2R/8/8/8/8/8/8/4K3 w - - 0 1",
+            "4k3/8/8/8/8/8/8/4K3 x - - 0 1",
+            "4k3/8/8/8/8/8/8/4K3 w KX - 0 1",
+            "4k3/8/8/8/8/8/8/4K3 w - e9 0 1",
+            "4k3/8/8/8 w - - 0 1",
+        ] {
+            assert_eq!(
+                Position::from_fen_repaired(fen).map(|(_, repairs)| repairs),
+                Err(err(fen)),
+                "{fen}"
+            );
         }
     }
 

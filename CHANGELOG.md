@@ -10,6 +10,54 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ### Added
 
+- **`vyvrael-data book <pgn|-> --out BOOK.bin`:** builds a Polyglot
+  opening book from games, reproducibly: the moves of the first 20 plies
+  of each game the filter keeps, those played in at least 5 games,
+  weighed 2 x wins + draws for the side that played them, written sorted,
+  with a manifest of how it was made beside it. `--max-ply`,
+  `--min-games`, `--max-games`, `--max-entries` and the filter flags
+  change it. Read by python-chess, which lichess-bot uses: every entry a
+  legal move, castling and promotions as they should be.
+- **`vyvrael-data openings <pgn|-> --ply N --out FILE.epd`:** the
+  different positions the games reach after N plies, as EPD with a count
+  of games, the most common first (`--min-count`, `--limit`, the filter
+  flags), with a manifest beside the file; more than `--max-positions`
+  (30,000,000) different positions fails rather than run out of memory; a position reached by two
+  move orders is one line.
+- **`vyvrael-data puzzles <csv|-> --out FILE.epd`:** a tactical EPD suite
+  from the Lichess puzzle database, for `vyvrael suite`: the position
+  after the opponent's move, the solver's reply as `bm` (every mate when
+  it mates), the puzzle's id, rating and themes; filtered by rating range
+  and themes (`--min-rating`, `--max-rating`, `--themes`), limited
+  (`--limit`), with FENs read in the repair mode on `--repair`, and
+  written with a manifest.
+- **`vyvrael-data book-probe <book> [FEN]`:** the moves a Polyglot book
+  gives for a position, each with its SAN, UCI move, weight and share.
+- **`vyvrael-data pgn-check`:** reads every game of a PGN file (or of
+  standard input, so that Lichess's `.zst` files are piped in through
+  `zstd -dc`), plays each out (to N plies with `--max-ply N`), and counts
+  what was read, skipped,
+  filtered out or could not be played out, by reason. With `--min-elo`,
+  `--speed` or `--include-bots` it applies the book's filter of Lichess
+  games, from its defaults (2000, blitz, rapid and classical, no bots).
+- **`Position::from_fen_repaired` and `board::Repairs` (known issue KI-2,
+  fixed):** an opt-in repair mode for FENs from other tools. A castling
+  right whose king or rook is not on its home square, and an en passant
+  square that no double pawn push explains, are dropped instead of
+  refused, and the repairs are reported; every other problem is still an
+  error. `Position::from_fen` stays strict and unchanged.
+- **`movegen::to_san`:** writes a legal move in standard algebraic
+  notation as game scores do (`Nbd2`, `exd8=Q+`, `O-O`, `Ra8#`), with as
+  little of the origin as tells it apart; `find_san_move` reads it back
+  as the same move.
+- **`EpdRecord::to_epd`** (and `Display`): writes an EPD record as a
+  line that `EpdRecord::parse` reads back as the same record, quoting an
+  operand where it must and for `id` and `c0` to `c9`.
+- **`vyvrael suite --repair`**, with `EpdRecord::parse_repaired`,
+  `suite::run_repaired` and `suite::solve_repaired`: a suite's positions
+  are read in the repair mode, each repaired line says what was dropped,
+  and the last line counts them. Without the flag a suite runs exactly as
+  before.
 - **`go ponder` and `ponderhit`:** the engine searches the position the
   GUI sets up (after the move it expects its opponent to play) without
   the clock, and answers only after `ponderhit` or `stop`. Depth, nodes,
@@ -50,6 +98,10 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ### Changed
 
+- **`vyvrael-data` is a library and a command-line tool on the engine
+  crate** (its only dependency, the allowed direction), with `help` and
+  the exit codes of `vyvrael`'s commands; its commands are listed under
+  Added.
 - **`search::weakened_move` and `search::varied_move` take a deadline
   cell** (`Option<&DeadlineCell>`, after `stop`), so that a deadline set
   while they run reaches them; `None` keeps them as they were.

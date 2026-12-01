@@ -13,7 +13,7 @@
 use std::io::{self, Write};
 use std::time::{Duration, Instant};
 
-use crate::board::Move;
+use crate::board::{Move, Repairs};
 use crate::epd::EpdRecord;
 use crate::eval::default_evaluator;
 use crate::movegen::find_san_move;
@@ -42,6 +42,9 @@ pub struct SuiteResult {
     /// Lines that could not be used: not a record the engine accepts, no
     /// `bm` or `am`, or a move it could not read.
     pub skipped: u32,
+    /// Lines whose position was repaired: always 0 except with
+    /// [`run_repaired`].
+    pub repaired: u32,
     /// Positions visited, over all the searches.
     pub nodes: u64,
 }
@@ -69,10 +72,44 @@ pub enum Verdict {
 /// full strength, as a new search with the engine's own evaluation.
 #[must_use]
 pub fn solve(line: &str, limit: SuiteLimit) -> (Option<EpdRecord>, Verdict) {
-    let record = match EpdRecord::parse(line) {
-        Ok(record) => record,
-        Err(problem) => return (None, Verdict::Skipped(problem.to_string())),
+    let (record, _, verdict) = solve_with(line, limit, false);
+    (record, verdict)
+}
+
+/// [`solve`], with the position read by [`EpdRecord::parse_repaired`]: its
+/// castling rights and en passant square are repaired where they do not
+/// fit the board, and the repairs are returned with the verdict.
+#[must_use]
+pub fn solve_repaired(line: &str, limit: SuiteLimit) -> (Option<EpdRecord>, Repairs, Verdict) {
+    solve_with(line, limit, true)
+}
+
+fn solve_with(
+    line: &str,
+    limit: SuiteLimit,
+    repair: bool,
+) -> (Option<EpdRecord>, Repairs, Verdict) {
+    let parsed = if repair {
+        EpdRecord::parse_repaired(line)
+    } else {
+        EpdRecord::parse(line).map(|record| (record, Repairs::default()))
     };
+    let (record, repairs) = match parsed {
+        Ok(parsed) => parsed,
+        Err(problem) => {
+            return (
+                None,
+                Repairs::default(),
+                Verdict::Skipped(problem.to_string()),
+            );
+        }
+    };
+    let (record, verdict) = search_record(record, limit);
+    (record, repairs, verdict)
+}
+
+/// Searches a record that has been read, if it asks for anything.
+fn search_record(record: EpdRecord, limit: SuiteLimit) -> (Option<EpdRecord>, Verdict) {
     let mut wanted = [Vec::new(), Vec::new()];
     for (moves, opcode) in wanted.iter_mut().zip(["bm", "am"]) {
         for text in record.words(opcode) {
@@ -133,6 +170,31 @@ pub fn solve(line: &str, limit: SuiteLimit) -> (Option<EpdRecord>, Verdict) {
 ///
 /// Returns an error only if writing to `out` fails.
 pub fn run(text: &str, limit: SuiteLimit, out: &mut dyn Write) -> io::Result<SuiteResult> {
+    run_with(text, limit, false, out)
+}
+
+/// [`run`], with every position read by [`EpdRecord::parse_repaired`]. A
+/// line whose position was repaired ends with what was changed, and the
+/// last line counts them:
+///
+/// ```text
+/// 1 stale right: solved, played a1a8 (bm Ra8+); repaired: dropped castling rights K
+/// solved 1 of 1 positions (0 lines skipped, 1 repaired)
+/// ```
+///
+/// # Errors
+///
+/// Returns an error only if writing to `out` fails.
+pub fn run_repaired(text: &str, limit: SuiteLimit, out: &mut dyn Write) -> io::Result<SuiteResult> {
+    run_with(text, limit, true, out)
+}
+
+fn run_with(
+    text: &str,
+    limit: SuiteLimit,
+    repair: bool,
+    out: &mut dyn Write,
+) -> io::Result<SuiteResult> {
     let mut result = SuiteResult::default();
     // A byte-order mark, which some editors put at the start of a file, is
     // not white space and would spoil the first line.
@@ -141,8 +203,14 @@ pub fn run(text: &str, limit: SuiteLimit, out: &mut dyn Write) -> io::Result<Sui
         if line.trim().is_empty() || line.trim_start().starts_with('#') {
             continue;
         }
-        let (record, verdict) = solve(line, limit);
+        let (record, repairs, verdict) = solve_with(line, limit, repair);
         let operand = |opcode| record.as_ref().and_then(|record| record.operand(opcode));
+        let repaired = if repairs.is_empty() {
+            String::new()
+        } else {
+            result.repaired += 1;
+            format!("; repaired: {repairs}")
+        };
         let name = match operand("id") {
             Some(id) if !id.is_empty() => format!("{} {id}", index + 1),
             _ => (index + 1).to_string(),
@@ -150,7 +218,7 @@ pub fn run(text: &str, limit: SuiteLimit, out: &mut dyn Write) -> io::Result<Sui
         match verdict {
             Verdict::Skipped(reason) => {
                 result.skipped += 1;
-                writeln!(out, "{name}: skipped, {reason}")?;
+                writeln!(out, "{name}: skipped, {reason}{repaired}")?;
             }
             Verdict::Searched {
                 played,
@@ -168,16 +236,21 @@ pub fn run(text: &str, limit: SuiteLimit, out: &mut dyn Write) -> io::Result<Sui
                 let word = if solved { "solved" } else { "failed" };
                 writeln!(
                     out,
-                    "{name}: {word}, played {played} ({})",
+                    "{name}: {word}, played {played} ({}){repaired}",
                     asked.join("; ")
                 )?;
             }
         }
     }
     let lines = if result.skipped == 1 { "line" } else { "lines" };
+    let repaired = if repair {
+        format!(", {} repaired", result.repaired)
+    } else {
+        String::new()
+    };
     writeln!(
         out,
-        "solved {} of {} positions ({} {lines} skipped)",
+        "solved {} of {} positions ({} {lines} skipped{repaired})",
         result.solved, result.positions, result.skipped
     )?;
     Ok(result)
@@ -250,8 +323,8 @@ mod tests {
         assert_eq!(output(SuiteLimit::Depth(2)), (first, text));
         // The smallest node limit there is: each search ends as soon as
         // its first depth is done.
-        let (few, _) = output(SuiteLimit::Nodes(1));
-        assert_eq!(output(SuiteLimit::Nodes(1)).0, few);
+        let (few, few_text) = output(SuiteLimit::Nodes(1));
+        assert_eq!(output(SuiteLimit::Nodes(1)), (few, few_text));
         let (deeper, _) = output(SuiteLimit::Depth(3));
         assert!(few.nodes < first.nodes && first.nodes < deeper.nodes);
         // A move time is a limit too: the first depth alone finds these.
@@ -282,6 +355,45 @@ mod tests {
             assert_eq!(result.skipped, 0, "{first}");
             assert_eq!(result.positions, u32::from(!first.starts_with('#')));
         }
+        // A position the strict reading refuses for a stale castling right
+        // is skipped, and with the repair mode searched, saying so.
+        let stale = "6k1/5ppp/8/8/8/8/8/R5K1 w K - bm Ra8+; id \"stale right\";\n";
+        let mut out = Vec::new();
+        let strict = run(stale, SuiteLimit::Depth(1), &mut out).unwrap();
+        assert_eq!(
+            (strict.positions, strict.skipped, strict.repaired),
+            (0, 1, 0)
+        );
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "1: skipped, castling right without king and rook on their home squares\n\
+             solved 0 of 0 positions (1 line skipped)\n"
+        );
+        let mut out = Vec::new();
+        let repaired = run_repaired(stale, SuiteLimit::Depth(1), &mut out).unwrap();
+        assert_eq!(
+            (repaired.positions, repaired.solved, repaired.repaired),
+            (1, 1, 1)
+        );
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "1 stale right: solved, played a1a8 (bm Ra8+); repaired: dropped castling rights K\n\
+             solved 1 of 1 positions (0 lines skipped, 1 repaired)\n"
+        );
+        let (_, repairs, _) = solve_repaired(stale.trim_end(), SuiteLimit::Depth(1));
+        assert_eq!(repairs.to_string(), "dropped castling rights K");
+        // A line that needs no repair reads the same both ways.
+        let (mut plain, mut fixed) = (Vec::new(), Vec::new());
+        run(SUITE, SuiteLimit::Depth(1), &mut plain).unwrap();
+        let both = run_repaired(SUITE, SuiteLimit::Depth(1), &mut fixed).unwrap();
+        assert_eq!(both.repaired, 0);
+        let plain = String::from_utf8(plain).unwrap();
+        let fixed = String::from_utf8(fixed).unwrap();
+        assert_eq!(
+            fixed.replace(", 0 repaired)", ")"),
+            plain,
+            "only the last line differs"
+        );
         // An empty suite is zero of zero, with the plural.
         let mut out = Vec::new();
         let none = run("\n# only this\n", SuiteLimit::Depth(1), &mut out).unwrap();

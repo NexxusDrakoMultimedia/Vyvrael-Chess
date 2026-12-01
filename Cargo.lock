@@ -9,6 +9,9 @@ version = "0.2.0"
 [[package]]
 name = "vyvrael-data"
 version = "0.2.0"
+dependencies = [
+ "vyvrael",
+]
 
 [[package]]
 name = "vyvrael-train"

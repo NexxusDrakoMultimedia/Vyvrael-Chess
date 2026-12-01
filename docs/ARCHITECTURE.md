@@ -10,7 +10,7 @@ intent for a later milestone, not code that exists.
 Cargo.toml              workspace root + engine package `vyvrael`
 src/lib.rs              engine library (all engine logic lives here)
 src/main.rs             engine binary (thin wrapper over the library)
-tools/vyvrael-data/     data and database tooling (stub; milestone 8)
+tools/vyvrael-data/     data tooling: library and CLI on the engine crate (milestone 8)
 tools/vyvrael-train/    NNUE training (stub; milestone 9)
 tests/                  integration tests (public API only)
 scripts/                tool installer, match and rating scripts, SPRT recorder, their tests
@@ -19,9 +19,9 @@ docs/                   documentation
 ```
 
 The engine is a library plus a thin binary so that the binary and the
-integration tests exercise one implementation, and the tool crates can do the
-same once they depend on it (today they are empty stubs with no
-dependencies).
+integration tests exercise one implementation, and the tool crates do the
+same: `vyvrael-data` is a library and a thin binary on the engine crate
+(since milestone 8); `vyvrael-train` is still an empty stub.
 
 **Dependency direction:** the tool crates may depend on the engine crate. The
 engine crate must never depend on a tool crate, and aims for zero
@@ -33,13 +33,13 @@ dependencies, so the engine binary stays small and builds fast.
 | --- | --- | --- |
 | crate root (`lib.rs`) | implemented | Engine identity constants (`ENGINE_NAME`, `ENGINE_NAME_ASCII`, `ENGINE_AUTHOR`, `ENGINE_VERSION`). |
 | `rng` | implemented | The only source of randomness: `Rng` (SplitMix64) with `Rng::new`, `Rng::from_state`, `Rng::stream`, `next_u64`, `next_u32` and `next_below`; `DEFAULT_SEED`; the stream indices in `rng::stream`; `entropy_seed` and `SEED_MAX`; `mix64`. |
-| `board` | implemented | Board representation: `Color`, `Square`, `PieceKind`, `Piece`, `Bitboard`, `CastlingRights`, `Move`, `Position`, FEN parsing, validation and serialisation, Zobrist keys (`board::zobrist`), the position hash, make/unmake, coordinate-notation move parsing and a text diagram (`Position::diagram`). |
+| `board` | implemented | Board representation: `Color`, `Square`, `PieceKind`, `Piece`, `Bitboard`, `CastlingRights`, `Move`, `Position`, FEN parsing, validation and serialisation, the opt-in repair mode (`Position::from_fen_repaired`, `Repairs`), Zobrist keys (`board::zobrist`), the position hash, make/unmake, coordinate-notation move parsing and a text diagram (`Position::diagram`). |
 | `attacks` | implemented | Attack tables: knight, king and pawn tables, slider attacks by ray scanning, and magic bitboards for bishops, rooks and queens. |
-| `movegen` | implemented | Move generation: `MoveList`, `pseudo_legal_moves` (all pieces, pawns and castling), its two parts `noisy_moves` (captures, en passant included, and promotions) and `quiet_moves` (the rest), each in the full list's order, `is_pseudo_legal` (whether one move is among them, its kind included, without generating the rest) and `legal_moves`. `find_legal_move` and `find_san_move` turn outside text (UCI notation, standard algebraic notation) into a legal move or nothing. |
+| `movegen` | implemented | Move generation: `MoveList`, `pseudo_legal_moves` (all pieces, pawns and castling), its two parts `noisy_moves` (captures, en passant included, and promotions) and `quiet_moves` (the rest), each in the full list's order, `is_pseudo_legal` (whether one move is among them, its kind included, without generating the rest) and `legal_moves`. `find_legal_move` and `find_san_move` turn outside text (UCI notation, standard algebraic notation) into a legal move or nothing, and `to_san` writes a legal move in standard algebraic notation, with as little of the origin as tells it apart, which `find_san_move` reads back. |
 | `cli` | implemented | Command line of the binary: engine identification, `perft`, `eval`, `search`, `bench`, `suite`, `help`. |
 | `bench` | implemented | `bench(depth)`, `bench_with_hash`, `bench_positions`, `BenchResult`, `BENCH_POSITIONS`, `BENCH_DEPTH`, and the quick bench (`quick_bench`, `QUICK_POSITIONS`, `QUICK_DEPTH`): fixed full-strength search workloads whose node counts are pinned. |
-| `epd` | implemented | `EpdRecord::parse` reads one line of an EPD file (a position and its operations, such as `bm`, `am` and `id`), for test suites. The position is checked as strictly as a FEN. |
-| `suite` | implemented | `suite::run` searches every record of an EPD test suite for a depth, a node count or a time (`SuiteLimit`) and reports whether the move played is a `bm` move and not an `am` move; `suite::solve` does one line. A quick check of the search, not a measure of strength. |
+| `epd` | implemented | `EpdRecord::parse` reads one line of an EPD file (a position and its operations, such as `bm`, `am` and `id`), for test suites. The position is checked as strictly as a FEN; `EpdRecord::parse_repaired` repairs it as `Position::from_fen_repaired` does. `EpdRecord::to_epd` (and `Display`) writes a record as a line that reads back as the same record, unless an operand holds a `"`, which EPD cannot quote and is written as it is. |
+| `suite` | implemented | `suite::run` searches every record of an EPD test suite for a depth, a node count or a time (`SuiteLimit`) and reports whether the move played is a `bm` move and not an `am` move; `suite::solve` does one line; `run_repaired` and `solve_repaired` read the positions in the repair mode and count what they repaired. A quick check of the search, not a measure of strength. |
 | `perft` | implemented | `perft`, `divide` and `perft_copy_make`: node counting for testing move generation. |
 | `eval` | implemented | Static evaluation: the `Evaluator` trait, `Score`, `relative_to`; material (`Material`, `piece_value`, `material_balance`); `game_phase`; `Tapered` scores; piece-square tables (`piece_square`, `piece_square_balance`); the `HandCrafted` evaluator with its `Breakdown`; `default_evaluator`; `report`, the evaluation and its parts as lines of text. |
 | `search` | implemented | Search core: score constants and mate-score arithmetic; fixed-depth negamax with alpha-beta; draw detection; the principal variation; limits and stopping; iterative deepening; quiescence search with ordered captures; weakened play for `UCI_LimitStrength` (`weakened_move`, `Weakening::for_elo`); the `Variety` choice (`varied_move`, `split_limits`, `split_deadline`); a deadline another thread can set while a search runs (`DeadlineCell`, `Search::with_deadline_cell`, `earlier_deadline`), for UCI `ponderhit`. Since milestone 7: move ordering in the main search (the table's move, captures by MVV-LVA, killer moves, losing captures last), the transposition table (`TranspositionTable`, `Bound`, `Entry`, `Search::with_table`), static exchange evaluation (`see`, `exchange_value`), null-move pruning, late move reductions, reverse futility pruning, search statistics (`SearchStats`, `stats_lines`), a mate limit (`Limits::mate`) and a restriction to some root moves (`Search::with_root_moves`). Since the small search items: the history heuristic (`history.rs`), principal variation search, aspiration windows, delta pruning in the quiescence search, internal iterative reduction and check extensions. |
@@ -116,8 +116,12 @@ from `board`.
   with a double push by the side that just moved (correct rank, target square
   and the pawn's starting square empty, that side's pawn directly beyond the
   target). These are the invariants make/unmake relies on. Rejecting rather
-  than repairing means a bad input is noticed instead of silently changed; an
-  opt-in repair mode is planned for later (known issue KI-2). A position where
+  than repairing is the default, so a bad input is noticed instead of
+  silently changed. `Position::from_fen_repaired` is the opt-in repair mode
+  for other tools' FENs: it drops a castling right whose king or rook is
+  not at home and an en passant square no double push explains, works the
+  hash out again, and returns the `Repairs` it made; every other problem
+  is an error there too, the same one. A position where
   the side not to move is in check is rejected too
   (`FenError::OpponentInCheck`), since the side to move could capture the king
   and no legal game reaches that. An en passant square is kept whenever a
@@ -1221,7 +1225,7 @@ and option is listed in [UCI.md](UCI.md).
   hash size is the size of the table each position gets (16 MiB if not
   given), and the threads, of which there is one, change nothing. `suite <file>`
   with `--depth`, `--nodes` or `--movetime` reads an EPD file and gives it
-  to `suite::run`. Exit status 2 means the command line was not
+  to `suite::run` (to `suite::run_repaired` with `--repair`). Exit status 2 means the command line was not
   understood, 1 that a file could not be read.
 
 - **Bench** (`bench.rs`): `bench(depth)` searches the fixed positions of
@@ -1234,6 +1238,137 @@ and option is listed in [UCI.md](UCI.md).
   `quick_bench`: `QUICK_POSITIONS`, the seven positions of the bench
   before queued task 2, at `QUICK_DEPTH` (4). `bench_positions` runs the
   same workload over any list of positions.
+
+## Data tooling (`vyvrael-data`)
+
+The tool crate of milestone 8, a library (`vyvrael_data`) and a thin
+binary on the engine crate. It reads game collections and builds what
+the engine and its tools use from them; nothing it writes is committed.
+It uses no randomness: every selection it makes is deterministic, so the
+same input and arguments give the same output.
+
+- **Command line** (`cli.rs`): `cli::run(args, input, out, err)` returns
+  the exit status, 0, 1 for a command that could not be carried out and
+  2 for a command line that was not understood, as the engine's commands
+  do. A command given `-` for its input reads standard input, so that
+  Lichess's compressed files are piped in (`zstd -dc FILE |
+  vyvrael-data ...`).
+- **PGN** (`pgn.rs`): `parse_tag` reads a tag pair (`\"` and `\\`
+  escapes); `parse_movetext` reads the main line's moves in SAN, as
+  written (with their marks, `!`, `?`, `+`, `#`, which `find_san_move`
+  reads past), and the result, passing over comments (`{...}`, `;` to the
+  end of the line, where Lichess keeps `[%eval]` and `[%clk]`), escape
+  lines starting with `%`, variations, annotation glyphs and move numbers
+  (`12.`, `12...`, `12.e4`). An unclosed comment, a `}` that closes none,
+  unbalanced or too deep variations, a null move (`--`), a token or
+  comment over its limit (`MAX_TOKEN`, `MAX_COMMENT`,
+  `MAX_VARIATION_DEPTH`), or a move or variation after the result is an
+  error for that game; white space and comments after the result are not.
+- **Games** (`games.rs`): `GameReader` reads a PGN file as a stream, one
+  game in memory at a time. A game is its tag lines and the movetext up to
+  the next tag line outside a comment, or up to a blank line after its
+  result (so games without tags are told apart too); a comment may hold
+  blank lines and a line starting with `[`. Whether a comment is open is
+  followed on the raw bytes of every line, readable or not, so a damaged
+  game still ends where it should. A game that cannot be read (not UTF-8,
+  a line or game over `MAX_LINE` or `MAX_GAME`, a bad tag or movetext) is
+  returned as `Skipped`, with the number of the line it starts on and the
+  reason, and reading goes on at the next game. `Game::replay(max_plies)` plays the main line
+  out from the start position (or a `SetUp` game's `FEN`) with
+  `find_san_move`, giving each position and the move played from it; a
+  move that is not exactly one legal move is an error at its ply, and
+  moves beyond `max_plies` are not looked at.
+- **Filters** (`filter.rs`): `Filter::check` keeps a game by its tags
+  alone, before any move is played out: rated (`Event` starting `Rated `)
+  standard chess from the start position, finished (`1-0`, `0-1` or
+  `1/2-1/2`) normally or on time, both players rated at least `min_elo`,
+  at one of the `speeds` and, unless `include_bots`, no player titled
+  `BOT`. The speed follows Lichess's rule: base time plus 40 times the
+  increment, under 30 seconds ultrabullet, 3 minutes bullet, 8 blitz, 25
+  rapid, else classical; `-` is correspondence. A game whose result after
+  its moves is not its `Result` tag's is turned down too. A missing or
+  unreadable `Result`, `Termination`, `Event`, `WhiteElo`, `BlackElo` or
+  `TimeControl` tag turns the game down (a missing `Variant` counts as
+  standard), with the first `Rejection` that applies. The
+  default is the book's (decision 4 of milestone 8): 2000, blitz, rapid
+  and classical, no bots.
+- **Arguments** (`args.rs`): `Parsed::read` takes positional arguments,
+  flags with a value and switches in any order, and refuses an unknown
+  flag, one given twice or one without its value; `Parsed::filter` makes
+  the game filter from `--min-elo`, `--speed` and `--include-bots`;
+  `args::open` opens a file, or standard input for `-`.
+- **`pgn-check`** (`check.rs`): reads every game, filters it when a filter
+  flag is given, plays it out (to `--max-ply` plies when given, else to its
+  end), and prints how many games
+  there were, how many were skipped, filtered out or could not be played
+  out (each by reason) and how many were played out, with their plies.
+  It is the first look at a file, and the way to try a filter on a slice
+  before building from it.
+- **Polyglot's table** (`random64.rs`): `RANDOM64`, the 781 fixed numbers
+  every Polyglot book hashes positions with (768 for the pieces, 4 for
+  the castling rights, 8 for the en passant files, 1 for White to move).
+  Constants, not randomness; their source and licence are in
+  [DEPENDENCIES.md](DEPENDENCIES.md).
+- **Polyglot keys** (`polyglot.rs`): `polyglot::key` gives the key a
+  Polyglot book finds a position by. It is not the engine's own hash: each
+  piece adds `RANDOM64[64 * kind + 8 * rank + file]` with Polyglot's order
+  of kinds (black pawn 0, white pawn 1, ... white king 11), each castling
+  right its number, White to move the last; the en passant file counts
+  only when a pawn of the side to move stands beside the pawn that just
+  made the double push, whether or not the capture would be legal (the
+  engine's hash wants a legal one, so its rule must not be reused here).
+  `encode_move` writes a move in Polyglot's 16 bits (destination, origin,
+  promotion piece), castling as the king taking its own rook (`e1h1`);
+  `decode_move` finds the legal move a number stands for. An `Entry` is
+  16 bytes, big-endian: key, move, weight, learn. `read_book` refuses a
+  file that is not a whole number of entries, `write_book` writes them in
+  the order given, and `entries_for` finds a position's entries in a
+  sorted book by binary search. `vyvrael-data book-probe <book> [FEN]`
+  lists them, each with its SAN, UCI move, weight and share.
+- **Manifests** (`manifest.rs`): each output gets `<output>.manifest.txt`
+  beside it, plain `name: value` lines in a fixed order: the tool and the
+  engine version, the command and its arguments, every parameter in
+  effect (defaults included), the input and the bytes read from it
+  (`Counting` counts them, from a pipe too), the counts of what was kept
+  and why the rest was not, and what was written. No time or machine
+  name, so the same input and arguments give the same manifest. Outputs
+  and manifests are never committed (`/books/`, `/data/`, `*.epd` and
+  `*.manifest.txt` are ignored); a document quotes the manifest instead.
+- **Books** (`book.rs`, `vyvrael-data book`): `book::build` plays each
+  game the filter keeps out to `max_plies` (20) and counts, for each
+  move of each position (by Polyglot key and move), the wins, draws and
+  losses of the side that played it, in a `BTreeMap`, whose order is
+  fixed. A move played in fewer than `min_games` games (5) is left out;
+  the rest weigh 2 x wins + draws, as PolyGlot's own `make-book` weighs
+  them, scaled within their position to 16 bits when the heaviest is
+  over 65,535 (ratios kept), and a move that weighs 0 (it only lost) is
+  left out. Entries are written sorted by key, then weight (heaviest
+  first), then move, so the same games and arguments give the same book,
+  byte for byte. `max_games` stops after that many games used, for a
+  trial; `max_entries` (30,000,000) makes a file too large for the
+  machine fail instead of being pruned in silence. Nothing is random.
+- **Opening positions** (`openings.rs`, `vyvrael-data openings`): the
+  different positions the games the filter keeps reach after `--ply`
+  plies, counted and written as EPD with `c0 "<count> games"`, the most
+  common first and ties in the order of their text, those reached by at
+  least `--min-count` games, at most `--limit`. An en passant square is
+  kept only where the capture is legal: the engine keeps the square after
+  every double push, so without that the same position reached by two
+  move orders would be two lines. A game that ends before the ply is
+  counted as too short. More than `--max-positions` (30,000,000) different
+  positions is a failure, as `book`'s `--max-entries` is, not a silent
+  cut.
+- **Puzzles** (`puzzles.rs`, `vyvrael-data puzzles`): reads the Lichess
+  puzzle CSV, finding its columns (`PuzzleId`, `FEN`, `Moves`, `Rating`,
+  `Themes`) by the header's names and reading quoted fields. Each puzzle
+  becomes an EPD record of the position after the opponent's first move,
+  with the solver's reply as `bm` (every mating move when it mates), the
+  `id`, and rating and themes in `c0`. A line with missing fields, a
+  rating that is not a number, a FEN or a move that cannot be read is
+  skipped and counted by reason; the filter (rating range, themes) and the
+  limit keep the file's order. With `--repair` the FEN is read as
+  `Position::from_fen_repaired` reads it, and the manifest counts the
+  puzzles repaired.
 
 ## How search, evaluation and UCI fit together
 
@@ -1252,10 +1387,11 @@ and send them as `info string` lines.
 
 Implemented in `src/rng.rs`.
 
-All randomness in the engine goes through one module, `rng`. The tool crates
-are stubs with no dependencies today; when they need randomness they will use
-this module through a dependency on the engine crate (or mirror it exactly if
-that dependency is ever undesirable). Tools may take a `--seed` argument,
+All randomness in the engine goes through one module, `rng`. A tool crate
+that needs randomness uses this module through its dependency on the engine
+crate (or mirrors it exactly if that dependency is ever undesirable).
+`vyvrael-data` depends on the engine but uses no randomness: every
+selection it makes is deterministic. Tools may take a `--seed` argument,
 which defaults to `DEFAULT_SEED`.
 
 - **Algorithm:** SplitMix64 (Steele, Lea and Flood, 2014; the reference
@@ -1318,7 +1454,8 @@ plays; such uses are non-deterministic by default (`Seed` 0), with a fixed
 | Magic-number search (`attacks::sliders`, test code; the engine uses the numbers it found, embedded in `attacks/magics.rs`) | implemented | No | `Rng::stream(DEFAULT_SEED, stream::MAGICS)`, stream 1, in the test that checks the embedded numbers | Any valid magic number gives exactly the same attack sets, so the choice cannot affect play. A fixed stream makes the tables identical in every run. |
 | Randomised test inputs (`attacks::sliders` tests: 20,000 random occupancies and squares) | implemented | No | `Rng::default()`, the default seed | The samples only choose which cases a test compares against the scanning reference; a fixed seed makes the test reproducible. |
 | Malformed UCI input (`tests/uci_robustness.rs`) | implemented | No | `Rng::default()`, the default seed; each of the eight streams of malformed lines, then each of the four streams of damaged sessions, then the one stream for the binary, gets a generator whose state is the next draw from it; the sessions fix a non-zero `Seed`, so what the strength options draw is the same on every run | The input only exercises the protocol loop; a fixed seed makes a failure replayable from its stream number. |
-| Generated input for the parsers (`tests/parser_fuzz.rs`) | implemented | No | `Rng::default()`, the default seed; each of the four tests takes a later draw from it as its generator's state | Test input only; a fixed seed means every run tries the same text and a failure can be reproduced. |
+| Generated input for the parsers (`tests/parser_fuzz.rs`) | implemented | No | `Rng::default()`, the default seed; each of the five tests takes a later draw from it as its generator's state | Test input only; a fixed seed means every run tries the same text and a failure can be reproduced. |
+| Generated games for the PGN reader (`tools/vyvrael-data/tests/pgn_fuzz.rs`) | implemented | No | `Rng::default()`, the default seed, in each of its two tests: random legal games, the comments and variations written around their moves, and the damage done to them | Test input only; a fixed seed makes every run read the same games. The tool itself uses no randomness. |
 | Seed of strength-affecting randomness (`uci::Engine`) | implemented | **Yes** | `rng::entropy_seed()` (1 to 2147483647) when the engine starts, at every `ucinewgame` while `Seed` is 0, and when `Seed` is set back to 0; or the `Seed` given. Logged with `info string` in reply to `uci`, at every `ucinewgame` and whenever `setoption` changes the seed | This seed decides weakened play and the `Variety` choice, which change how the engine plays, so by the project's rule it is not reproducible unless the user asks. Logging it keeps every run replayable. |
 | Weakened move choice (`search::weakened_move`, used when `UCI_LimitStrength` is on) | implemented | **Yes** | A generator handed in by the caller: the UCI layer's, from the seed above and `stream::STRENGTH` | The random error decides which move is played, so it changes playing strength by design. |
 | Varied opening move (`search::varied_move`, used when `Variety` is above 0, at full strength, in the first 12 full moves) | implemented | **Yes** | The same as weakened play: one draw from the UCI layer's `stream::STRENGTH` generator per `go` where it applies, giving the choice its own generator | It decides which of the checked moves is played, so it changes how the engine plays by design. With `Variety` 0 nothing is drawn. |

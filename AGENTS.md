@@ -21,13 +21,16 @@ Layout:
 - `src/lib.rs`, `src/main.rs`: the engine crate `vyvrael` (library + binary).
   It has no dependencies and must never depend on the tool crates. Under
   `src/`: `rng.rs` (the only source of randomness), `board/` (types, position,
-  FEN, Zobrist hashing, make/unmake, move parsing), `attacks/` (attack tables
-  per piece type), `movegen/` (move generation), `perft.rs` (perft node
+  FEN with an opt-in repair mode, Zobrist hashing, make/unmake, move parsing),
+  `attacks/` (attack tables per piece type), `movegen/` (move generation,
+  SAN reading and writing), `perft.rs` (perft node
   counting), `eval/` (static evaluation), `search/`, `uci/` (parsing, options,
   time, engine loop), `bench.rs` (a fixed search workload), `epd.rs` and `suite.rs` (EPD records, test suites) and `cli.rs` (the
   binary's other commands: `perft`, `eval`, `search`, `bench`, `suite`, `help`).
 - `tests/`: integration tests that use only the public API.
-- `tools/vyvrael-data`: data and database tooling (milestone 8).
+- `tools/vyvrael-data`: open data tooling (milestone 8), a library and CLI
+  on the engine crate: PGN reading (`pgn.rs`, `games.rs`), Lichess filters,
+  Polyglot keys and books, opening EPDs, the puzzle suite, manifests.
 - `tools/vyvrael-train`: NNUE training (milestone 9).
 - `scripts/`: the tool, opening-file and ladder-engine installer, the match and rating
   scripts (`linux/`, `windows/`), the SPRT recorder, `local.env.example`, and their tests.
@@ -53,12 +56,12 @@ Layout:
 | Evaluate or search a position | `cargo run --release -- eval [FEN]`; `cargo run --release -- search <depth> [--stats] [FEN]` |
 | Bench (node count and speed) | `cargo run --release -- bench [depth [threads [hash]]]` |
 | Profile the bench (Linux) | `cargo build --profile profiling`, then `perf record --call-graph dwarf target/profiling/vyvrael bench`; see `docs/TESTING.md`, "Profiling" |
-| Run an EPD test suite (a quick check, not a strength measure) | `cargo run --release -- suite <file> (--depth N \| --nodes N \| --movetime MS)` |
+| Run an EPD test suite (a quick check, not a strength measure) | `cargo run --release -- suite <file> (--depth N \| --nodes N \| --movetime MS) [--repair]` |
 | Run as a UCI engine; usage | `cargo run --release` (no arguments; see `docs/UCI.md`); `cargo run --release -- help` lists the other commands |
 | Run a match or a baseline round robin | Linux: `scripts/linux/match.sh sprt\|h2h\|gauntlet\|roundrobin ... --dry-run` first, see `--help`; Windows: `scripts/windows/match.ps1 sprt\|h2h\|gauntlet\|roundrobin ... -DryRun` first, see `-Help`; a fixed node count instead of the clock: `--nodes N` / `-Nodes N` (sprt and h2h) |
 | Record an SPRT result | `python3 scripts/record_sprt.py RUN.notes.txt --change "TEXT" --dry-run` first (`python` on Windows); see `docs/TESTING.md` |
 | Rate PGN files | Linux: `scripts/linux/rate.sh [options] FILE.pgn ...`, see `--help`; Windows: `scripts/windows/rate.ps1 [options] FILE.pgn ...`, see `-Help` |
-| Data tools; training | `cargo run --release -p vyvrael-data` (stub until milestone 8); `cargo run --release -p vyvrael-train` (stub until milestone 9) |
+| Data tools; training | `cargo run --release -p vyvrael-data -- help` (milestone 8); check a PGN file: `zstd -dc FILE.pgn.zst \| cargo run --release -p vyvrael-data -- pgn-check - [--max-ply N] [--min-elo N] [--speed LIST] [--include-bots]`; build a Polyglot book: `zstd -dc FILE.pgn.zst \| cargo run --release -p vyvrael-data -- book - --out books/BOOK.bin` (see `docs/DATA.md`); look a position up in one: `... -- book-probe BOOK.bin [FEN]`; opening positions: `... -- openings - --ply N --out FILE.epd`; a puzzle suite: `zstd -dc lichess_db_puzzle.csv.zst \| cargo run --release -p vyvrael-data -- puzzles - --out FILE.epd [--min-rating N] [--max-rating N] [--themes LIST] [--limit N] [--repair]`; `cargo run --release -p vyvrael-train` (stub until milestone 9) |
 
 Update this table in the same commit that adds or changes a command.
 
@@ -177,7 +180,8 @@ Milestones, in order, no skipping (details in `docs/ROADMAP.md`):
    the match and rating scripts (Cute Chess, Ordo); calibrate `UCI_Elo`.
 7. **Search heuristics:** move ordering, transposition table, null move,
    LMR. One feature per commit, each with an SPRT result.
-8. **Open data tooling:** Lichess PGN/puzzle/eval readers, opening EPDs.
+8. **Open data tooling:** Lichess PGN and puzzle readers, a Polyglot
+   book builder, opening EPDs (the eval reader comes with the tune tool).
 9. **NNUE:** datagen, `bullet` training, quantised incremental inference.
 10. **Tablebases (optional, ask first):** Syzygy probing.
 

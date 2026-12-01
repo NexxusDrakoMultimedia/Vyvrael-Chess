@@ -13,7 +13,7 @@
 //! The text comes from the in-house generator at its default seed, so every
 //! run tries the same inputs.
 
-use vyvrael::board::Position;
+use vyvrael::board::{FenError, Position};
 use vyvrael::movegen::{find_legal_move, legal_moves};
 use vyvrael::rng::{Rng, SEED_MAX};
 use vyvrael::search::{ELO_MAX, ELO_MIN, VARIETY_MAX};
@@ -202,6 +202,72 @@ fn the_fen_parser_takes_anything() {
         "only {accepted} damaged FENs were accepted"
     );
     assert!(refused > 10_000, "only {refused} damaged FENs were refused");
+}
+
+/// The repair mode never panics and agrees with strict parsing: what
+/// strict parsing accepts it gives back unchanged with no repairs; what it
+/// repairs strict parsing refused for a castling right or an en passant
+/// square only; what it gives back is consistent, read the same way by
+/// strict parsing, and needs no second repair; and what it refuses strict
+/// parsing refuses too.
+#[test]
+fn the_fen_repair_mode_agrees_with_strict_parsing() {
+    let mut generator = Generator::new(4);
+    let (mut same, mut repaired, mut refused) = (0, 0, 0);
+    for round in 0..30_000 {
+        let fen = generator.pick(&FENS);
+        let text = match round % 10 {
+            0 => {
+                let length = generator.below(90);
+                generator.noise(length)
+            }
+            // Stale state fields, the kind other tools write: castling
+            // rights and an en passant square that may not fit the board.
+            5 => {
+                let fields: Vec<&str> = fen.split(' ').collect();
+                let castling = generator.pick(&["KQkq", "K", "Qk", "kq", "KQ", "-", "q"]);
+                let en_passant = generator.pick(&["-", "e3", "d6", "a3", "h6", "c6", "f3"]);
+                format!(
+                    "{} {} {castling} {en_passant} {} {}",
+                    fields[0], fields[1], fields[4], fields[5]
+                )
+            }
+            _ => generator.damaged(fen, 3),
+        };
+        let strict = Position::from_fen(&text);
+        match (Position::from_fen_repaired(&text), strict) {
+            (Ok((position, repairs)), Ok(strict)) => {
+                same += 1;
+                assert!(repairs.is_empty(), "{text:?}: {repairs}");
+                assert_eq!(position, strict, "{text:?}");
+            }
+            (Ok((position, repairs)), Err(error)) => {
+                repaired += 1;
+                assert!(
+                    matches!(
+                        error,
+                        FenError::CastlingWithoutPieces | FenError::EnPassantImpossible
+                    ),
+                    "{text:?}: {error}"
+                );
+                assert!(!repairs.is_empty(), "{text:?}");
+                assert!(position.is_consistent(), "{text:?}");
+                let written = position.to_string();
+                assert_eq!(
+                    Position::from_fen(&written).as_ref(),
+                    Ok(&position),
+                    "{text:?}"
+                );
+                let again = Position::from_fen_repaired(&written).expect("a repaired FEN");
+                assert!(again.1.is_empty(), "{text:?}: repaired twice");
+            }
+            (Err(_), Ok(_)) => panic!("{text:?}: refused by the repair mode only"),
+            (Err(_), Err(_)) => refused += 1,
+        }
+    }
+    assert!(same > 2_000, "only {same} FENs were accepted as they were");
+    assert!(repaired > 1_000, "only {repaired} FENs were repaired");
+    assert!(refused > 10_000, "only {refused} FENs were refused");
 }
 
 /// Move text never panics, and whatever it is, the answer is a legal move
