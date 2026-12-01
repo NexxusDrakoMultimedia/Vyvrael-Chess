@@ -15,14 +15,6 @@ books, opening EPDs and tactical EPD suites from it (`cargo run --release
 -p vyvrael-data -- help`; see [docs/DATA.md](docs/DATA.md)), and
 `vyvrael-train` is the place of NNUE training (milestone 9).
 
-## AI disclosure: 0rwx level X
-
-This project is labelled **X** on the [0rwx scale](https://0rwx.com/)
-("AI made, I curate"). The code is written by AI coding agents and curated by
-the maintainer, who does not read every line. Trust therefore rests on the
-test suite, the documentation and a small-commit history. See
-[CONTRIBUTING.md](CONTRIBUTING.md) and [docs/TESTING.md](docs/TESTING.md).
-
 ## Status
 
 **Version 0.2.0: milestones 1 to 7 (board representation, move
@@ -144,6 +136,24 @@ each build in [docs/lichess-history.md](docs/lichess-history.md).
 - [docs/DATA.md](docs/DATA.md): datasets, books, tablebases, networks
 - [docs/NNUE.md](docs/NNUE.md): neural evaluation
 - [AGENTS.md](AGENTS.md): instructions for AI coding agents
+
+## Acknowledgement of Country
+
+Nexxus Drako Multimedia is created on the stolen lands of the Jagera and Turrbal peoples, in what is now called Brisbane. Sovereignty was never ceded. This always was, and always will be, Aboriginal land. I pay my respects to Jagera and Turrbal Elders past and present, to all Aboriginal and Torres Strait Islander peoples, and to Australian South Sea Islander peoples. Colonisation didn't end; it's ongoing, and I back First Nations-led fights for land back, treaty and truth-telling.
+
+## Queer by design
+
+Nexxus Drako Multimedia is queer-run and queer-made. Trans, nonbinary, intersex, asexual, aromantic, bi, pan, lesbian, gay and every other queer voice is welcome here, and actively backed. Not tolerated, backed. Transphobia, intersexphobia, homophobia, biphobia, acephobia and any other bigotry get you removed, no warnings and no debate. Trans rights are human rights.
+
+## AI usage disclosure
+
+This project follows the [0RWX](https://0rwx.com/) framework at level **EXECUTE (AI:X)**, which 0RWX calls AI made. Claude, by Anthropic (Claude Fable 5.2 and Claude Opus 5.5, working as coding agents in Claude Code), writes the code, the tests and the documentation; I set the direction, make the decisions, run the matches and curate the result, without reading every line.
+
+I'm not anti-AI, and I'm not pro-AI either. I'm pro choice: you get to decide what you're comfortable with, and this disclosure is here to help you do that. If generative AI really isn't your thing, that's fair, and this project probably isn't for you. And if you're bringing far-right politics along, this isn't the place for you either.
+
+Because nobody reads every line, trust rests on the test suite, the
+documentation and a history of small commits. See
+[CONTRIBUTING.md](CONTRIBUTING.md) and [docs/TESTING.md](docs/TESTING.md).
 
 ## Licence
 

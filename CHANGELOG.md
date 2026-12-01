@@ -108,6 +108,12 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   games and lichess-bot's matchmaking. The branding and the maintainer's
   open choices (time controls, variants, humans or bots) still come first.
   Decided by the maintainer on 2026-12-01; see `docs/LICHESS.md`.
+- **The README carries the studio's three statements**, as Nexxus Drako
+  Multimedia's design system words them: the Acknowledgement of Country,
+  Queer by design, and the AI usage disclosure in the 0RWX long form
+  (EXECUTE, AI:X, naming the Claude models that write the project), in
+  that order, before the licence. The disclosure replaces the earlier
+  "AI disclosure: 0rwx level X" section, whose point on trust it keeps.
 - **The Lichess bot can open from a book instead of `Variety`.**
   `docs/LICHESS.md`, "The opening book", says how to build a Polyglot
   book from a month of Lichess games with `vyvrael-data book`, copy it to
