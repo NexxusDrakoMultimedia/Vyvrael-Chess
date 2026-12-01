@@ -122,6 +122,17 @@ impl DeadlineCell {
     }
 }
 
+/// The deadline that applies: the earlier of `fixed` (from the limits) and
+/// the one in `cell`, if either is set.
+#[must_use]
+pub fn earlier_deadline(fixed: Option<Instant>, cell: Option<&DeadlineCell>) -> Option<Instant> {
+    let moved = cell.and_then(DeadlineCell::get);
+    match (fixed, moved) {
+        (Some(fixed), Some(moved)) => Some(fixed.min(moved)),
+        (fixed, moved) => fixed.or(moved),
+    }
+}
+
 impl Default for DeadlineCell {
     fn default() -> DeadlineCell {
         DeadlineCell::new()
@@ -142,6 +153,22 @@ mod tests {
         cell.set(None);
         assert_eq!(cell.get(), None);
         assert_eq!(DeadlineCell::default().get(), None);
+    }
+
+    #[test]
+    fn the_earlier_deadline_applies() {
+        let now = Instant::now();
+        let later = now + Duration::from_secs(1);
+        let cell = DeadlineCell::new();
+        assert_eq!(earlier_deadline(None, None), None);
+        assert_eq!(earlier_deadline(None, Some(&cell)), None);
+        assert_eq!(earlier_deadline(Some(later), Some(&cell)), Some(later));
+        cell.set(Some(now));
+        assert_eq!(earlier_deadline(None, Some(&cell)), Some(now));
+        assert_eq!(earlier_deadline(Some(later), Some(&cell)), Some(now));
+        cell.set(Some(later));
+        assert_eq!(earlier_deadline(Some(now), Some(&cell)), Some(now));
+        assert_eq!(earlier_deadline(Some(now), None), Some(now));
     }
 
     #[test]

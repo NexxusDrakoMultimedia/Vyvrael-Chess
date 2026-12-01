@@ -478,11 +478,7 @@ impl<'a> Search<'a> {
     /// The deadline that applies now: the earlier of the one in the limits
     /// and the one in the cell, if either is set.
     fn deadline(&self) -> Option<Instant> {
-        let moved = self.deadline_cell.and_then(DeadlineCell::get);
-        match (self.limits.deadline, moved) {
-            (Some(fixed), Some(moved)) => Some(fixed.min(moved)),
-            (fixed, moved) => fixed.or(moved),
-        }
+        super::earlier_deadline(self.limits.deadline, self.deadline_cell)
     }
 
     /// Searches `pos` by iterative deepening: depth 1, then 2, and so on,

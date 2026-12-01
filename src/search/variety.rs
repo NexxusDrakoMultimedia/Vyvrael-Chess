@@ -27,7 +27,7 @@
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
-use super::{Limits, Outcome, Search, is_mate_score};
+use super::{DeadlineCell, Limits, Outcome, Search, is_mate_score};
 use crate::board::{Move, Position};
 use crate::eval::{Evaluator, Score};
 use crate::movegen::legal_moves;
@@ -63,10 +63,9 @@ pub const fn variety_applies(pos: &Position, variety: u32) -> bool {
 /// not use.
 #[must_use]
 pub fn split_limits(limits: Limits, now: Instant) -> (Limits, Limits) {
-    let search_deadline = limits.deadline.map(|deadline| {
-        let left = deadline.saturating_duration_since(now);
-        now + left * 2 / 3
-    });
+    let search_deadline = limits
+        .deadline
+        .map(|deadline| split_deadline(deadline, now));
     let search_nodes = limits.nodes.map(|nodes| nodes * 2 / 3);
     let search = Limits {
         depth: limits.depth,
@@ -81,6 +80,15 @@ pub fn split_limits(limits: Limits, now: Instant) -> (Limits, Limits) {
         mate: None,
     };
     (search, check)
+}
+
+/// The ordinary search's part of a deadline when `Variety` applies: two
+/// thirds of the time from `now` to `deadline` (see [`split_limits`]). The
+/// checks keep the whole deadline.
+#[must_use]
+pub fn split_deadline(deadline: Instant, now: Instant) -> Instant {
+    let left = deadline.saturating_duration_since(now);
+    now + left * 2 / 3
 }
 
 /// What [`varied_move`] chose.
@@ -105,8 +113,10 @@ pub struct Varied {
 ///
 /// `history` holds the hashes of the positions before `pos`, as for
 /// [`Search::with_history`]. `limits` and `stop` bound the cheap scores and
-/// the checks (see [`split_limits`]); once one of them is reached no further
-/// move is checked, and the moves not checked are not played.
+/// the checks (see [`split_limits`]), with `deadline`, if given, a deadline
+/// another thread may set while they run (UCI `ponderhit`); once one of
+/// them is reached no further move is checked, and the moves not checked
+/// are not played.
 ///
 /// Returns `None`, so that the best move is played as it is, when there is
 /// no move, when `depth` is 0 or `variety` is 0, or when the best score is a
@@ -123,6 +133,7 @@ pub fn varied_move(
     variety: u32,
     limits: Limits,
     stop: &AtomicBool,
+    deadline: Option<&DeadlineCell>,
     rng: &mut Rng,
 ) -> Option<Varied> {
     let best_move = best.best_move?;
@@ -153,6 +164,9 @@ pub fn varied_move(
             .with_history(&keys)
             .with_limits(budget)
             .with_stop_flag(stop);
+        if let Some(cell) = deadline {
+            search = search.with_deadline_cell(cell);
+        }
         let score = -search.reply_value(&next, plies);
         *nodes += search.nodes();
         if search.was_stopped() {
@@ -262,6 +276,7 @@ mod tests {
             variety,
             Limits::NONE,
             &stop,
+            None,
             &mut rng,
         );
         (best, varied)
@@ -466,6 +481,7 @@ mod tests {
                 30,
                 Limits::NONE,
                 &stop,
+                None,
                 &mut rng,
             );
             let mut expected = crate::rng::test_stream(9);
@@ -492,6 +508,7 @@ mod tests {
                 100,
                 Limits::NONE,
                 &stop,
+                None,
                 &mut rng,
             )
             .unwrap();
@@ -510,9 +527,37 @@ mod tests {
             100,
             Limits::nodes(1),
             &free,
+            None,
             &mut rng,
         )
         .unwrap();
+        assert_eq!(varied.choices, 1);
+    }
+
+    /// A passed deadline in the cell (`ponderhit` with no time left) stops
+    /// the checks too, so the best move is played.
+    #[test]
+    fn a_passed_deadline_in_the_cell_stops_the_checks() {
+        let pos = Position::startpos();
+        let best = Search::new(&HandCrafted).fixed_depth(&pos, 3);
+        let free = AtomicBool::new(false);
+        let cell = DeadlineCell::new();
+        cell.set(Some(Instant::now()));
+        let mut rng = crate::rng::test_stream(1);
+        let varied = varied_move(
+            &pos,
+            &[],
+            &HandCrafted,
+            &best,
+            3,
+            100,
+            Limits::NONE,
+            &free,
+            Some(&cell),
+            &mut rng,
+        )
+        .unwrap();
+        assert_eq!(Some(varied.best_move), best.best_move);
         assert_eq!(varied.choices, 1);
     }
 
@@ -529,6 +574,10 @@ mod tests {
         assert_eq!(search.depth, Some(5));
         assert_eq!(search.nodes, Some(6_000));
         assert_eq!(search.deadline, Some(now + Duration::from_millis(600)));
+        assert_eq!(
+            Some(split_deadline(limits.deadline.unwrap(), now)),
+            search.deadline
+        );
         assert_eq!(check.depth, None);
         assert_eq!(check.nodes, Some(3_000));
         assert_eq!(check.deadline, limits.deadline);

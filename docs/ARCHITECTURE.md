@@ -753,7 +753,10 @@ check extensions. Each was added on its own and accepted by an SPRT.
   was made in one `AtomicU64` (`u64::MAX` for none), so it needs no lock.
   It is how a search started without a clock is given one later (UCI
   `ponderhit`). A search with no cell, or with one never set, visits the
-  same nodes as before.
+  same nodes as before. The weakened search (`weakened_move`) and the
+  checks of `Variety` (`varied_move`) take the same cell, so a deadline
+  set later reaches them too; `split_deadline` is the ordinary search's
+  two thirds of a deadline when `Variety` applies.
   - The node limit is exact: the search stops at the first node beyond it.
     The flag and the clock are read once every 1,024 nodes, because reading
     them at every node would cost more than the search.

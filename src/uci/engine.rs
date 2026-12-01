@@ -490,6 +490,7 @@ impl Engine {
                                 variety,
                                 check_limits,
                                 &stop,
+                                None,
                                 &mut rng,
                             );
                             match (varied, outcome.best_move) {
@@ -541,6 +542,7 @@ impl Engine {
                         weakening,
                         limits,
                         &stop,
+                        None,
                         &mut rng,
                     );
                     send(
@@ -981,6 +983,7 @@ mod tests {
                 Weakening::for_elo(crate::search::ELO_DEFAULT),
                 Limits::NONE,
                 &stop,
+                None,
                 &mut rng,
             );
             let lines = weakened(seed, &[GO]);

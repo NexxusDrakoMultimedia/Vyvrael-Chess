@@ -22,7 +22,9 @@ use std::time::Instant;
 
 use super::negamax::FIRST_DEPTH_CHECK_INTERVAL;
 use super::ordering::{Killers, table_move_first};
-use super::{DRAW, Limits, Outcome, Search, is_mate_score, mated_in};
+use super::{
+    DRAW, DeadlineCell, Limits, Outcome, Search, earlier_deadline, is_mate_score, mated_in,
+};
 use crate::board::Position;
 use crate::eval::{Evaluator, Score};
 use crate::movegen::{legal_moves, pseudo_legal_moves};
@@ -237,13 +239,16 @@ pub struct Weakened {
 /// with the static evaluation of the position as its score; either way
 /// `depth` is 0, since not every move was looked at. `limits` (node limit
 /// and deadline, shared by all moves and passes; the depth limit is
-/// ignored) and `stop` apply in full to the later passes.
+/// ignored) and `stop` apply in full to the later passes. `deadline`, if
+/// given, is a deadline another thread may set while the passes run (UCI
+/// `ponderhit`); the earlier of it and the limits' deadline applies.
 ///
 /// One error is drawn per root move before any searching, in move order,
 /// so the random errors are a function of the position and the generator's
 /// state alone. Which pass they are applied to depends on the limits;
 /// with a depth or node limit that is reproducible, with a clock it
 /// is not.
+#[allow(clippy::too_many_arguments)]
 pub fn weakened_move(
     pos: &Position,
     history: &[u64],
@@ -251,6 +256,7 @@ pub fn weakened_move(
     weakening: Weakening,
     limits: Limits,
     stop: &AtomicBool,
+    deadline: Option<&DeadlineCell>,
     rng: &mut Rng,
 ) -> Weakened {
     let moves = legal_moves(pos);
@@ -288,6 +294,9 @@ pub fn weakened_move(
                 .with_history(&keys)
                 .with_limits(budget)
                 .with_stop_flag(stop);
+            if let Some(cell) = deadline {
+                search = search.with_deadline_cell(cell);
+            }
             if depth == 1 {
                 search = search.with_first_depth_rule();
             }
@@ -306,7 +315,8 @@ pub fn weakened_move(
                 && pass.len() < moves.len()
                 && before / FIRST_DEPTH_CHECK_INTERVAL != nodes / FIRST_DEPTH_CHECK_INTERVAL
                 && (stop.load(Ordering::Relaxed)
-                    || limits.deadline.is_some_and(|at| Instant::now() >= at))
+                    || earlier_deadline(limits.deadline, deadline)
+                        .is_some_and(|at| Instant::now() >= at))
             {
                 break;
             }
@@ -406,6 +416,7 @@ mod tests {
             weakening,
             Limits::NONE,
             &stop,
+            None,
             &mut rng,
         )
     }
@@ -562,6 +573,7 @@ mod tests {
                 noisy,
                 Limits::NONE,
                 &stop,
+                None,
                 &mut rng,
             );
             let mut expected = crate::rng::test_stream(7);
@@ -607,6 +619,7 @@ mod tests {
             exact(2),
             Limits::NONE,
             &stop,
+            None,
             &mut rng,
         );
         assert_eq!(weak.outcome.score, DRAW);
@@ -633,6 +646,7 @@ mod tests {
             weakening,
             limits,
             &stop,
+            None,
             &mut rng,
         )
     }
@@ -789,6 +803,40 @@ mod tests {
             assert_eq!(late.depth, 1);
             let stopped = limited(HANGING_QUEEN, noisy, Limits::NONE, true, seed);
             assert_eq!(stopped.outcome, reference.outcome, "seed {seed}");
+        }
+    }
+
+    /// A passed deadline in the cell (`ponderhit` with no time left) cuts
+    /// the passes as one in the limits does: the choice is the one-ply
+    /// choice for the same seed.
+    #[test]
+    fn a_passed_deadline_in_the_cell_cuts_the_passes() {
+        let noisy = Weakening {
+            depth: 3,
+            noise: 100,
+        };
+        let one_ply = Weakening {
+            depth: 1,
+            noise: 100,
+        };
+        let cell = DeadlineCell::new();
+        cell.set(Some(Instant::now()));
+        for seed in 0..5 {
+            let reference = limited(HANGING_QUEEN, one_ply, Limits::NONE, false, seed);
+            let stop = AtomicBool::new(false);
+            let mut rng = crate::rng::test_stream(u64::from(seed));
+            let late = weakened_move(
+                &fen(HANGING_QUEEN),
+                &[],
+                &HandCrafted,
+                noisy,
+                Limits::NONE,
+                &stop,
+                Some(&cell),
+                &mut rng,
+            );
+            assert_eq!(late.outcome, reference.outcome, "seed {seed}");
+            assert_eq!(late.depth, 1);
         }
     }
 

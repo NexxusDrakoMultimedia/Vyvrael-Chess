@@ -1554,11 +1554,11 @@ a ponder miss, and counting the time from `go` or adding to it at a
 ponder hit (both would change strength and need an SPRT).
 
 - [x] Plan the chunks (this checklist).
-- [ ] `feat(search)`: a deadline that can be set while a search runs
+- [x] `feat(search)`: a deadline that can be set while a search runs
   (`DeadlineCell` in `limits.rs`, `Search::with_deadline_cell`); with no
   cell nothing changes. The `iterate` stop rule is left alone (KI-16 is
   being fixed on a branch of its own).
-- [ ] `feat(search)`: the weakened search and the `Variety` checks read
+- [x] `feat(search)`: the weakened search and the `Variety` checks read
   the same deadline (`split_deadline` factored out of `split_limits`).
 - [ ] `refactor(uci)`: the answer to an infinite search held by a shared
   flag, so that it can be released while the search runs.
