@@ -1479,7 +1479,16 @@ before any item is built):
   move from the table almost every position is reduced (`687d9ed`).
   SPRT [0, 5] at 100,000 nodes a move: H1 accepted, +20.1 +/- 10.7 Elo in 2,887 games (run `e1633397666a`). The search
   needs no more time a node, so the gain should hold at a clock.
-- [ ] Item 12, check extensions.
+- [ ] Item 12, check extensions. Built 2026-12-01 (`check_extension`:
+  one ply for a position in check, on entry before the horizon test,
+  not restricted): bench 5,248,883 nodes from 4,873,072, the bench about
+  10% slower in time and 2% slower a node. Two pinned scores and three
+  lines change (position 3 +29 from +107, the queen against two pawns
+  +686 from +683, position 4 a ply longer), accepted by the maintainer.
+  Tests that need the search to stop at its depth (minimax, killers,
+  the repetition at three plies) run without the extension; the table
+  test checks that the table's move is worth the score, not that it is
+  the same move, since moves can tie. SPRT awaited.
 - [ ] The confirmation: the build with every kept item against `main`
   from before the pass, SPRT at 10+0.1, bounds [0, 5].
 - [ ] Docs drift pass, an independent review, the merge into `main`,

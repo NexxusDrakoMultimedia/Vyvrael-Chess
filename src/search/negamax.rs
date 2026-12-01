@@ -158,6 +158,13 @@ pub struct Search<'a> {
     /// How many positions were searched a ply shallower for it in this
     /// search. For the tests.
     iir_reductions: u64,
+    /// Whether a position in check is searched a ply deeper (check
+    /// extensions). Always true outside the tests, which compare the
+    /// search with and without it.
+    check_extensions: bool,
+    /// How many positions were searched a ply deeper for it in this
+    /// search. For the tests.
+    extended: u64,
 }
 
 /// Counts of null-move pruning in one search.
@@ -336,6 +343,8 @@ impl<'a> Search<'a> {
             aspiration_researches: 0,
             iir: true,
             iir_reductions: 0,
+            check_extensions: true,
+            extended: 0,
         }
     }
 
@@ -567,6 +576,7 @@ impl<'a> Search<'a> {
         self.aspiration_researches = 0;
         self.futile = 0;
         self.iir_reductions = 0;
+        self.extended = 0;
     }
 
     /// What the current or most recent search has counted: cutoffs, how
@@ -829,6 +839,10 @@ impl<'a> Search<'a> {
             self.nodes += 1;
             return DRAW;
         }
+        // Check extensions: a position in check is searched a ply deeper
+        // (see `check_extension`), so it is never left to the quiescence
+        // search from here.
+        let depth = depth + self.check_extension(pos);
         if depth == 0 || ply >= MAX_PLY {
             // Out of depth: do not evaluate in the middle of an exchange.
             return self.quiesce(pos, ply, alpha, beta);
@@ -986,6 +1000,27 @@ impl<'a> Search<'a> {
 }
 
 impl Search<'_> {
+    /// Check extensions: how many plies deeper to search `pos`. One if
+    /// the side to move is in check, none otherwise.
+    ///
+    /// A check leaves few replies and often starts something forcing: a
+    /// mating attack, or a combination that wins material. Searched to
+    /// the usual depth, the line would end a ply short of its point, and a
+    /// position in check at the horizon would be left to the quiescence
+    /// search, which looks at nothing quiet after the evasion. A position
+    /// in check is cheap to search a ply deeper, having few moves. The
+    /// extension always ends: along a run of checks the side giving them
+    /// still loses a ply every two plies, and the search stops at
+    /// [`MAX_PLY`] and at a repetition in any case.
+    fn check_extension(&mut self, pos: &Position) -> u32 {
+        if self.check_extensions && pos.in_check() {
+            self.extended += 1;
+            1
+        } else {
+            0
+        }
+    }
+
     /// Internal iterative reduction: how many plies less deep to search a
     /// position at `depth` whose table entry gave `table_move`. One ply if
     /// a table is lent, it knows no move for the position, and the depth
@@ -1421,6 +1456,14 @@ mod tests {
         Search::new(&HandCrafted).fixed_depth(&fen(text), depth)
     }
 
+    /// As [`search`], without check extensions: for the tests that need
+    /// the search to stop at the depth given.
+    fn unextended(text: &str, depth: u32) -> Outcome {
+        let mut searcher = Search::new(&HandCrafted);
+        searcher.check_extensions = false;
+        searcher.fixed_depth(&fen(text), depth)
+    }
+
     fn best(text: &str, depth: u32) -> String {
         search(text, depth)
             .best_move
@@ -1502,7 +1545,10 @@ mod tests {
                 let mut minimax_nodes = 0;
                 let expected = minimax(&mut pos, depth, 0, &mut minimax_nodes);
 
+                // Check extensions search deeper than minimax does, which
+                // is not pruning: they are compared with it switched off.
                 let mut searcher = Search::new(&HandCrafted);
+                searcher.check_extensions = false;
                 let outcome = searcher.fixed_depth(&pos, depth);
                 assert_eq!(outcome.score, expected, "{text} depth {depth}");
                 assert!(searcher.nodes() <= minimax_nodes, "{text} depth {depth}");
@@ -1672,7 +1718,9 @@ mod tests {
             for depth in 1..=deepest {
                 let outcome = search(text, depth);
                 assert_eq!(outcome.pv.first().copied(), outcome.best_move, "{text}");
-                assert!(outcome.pv.len() <= depth as usize, "{text} depth {depth}");
+                // At least the depth; longer where a check was extended.
+                let plies = outcome.pv.len();
+                assert!(plies >= depth as usize, "{text} depth {depth}");
 
                 let mut pos = fen(text);
                 for mv in &outcome.pv {
@@ -1680,11 +1728,10 @@ mod tests {
                     let _undo = pos.make_move(*mv);
                 }
                 // These positions have no mate or draw within these depths, so
-                // the line runs the full depth and ends in a position whose
+                // the line runs to the horizon and ends in a position whose
                 // quiescence value, seen from the root side, is the score.
-                assert_eq!(outcome.pv.len(), depth as usize, "{text} depth {depth}");
-                let from_root_side = if depth % 2 == 0 { 1 } else { -1 };
-                let leaf = quiet_value(&pos, depth as usize) * from_root_side;
+                let from_root_side = if plies.is_multiple_of(2) { 1 } else { -1 };
+                let leaf = quiet_value(&pos, plies) * from_root_side;
                 assert_eq!(leaf, outcome.score, "{text} depth {depth}");
             }
         }
@@ -1761,8 +1808,11 @@ mod tests {
         }
         assert_eq!(pos.hash(), root.hash(), "four plies return to the root");
 
-        // Three plies do not reach the repetition: White is simply lost.
-        assert!(search(text, 3).score < -300);
+        // Without check extensions three plies do not reach the
+        // repetition: White is simply lost. With them each of the two
+        // checks is searched a ply deeper, and three plies reach it.
+        assert!(unextended(text, 3).score < -300);
+        assert_eq!(search(text, 3).score, DRAW);
         // Four do, and the draw is the best White can get.
         let mut searcher = Search::new(&HandCrafted).with_history(&[1, 2, 3]);
         let outcome = searcher.fixed_depth(&root, 4);
@@ -1778,7 +1828,7 @@ mod tests {
         // is the one after Qe8+, one ply down, which only the hashes
         // recorded inside the tree can show. It comes back at ply 5.
         let text = "6k1/6p1/8/8/8/7K/1r2Q3/q7 w - - 0 1";
-        assert!(search(text, 4).score < -300);
+        assert!(unextended(text, 4).score < -300);
         let outcome = search(text, 5);
         assert_eq!(outcome.score, DRAW);
         let line: Vec<String> = outcome.pv.iter().map(ToString::to_string).collect();
@@ -2536,6 +2586,9 @@ mod tests {
     #[test]
     fn killers_are_quiet_moves_kept_for_one_search() {
         let mut searcher = Search::new(&HandCrafted);
+        // Without check extensions, which would carry the main search past
+        // ply 4 after a check.
+        searcher.check_extensions = false;
         searcher.fixed_depth(&fen(crate::board::START_FEN), 5);
         // Nothing cuts off at the root, and below ply 4 there is only
         // quiescence search, which keeps none.
@@ -3167,6 +3220,104 @@ mod tests {
         }
     }
 
+    /// Each condition of the check extension.
+    #[test]
+    fn a_position_in_check_is_searched_a_ply_deeper() {
+        let checked = fen("4r1k1/8/8/8/8/8/8/R2QK3 w - - 0 1");
+        let quiet = fen(crate::board::START_FEN);
+        assert!(checked.in_check() && !quiet.in_check());
+        let mut searcher = Search::new(&HandCrafted);
+        assert_eq!(searcher.check_extension(&checked), 1);
+        assert_eq!(searcher.check_extension(&quiet), 0);
+        assert_eq!(searcher.extended, 1);
+        // Switched off.
+        searcher.check_extensions = false;
+        assert_eq!(searcher.check_extension(&checked), 0);
+        assert_eq!(searcher.extended, 1);
+    }
+
+    /// A position in check at the horizon is searched by the main search,
+    /// not left to the quiescence search: with the extension it is one
+    /// node of the main search and every other node is the quiescence
+    /// search's (none of the evasions gives check); without it every node
+    /// is the quiescence search's.
+    #[test]
+    fn a_position_in_check_at_the_horizon_is_searched() {
+        let checked = fen("4r1k1/8/8/8/8/8/8/R2QK3 w - - 0 1");
+        let [with, without] = [true, false].map(|extend| {
+            let mut searcher = Search::new(&HandCrafted);
+            searcher.check_extensions = extend;
+            let score = searcher.negamax(&checked, 0, 1, -INFINITY, INFINITY);
+            let stats = searcher.stats();
+            (
+                score,
+                searcher.nodes(),
+                stats.quiescence_nodes,
+                searcher.extended,
+            )
+        });
+        assert_eq!((with.3, without.3), (1, 0));
+        assert_eq!(with.1, with.2 + 1);
+        assert_eq!(without.1, without.2);
+        // White is a queen and a rook up whichever way: not a mate score.
+        assert!(with.0 > 300 && !crate::search::is_mate_score(with.0));
+    }
+
+    /// A fixed-depth search with and without check extensions: the
+    /// outcome, the nodes and the positions extended.
+    fn with_and_without_extensions(text: &str, depth: u32) -> [(Outcome, u64, u64); 2] {
+        [true, false].map(|extend| {
+            let mut searcher = Search::new(&HandCrafted);
+            searcher.check_extensions = extend;
+            let outcome = searcher.fixed_depth(&fen(text), depth);
+            (outcome, searcher.nodes(), searcher.extended)
+        })
+    }
+
+    /// Positions in check are extended in ordinary searches, and none
+    /// without the extension.
+    #[test]
+    fn check_extensions_extend_positions_in_check() {
+        for (text, depth) in [
+            (crate::board::START_FEN, 5),
+            (KIWIPETE, 4),
+            (ROOK_ENDGAME, 6),
+            (
+                "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10",
+                4,
+            ),
+        ] {
+            let [(with, _, extended), (without, _, none)] =
+                with_and_without_extensions(text, depth);
+            assert_eq!(none, 0, "{text}");
+            assert!(extended > 0, "{text}");
+            assert!(with.best_move.is_some() && without.best_move.is_some());
+        }
+    }
+
+    /// Every mate found without check extensions is found with them, and
+    /// none longer: a line of checks is only searched deeper.
+    #[test]
+    fn check_extensions_lose_no_mate() {
+        for (text, depth) in [
+            ("7k/8/8/8/8/8/R7/1R4K1 w - - 0 1", 5),
+            ("7k/1R6/8/8/8/8/R7/6K1 b - - 0 1", 4),
+            ("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", 3),
+            ("3q2k1/5ppp/8/8/Q7/8/6K1/4R3 w - - 0 1", 5),
+        ] {
+            let [(with, _, _), (without, _, _)] = with_and_without_extensions(text, depth);
+            assert!(crate::search::is_mate_score(without.score), "{text}");
+            assert!(crate::search::is_mate_score(with.score), "{text}");
+            assert!(
+                with.score.signum() == without.score.signum()
+                    && with.score.abs() >= without.score.abs(),
+                "{text}: {} with, {} without",
+                with.score,
+                without.score
+            );
+        }
+    }
+
     /// With root moves named, the search answers with the best of them
     /// and its value, looks at no other, and leaves the root out of the
     /// table.
@@ -3359,15 +3510,22 @@ mod tests {
     }
 
     /// A search with a table and one without, each iterating to `depth`.
-    /// Both are exact searches, without null moves, reductions and reverse
-    /// futility pruning: only of an exact search can it be asked that a table changes no answer.
+    /// Both are exact searches, without null moves, reductions, reverse
+    /// futility pruning and internal iterative reduction (which reduces
+    /// only with a table, so the two would not search alike): only of an
+    /// exact search can it be asked that a table changes no answer.
     fn with_and_without_a_table(text: &str, depth: u32) -> ((Outcome, u64), (Outcome, u64)) {
         let pos = fen(text);
         let mut table = TranspositionTable::new(1).unwrap();
         let mut helped = Search::new(&HandCrafted)
             .with_limits(Limits::depth(depth))
             .with_table(&mut table);
-        (helped.null_moves, helped.reductions, helped.futility) = (false, false, false);
+        (
+            helped.null_moves,
+            helped.reductions,
+            helped.futility,
+            helped.iir,
+        ) = (false, false, false, false);
         let with = (helped.iterate(&pos, &mut |_| {}), helped.nodes());
         let mut plain = Search::new(&HandCrafted).with_limits(Limits::depth(depth));
         (plain.null_moves, plain.reductions, plain.futility) = (false, false, false);
@@ -3375,8 +3533,13 @@ mod tests {
         (with, without)
     }
 
-    /// The table saves work and changes no answer: the same score and the
-    /// same first move as the search without it, in fewer positions.
+    /// The table saves work and changes no answer: the same score as the
+    /// search without it, in fewer positions, and a move worth that score.
+    /// Not always the same move: where several are equally good, the move
+    /// the table tries first can make another of them the first found (in
+    /// the queen against two pawns ten moves are worth 695 at depth 5
+    /// with check extensions). So the table's move is searched again
+    /// without a table, and must be worth exactly the score.
     #[test]
     fn a_table_saves_work_and_changes_no_answer() {
         for (text, depth) in [
@@ -3391,7 +3554,14 @@ mod tests {
         ] {
             let ((with, fewer), (without, nodes)) = with_and_without_a_table(text, depth);
             assert_eq!(with.score, without.score, "{text}");
-            assert_eq!(with.best_move, without.best_move, "{text}");
+            let best = with.best_move.unwrap();
+            let pos = fen(text);
+            let mut next = pos.clone();
+            let _undo = next.make_move(best);
+            let mut plain = Search::new(&HandCrafted).with_history(&[pos.hash()]);
+            (plain.null_moves, plain.reductions, plain.futility) = (false, false, false);
+            let worth = -plain.reply_value(&next, depth - 1);
+            assert_eq!(worth, without.score, "{text}: {best}");
             assert!(fewer < nodes, "{text}: {fewer} with, {nodes} without");
         }
     }

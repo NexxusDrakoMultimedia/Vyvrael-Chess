@@ -673,6 +673,22 @@ time, each accepted by an SPRT.
       to remember much leaves most positions without a move and so
       searches them shallower. On the bench at depth 8 a table of one
       slot visits two thirds of the nodes of the default 16 MiB.
+  - **Check extensions** (`check_extension` in `negamax.rs`, since the
+    small search items). A position whose side to move is in check is
+    searched a ply deeper. The extension is added on entry to the node,
+    before the test for the horizon, so a position in check is never
+    left to the quiescence search from the main search, and before the
+    table probe, so it is stored at the depth it was searched to.
+    - A check leaves few replies and often starts something forcing; at
+      the usual depth the line would end a ply short of its point, and
+      the quiescence search looks at nothing quiet after the evasion.
+    - It always ends: along a run of checks the side giving them still
+      loses a ply every two plies, and the search stops at `MAX_PLY` and
+      at a repetition in any case.
+    - It is not restricted (by the exchange value of the check, say):
+      with a queen or rook loose nearly every move can be a check, and
+      two pinned endings take four to five times the nodes. The bench
+      counts 5,248,883 nodes with it, from 4,873,072.
   - **Correctness is tested against plain minimax**, which has no pruning to
     get wrong: on nine positions, two or three plies deep, the two must return
     the same score, and the move alpha-beta names must lead to that score.

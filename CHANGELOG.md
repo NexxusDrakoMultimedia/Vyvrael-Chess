@@ -33,6 +33,15 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ### Changed
 
+- **Check extensions:** a position whose side to move is in check is
+  searched a ply deeper, so a line of checks no longer stops a ply short
+  and a position in check is never left to the quiescence search from
+  the main search. The bench counts 5,248,883 nodes, from 4,873,072, and
+  takes about 10% more time; the quick bench counts 22,887, from 20,290;
+  two pinned scores and three lines change (position 3 +29 from +107,
+  the queen against two pawns +686 from +683). SPRT at a fixed node
+  count against the search before it: see
+  `docs/testing/sprt-history.md`.
 - **Internal iterative reduction:** a position four or more plies from
   the horizon that the transposition table knows no move for is searched
   a ply shallower. The bench counts 4,873,072 nodes, from 6,413,409, and
