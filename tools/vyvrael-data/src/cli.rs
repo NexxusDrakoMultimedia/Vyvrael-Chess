@@ -14,6 +14,7 @@ use crate::check::check;
 use crate::manifest::{Counting, Manifest, path_for};
 use crate::openings::extract;
 use crate::polyglot::{decode_move, entries_for, read_book, write_book};
+use crate::puzzles::{self, PuzzleFilter};
 
 /// What `vyvrael-data help` prints.
 pub const USAGE: &str = "\
@@ -28,6 +29,10 @@ Usage:
                    [--limit N] [filter]
                                            the positions games reach after N
                                            plies, most common first
+  vyvrael-data puzzles <csv|-> --out FILE.epd [--min-rating N]
+                   [--max-rating N] [--themes LIST] [--limit N] [--repair]
+                                           a tactical EPD suite from the
+                                           Lichess puzzle database
   vyvrael-data book-probe <book.bin> [FEN]  the moves a Polyglot book gives
                                            for FEN (the start position if
                                            omitted; it may be unquoted)
@@ -55,6 +60,14 @@ most --limit of them.
 An en passant square is kept only where the capture is legal, so that a
 position reached by two move orders is one line. A manifest is written
 beside the file and printed.
+
+puzzles reads Lichess's puzzle CSV and writes one EPD record per puzzle: the
+position after the opponent's first move, the solver's reply as bm (every
+mating move when the reply mates), the puzzle's id, and its rating and
+themes in c0. --min-rating and --max-rating keep a range, --themes (names
+separated by commas) puzzles with any of them, --limit the first N kept;
+--repair reads FENs in the repair mode. A manifest is written beside the
+file and printed. The suite runs with: vyvrael suite FILE.epd --depth N
 
 pgn-check reads every game, plays each out (to N plies with --max-ply) and
 prints how many there were, how many were skipped, filtered out or could
@@ -109,6 +122,7 @@ pub fn run(
         Some("book") => run_book(&args[1..], input, out, err),
         Some("book-probe") => run_probe(&args[1..], out, err),
         Some("openings") => run_openings(&args[1..], input, out, err),
+        Some("puzzles") => run_puzzles(&args[1..], input, out, err),
         Some(other) => {
             writeln!(err, "vyvrael-data: unknown command `{other}`")?;
             write!(err, "{USAGE}")?;
@@ -280,7 +294,7 @@ fn run_book(
     manifest.set("games", report.games);
     set_counts(
         &mut manifest,
-        [
+        &[
             ("skipped", &report.skipped),
             ("filtered out", &report.filtered),
             ("not played out", &report.unplayable),
@@ -307,9 +321,9 @@ fn run_book(
 /// Adds the counts of a report to a manifest: each total, then each reason.
 fn set_counts(
     manifest: &mut Manifest,
-    counts: [(&str, &std::collections::BTreeMap<String, u64>); 3],
+    counts: &[(&str, &std::collections::BTreeMap<String, u64>)],
 ) {
-    for (name, by_reason) in counts {
+    for &(name, by_reason) in counts {
         manifest.set(name, by_reason.values().sum::<u64>());
         for (reason, count) in by_reason {
             manifest.set(&format!("{name}, {reason}"), count);
@@ -402,7 +416,7 @@ fn run_openings(
     manifest.set("games", report.games);
     set_counts(
         &mut manifest,
-        [
+        &[
             ("skipped", &report.skipped),
             ("filtered out", &report.filtered),
             ("not played out", &report.unplayable),
@@ -417,6 +431,133 @@ fn run_openings(
         writeln!(
             err,
             "vyvrael-data openings: cannot write {}: {problem}",
+            path_for(out_file).display()
+        )?;
+        return Ok(EXIT_FAILURE);
+    }
+    manifest.write(out)?;
+    Ok(EXIT_OK)
+}
+
+fn run_puzzles(
+    args: &[String],
+    input: &mut dyn BufRead,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> io::Result<u8> {
+    let with_value = [
+        "--out",
+        "--min-rating",
+        "--max-rating",
+        "--themes",
+        "--limit",
+    ];
+    let parsed = match Parsed::read(args, &with_value, &["--repair"]) {
+        Ok(parsed) => parsed,
+        Err(problem) => return usage(err, "puzzles", &problem),
+    };
+    let ([path], Some(out_path)) = (parsed.positional.as_slice(), parsed.value("--out")) else {
+        return usage(
+            err,
+            "puzzles",
+            "expected one CSV file (or -) and --out FILE.epd",
+        );
+    };
+    let optional = |name: &str| -> Result<Option<u64>, String> {
+        parsed
+            .value(name)
+            .map(|_| parsed.number(name, 0, 0))
+            .transpose()
+    };
+    let read = (|| -> Result<(PuzzleFilter, Option<u64>), String> {
+        let rating = |name: &str| -> Result<Option<u32>, String> {
+            optional(name)?
+                .map(|value| u32::try_from(value).map_err(|_| format!("{name} is too large")))
+                .transpose()
+        };
+        let filter = PuzzleFilter {
+            min_rating: rating("--min-rating")?,
+            max_rating: rating("--max-rating")?,
+            themes: parsed
+                .value("--themes")
+                .map(|list| list.split(',').map(str::to_owned).collect())
+                .unwrap_or_default(),
+            repair: parsed.switch("--repair"),
+        };
+        let limit = parsed
+            .value("--limit")
+            .map(|_| parsed.number("--limit", 1, 0))
+            .transpose()?;
+        Ok((filter, limit))
+    })();
+    let (filter, limit) = match read {
+        Ok(read) => read,
+        Err(problem) => return usage(err, "puzzles", &problem),
+    };
+    let mut reader = match args::open(path, input) {
+        Ok(reader) => Counting::new(reader),
+        Err(problem) => {
+            writeln!(err, "vyvrael-data puzzles: cannot read {path}: {problem}")?;
+            return Ok(EXIT_FAILURE);
+        }
+    };
+    let (records, report) = match puzzles::build(&mut reader, &filter, limit) {
+        Ok(built) => built,
+        Err(problem) => {
+            writeln!(
+                err,
+                "vyvrael-data puzzles: reading {path} failed: {problem}"
+            )?;
+            return Ok(EXIT_FAILURE);
+        }
+    };
+    let text: String = records
+        .iter()
+        .map(|record| record.to_epd() + "\n")
+        .collect();
+    let out_file = std::path::Path::new(out_path);
+    if let Err(problem) = std::fs::write(out_file, &text) {
+        writeln!(
+            err,
+            "vyvrael-data puzzles: cannot write {out_path}: {problem}"
+        )?;
+        return Ok(EXIT_FAILURE);
+    }
+    let mut manifest = Manifest::new("puzzles", args);
+    let shown = |value: Option<u32>| value.map_or("none".to_owned(), |value| value.to_string());
+    manifest.set("input", path);
+    manifest.set("input bytes", reader.count());
+    manifest.set("min rating", shown(filter.min_rating));
+    manifest.set("max rating", shown(filter.max_rating));
+    manifest.set(
+        "themes",
+        if filter.themes.is_empty() {
+            "any".to_owned()
+        } else {
+            filter.themes.join(",")
+        },
+    );
+    manifest.set("repair", filter.repair);
+    manifest.set(
+        "limit",
+        limit.map_or("none".to_owned(), |limit| limit.to_string()),
+    );
+    manifest.set("puzzles", report.rows);
+    set_counts(
+        &mut manifest,
+        &[
+            ("skipped", &report.skipped),
+            ("filtered out", &report.filtered),
+        ],
+    );
+    manifest.set("repaired", report.repaired);
+    manifest.set("records written", report.written);
+    manifest.set("output", out_path);
+    manifest.set("output bytes", text.len());
+    if let Err(problem) = manifest.write_beside(out_file) {
+        writeln!(
+            err,
+            "vyvrael-data puzzles: cannot write {}: {problem}",
             path_for(out_file).display()
         )?;
         return Ok(EXIT_FAILURE);
@@ -779,5 +920,66 @@ mod tests {
         ] {
             assert_eq!(run_with(bad, "").0, EXIT_USAGE, "{bad:?}");
         }
+    }
+
+    #[test]
+    fn puzzles_writes_a_suite_and_its_manifest() {
+        let csv = "PuzzleId,FEN,Moves,Rating,RatingDeviation,Popularity,NbPlays,Themes,GameUrl,OpeningTags\n\
+            aaaa1,6k1/1p3ppp/8/8/8/8/5PPP/R5K1 b - - 0 1,b7b6 a1a8,900,80,90,100,mate mateIn1,u,\n\
+            cccc3,4k3/8/8/2q5/8/8/8/3RK3 b - - 0 1,c5d5 d1d5 e8e7,1500,80,90,100,hangingPiece,u,\n";
+        let file = BookFile(
+            std::env::temp_dir().join(format!("vyvrael-data-{}-puzzles.epd", std::process::id())),
+        );
+        let path = file.0.to_str().unwrap();
+        let (status, out, err) = run_with(&["puzzles", "-", "--out", path], csv);
+        assert_eq!(status, EXIT_OK, "{err}");
+        let written = std::fs::read_to_string(&file.0).unwrap();
+        let manifest = std::fs::read_to_string(path_for(&file.0)).unwrap();
+        let _ = std::fs::remove_file(path_for(&file.0));
+        assert_eq!(written.lines().count(), 2);
+        assert!(written.starts_with("6k1/5ppp/1p6/8/8/8/5PPP/R5K1 w - - bm Ra8#; id \"aaaa1\";"));
+        assert_eq!(out, manifest);
+        for line in [
+            "command: puzzles",
+            "min rating: none",
+            "themes: any",
+            "repair: false",
+            "puzzles: 2",
+            "records written: 2",
+        ] {
+            assert!(
+                !manifest.lines().any(|known| known.starts_with(':')),
+                "{manifest}"
+            );
+            assert!(
+                manifest.lines().any(|known| known == line),
+                "{line}\n{manifest}"
+            );
+        }
+        // The suite the engine runs: both solved at depth 2.
+        let mut suite_out = Vec::new();
+        let result = vyvrael::suite::run(
+            &written,
+            vyvrael::suite::SuiteLimit::Depth(2),
+            &mut suite_out,
+        )
+        .unwrap();
+        assert_eq!((result.positions, result.solved), (2, 2));
+        let (_, _, _) = run_with(
+            &["puzzles", "-", "--out", path, "--min-rating", "1000"],
+            csv,
+        );
+        assert_eq!(std::fs::read_to_string(&file.0).unwrap().lines().count(), 1);
+        let _ = std::fs::remove_file(path_for(&file.0));
+        for bad in [
+            &["puzzles", "-"][..],
+            &["puzzles", "-", "--out", path, "--limit", "0"],
+            &["puzzles", "-", "--out", path, "--min-rating", "x"],
+        ] {
+            assert_eq!(run_with(bad, csv).0, EXIT_USAGE, "{bad:?}");
+        }
+        let (status, _, err) = run_with(&["puzzles", "-", "--out", path], "PuzzleId,FEN\n");
+        assert_eq!(status, EXIT_FAILURE);
+        assert!(err.contains("no Moves column"), "{err}");
     }
 }

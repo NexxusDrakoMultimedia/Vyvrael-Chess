@@ -102,6 +102,7 @@ Unit tests live next to the code in `#[cfg(test)]` modules.
 | `vyvrael-data` manifests | A manifest's lines in order (tool and engine versions, command, arguments, then lines as set, a name set again keeping its place with the new value), its file name beside the output, and the same text written there; a counting reader counts what a line read and what is read after it. |
 | `vyvrael-data` books | Weights from results for the side that played the move (e4 won, lost and drew for White: 3; for Black, c5 won: 2, e5 lost and drew: 1), entries sorted by key, the counts of games, positions, entries and moves; a casual game filtered out; a move played in too few games left out, and one that only lost (weight 0) left out. Thirty games give the same entries and report twice; a cap on the games used; too many moves to hold is an error. Weights over 16 bits scaled within their position, keeping the ratio (65,535 and half of it). `book` on the command line: the book and its manifest from standard input (the input's bytes, the parameters with their defaults, the counts, the output's bytes), the manifest printed as written, the book read back by `book-probe`, the same bytes and manifest a second time, too many moves a failure with advice, four bad command lines usage errors. Checked by hand once (2026-12-01, not a test: python-chess is not a dependency): a book of eight games, with both castlings and a promotion, built by `book` and read by python-chess 1.11.2, which lichess-bot reads books with; all 46 entries were legal moves of their positions, castling read as `e1g1`, the promotion as `b7a8q`, and only the moves that never scored were missing. |
 | `vyvrael-data` openings | Positions after two plies from seven games, most common first, with their counts in words (`1 game`, `2 games`) and no en passant square where no capture is legal; a game too short counted; a transposition (1. Nf3 d5 2. d4 and 1. d4 d5 2. Nf3) counted as one position; a minimum count, a limit, the start position at ply 0; an en passant square kept where the capture is legal; the same lines twice. `openings` on the command line: the EPD file (each line reading back as a record) and its manifest, a limit, four bad command lines usage errors. |
+| `vyvrael-data` puzzles | Eight puzzles written for the test in the database's columns: a back-rank mate, a position with four mating queen moves (all four in `bm`), a hanging queen (`bm Rxd5`), and lines skipped by reason (two bad FENs, an illegal opponent's move, an illegal solution, a rating that is not a number); each record reads back and its best moves are legal. A rating range, themes (any of them), a limit; the repair mode reading a puzzle with stale castling rights, whose quoted themes hold a comma; a header without a needed column refused; quoted CSV fields with doubled quotes. `puzzles` on the command line: the suite and its manifest (no empty name in it), the suite solved by `vyvrael::suite::run` at depth 2, a rating filter, three bad command lines usage errors, a missing column a failure. |
 
 Rows are added as modules land.
 
@@ -2419,11 +2420,30 @@ Suites are third-party files: they are never committed (git ignores
 their source, licence and date. The command takes a path, so they can
 live anywhere.
 
-## Tactical test suites (planned, milestone 8)
+## Tactical test suites from Lichess puzzles
 
-A tactical suite derived from the Lichess puzzle database will report the
-share of puzzles solved at a fixed depth or time, run with the `suite`
-command above. Details will be added with the tooling.
+`vyvrael-data puzzles` turns the Lichess puzzle database (a CSV file,
+`lichess_db_puzzle.csv.zst`; see [DATA.md](DATA.md)) into an EPD suite
+that the `suite` command above runs:
+
+```sh
+zstd -dc lichess_db_puzzle.csv.zst | cargo run --release -p vyvrael-data -- \
+  puzzles - --out data/puzzles-1500-2000.epd --min-rating 1500 --max-rating 2000 --limit 1000
+cargo run --release -- suite data/puzzles-1500-2000.epd --depth 8
+```
+
+- In the database a puzzle's `FEN` is the position before the opponent's
+  move, and `Moves` starts with that move. Each record is the position
+  after it, the solver's reply as `bm` (every move that mates, when the
+  reply mates: any mate solves it), the puzzle's `id`, and its rating and
+  themes in `c0`. Only the first move of the solution is asked for.
+- `--min-rating` and `--max-rating` keep a range of puzzle ratings,
+  `--themes` (names separated by commas) puzzles with any of them, and
+  `--limit` the first N kept, in the file's order: the same file and
+  arguments give the same suite. `--repair` reads FENs in the repair mode.
+- A manifest of how the suite was made is written beside it.
+- As with any suite, the share solved is a check of the search after a
+  change, not a measure of strength.
 
 ## Reproducible runs
 

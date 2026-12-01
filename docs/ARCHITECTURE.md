@@ -1346,6 +1346,15 @@ same input and arguments give the same output.
   every double push, so without that the same position reached by two
   move orders would be two lines. A game that ends before the ply is
   counted as too short.
+- **Puzzles** (`puzzles.rs`, `vyvrael-data puzzles`): reads the Lichess
+  puzzle CSV, finding its columns (`PuzzleId`, `FEN`, `Moves`, `Rating`,
+  `Themes`) by the header's names and reading quoted fields. Each puzzle
+  becomes an EPD record of the position after the opponent's first move,
+  with the solver's reply as `bm` (every mating move when it mates), the
+  `id`, and rating and themes in `c0`. A line with missing fields, a
+  rating that is not a number, a FEN or a move that cannot be read is
+  skipped and counted by reason; the filter (rating range, themes) and the
+  limit keep the file's order.
 
 ## How search, evaluation and UCI fit together
 

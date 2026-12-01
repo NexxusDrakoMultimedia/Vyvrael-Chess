@@ -19,4 +19,5 @@ pub mod manifest;
 pub mod openings;
 pub mod pgn;
 pub mod polyglot;
+pub mod puzzles;
 pub mod random64;

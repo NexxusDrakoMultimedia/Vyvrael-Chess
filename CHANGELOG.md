@@ -23,6 +23,11 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   of games, the most common first (`--min-count`, `--limit`, the filter
   flags), with a manifest beside the file; a position reached by two
   move orders is one line.
+- **`vyvrael-data puzzles <csv|-> --out FILE.epd`:** a tactical EPD suite
+  from the Lichess puzzle database, for `vyvrael suite`: the position
+  after the opponent's move, the solver's reply as `bm` (every mate when
+  it mates), the puzzle's id, rating and themes; filtered by rating range
+  and themes, limited, and written with a manifest.
 - **`vyvrael-data book-probe <book> [FEN]`:** the moves a Polyglot book
   gives for a position, each with its SAN, UCI move, weight and share.
 - **`vyvrael-data pgn-check`:** reads every game of a PGN file (or of
