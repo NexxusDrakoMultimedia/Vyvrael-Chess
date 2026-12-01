@@ -25,14 +25,14 @@ option name Move Overhead type spin default 30 min 0 max 5000
 option name UCI_ShowWDL type check default false
 option name SearchStats type check default false
 option name Clear Hash type button
-info string rng seed 1463767669 (system entropy)
+info string rng seed 2137594356 (system entropy)
 uciok
 position startpos moves e2e4 e7e5
 go depth 3
-info depth 1 seldepth 3 score cp 40 nodes 32 nps 1700000 hashfull 0 time 0 pv d2d4
-info depth 2 seldepth 7 score cp 3 nodes 173 nps 2506726 hashfull 0 time 0 pv d2d4 b8c6
-info depth 3 seldepth 7 score cp 37 nodes 1502 nps 3714847 hashfull 1 time 0 pv d2d4 d7d5 g1f3
-bestmove d2d4
+info depth 1 seldepth 3 score cp 40 nodes 32 nps 1777777 hashfull 0 time 0 pv d2d4
+info depth 2 seldepth 7 score cp 3 nodes 171 nps 2164556 hashfull 0 time 0 pv d2d4 b8c6
+info depth 3 seldepth 11 score cp 37 nodes 1966 nps 4714628 hashfull 1 time 0 pv b1c3 b8c6 g1f3
+bestmove b1c3
 quit
 ```
 
@@ -154,7 +154,8 @@ long first depth, before and after" in [TESTING.md](TESTING.md).
   after every completed depth. `nodes` and `time` count from the start of the
   search. `seldepth` is the selective depth: how many plies from the root
   the deepest position of that iteration was, the captures played out
-  beyond the depth included. So it is usually at least the depth; it is
+  beyond the depth and the plies added for positions in check
+  included. So it is usually at least the depth; it is
   less when every line ends sooner in a draw by rule (too little material,
   a repetition, the fifty-move rule) or a mate. It is left out
   when there is none to give: the position has no legal move, or the line
@@ -262,7 +263,7 @@ strength.
 With `UCI_ShowWDL` on, an `info` line reads
 
 ```text
-info depth 3 seldepth 6 score cp 37 wdl 164 751 85 nodes 746 nps 2500000 hashfull 0 time 1 pv d2d4 d7d5 b1c3
+info depth 3 seldepth 8 score cp 37 wdl 164 751 85 nodes 669 nps 4316129 hashfull 0 time 0 pv d2d4 d7d5 b1c3
 ```
 
 **The three numbers are a model, not a measurement.** They are a fixed
