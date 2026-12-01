@@ -31,6 +31,10 @@ pub struct GoParams {
     pub mate: Option<u32>,
     /// Search until told to stop.
     pub infinite: bool,
+    /// Ponder (`go ponder`): search the position after the move the
+    /// engine expects to be played, without the clock, and answer only
+    /// after `ponderhit` or `stop`.
+    pub ponder: bool,
     /// Search only these moves of the position, as sent (`searchmoves`).
     /// Empty when the parameter was not given: every move is searched.
     pub searchmoves: Vec<String>,
@@ -180,6 +184,10 @@ fn parse_go(words: &[&str]) -> GoParams {
             "mate" => set(&mut params.mate, small(value)),
             "infinite" => {
                 params.infinite = true;
+                false
+            }
+            "ponder" => {
+                params.ponder = true;
                 false
             }
             "searchmoves" => {
@@ -438,9 +446,18 @@ mod tests {
 
     #[test]
     fn go_ignores_what_it_does_not_know() {
-        // Not offered: pondering.
+        // Pondering, alone and with other limits.
+        assert_eq!(
+            go("go ponder"),
+            GoParams {
+                ponder: true,
+                ..GoParams::default()
+            }
+        );
         assert_eq!(go("go ponder depth 4").depth, Some(4));
-        assert_eq!(go("go ponder"), GoParams::default());
+        assert!(go("go wtime 100 ponder btime 200").ponder);
+        assert_eq!(go("go wtime 100 ponder btime 200").btime, Some(200));
+        assert!(!go("go depth 4").ponder);
         // A mate search, alone and with other limits.
         assert_eq!(go("go mate 3").mate, Some(3));
         assert_eq!(

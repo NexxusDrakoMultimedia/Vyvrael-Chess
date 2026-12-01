@@ -409,14 +409,20 @@ impl Engine {
         self.fit_table();
         let table = Arc::clone(&self.table);
         self.stop.store(false, Ordering::Relaxed);
-        let limits = limits_for(
+        let mut limits = limits_for(
             params,
             self.position.side_to_move(),
             Instant::now(),
             self.options.move_overhead(),
         );
-        // With nothing to end it, a search is `infinite` in all but name.
-        let until_stopped = params.infinite || limits == Limits::NONE;
+        // A ponder search runs on the opponent's time: no clock until
+        // `ponderhit`. Depth, nodes, `mate` and `searchmoves` still apply.
+        if params.ponder {
+            limits.deadline = None;
+        }
+        // With nothing to end it, a search is `infinite` in all but name;
+        // a ponder search may never answer before `ponderhit` or `stop`.
+        let until_stopped = params.infinite || params.ponder || limits == Limits::NONE;
         // A search with nothing but a mate to find answers when it finds
         // it, which may be never: at the end of the input it is stopped
         // like an infinite one.
@@ -1884,6 +1890,85 @@ mod tests {
         engine.handle("stop");
         assert_eq!(captured.lines().last().unwrap(), "bestmove a1a8");
         assert_eq!(best_moves(&captured), 1);
+    }
+
+    /// A ponder search holds its answer until `stop`, even when the search
+    /// itself is over (a depth limit, a mate), and answers other commands
+    /// meanwhile; `stop` gives exactly one `bestmove`.
+    #[test]
+    fn go_ponder_answers_only_when_stopped() {
+        let (mut engine, captured) = engine();
+        engine.handle("position fen 6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1");
+        engine.handle("go ponder depth 1");
+        wait_for_output(&captured);
+        thread::sleep(Duration::from_millis(50));
+        assert_eq!(best_moves(&captured), 0, "{:?}", captured.lines());
+        engine.handle("isready");
+        assert_eq!(captured.lines().last().unwrap(), "readyok");
+        engine.handle("stop");
+        assert_eq!(captured.lines().last().unwrap(), "bestmove a1a8");
+        assert_eq!(best_moves(&captured), 1);
+    }
+
+    /// A ponder search ignores the clock it is sent: one with a millisecond
+    /// left, which a plain `go` answers after the first depth, still waits
+    /// for `stop`, at full strength and weakened alike.
+    #[test]
+    fn go_ponder_runs_without_the_clock() {
+        for limited in [false, true] {
+            let (mut engine, captured) = engine();
+            engine.handle(&format!("setoption name UCI_LimitStrength value {limited}"));
+            engine.handle("go ponder wtime 1 btime 1");
+            wait_for_output(&captured);
+            thread::sleep(Duration::from_millis(100));
+            assert_eq!(best_moves(&captured), 0, "{:?}", captured.lines());
+            engine.handle("stop");
+            assert_eq!(best_moves(&captured), 1, "{:?}", captured.lines());
+        }
+    }
+
+    /// Whatever ends a ponder search ends it with one `bestmove`: a new
+    /// `go` (whose own search then answers), `position`, `ucinewgame`,
+    /// `quit` and the end of the input.
+    #[test]
+    fn every_way_out_of_pondering_answers_once() {
+        let ends: [&[&str]; 4] = [
+            &["go depth 1"],
+            &["position startpos moves e2e4"],
+            &["ucinewgame"],
+            &["quit"],
+        ];
+        for end in ends {
+            let (mut engine, captured) = engine();
+            engine.handle("go ponder");
+            thread::sleep(Duration::from_millis(20));
+            for line in end {
+                engine.handle(line);
+            }
+            engine.wait();
+            let expected = if end[0].starts_with("go") { 2 } else { 1 };
+            assert_eq!(best_moves(&captured), expected, "{end:?}");
+        }
+        let (mut engine, captured) = engine();
+        engine.handle("go ponder depth 2");
+        engine.wait();
+        assert_eq!(best_moves(&captured), 1, "end of input");
+    }
+
+    /// A full-strength ponder search draws no random numbers either.
+    #[test]
+    fn pondering_does_not_draw_random_numbers() {
+        for seed in 1..=3 {
+            let seed_option = format!("setoption name Seed value {seed}");
+            let after_pondering = played(&[
+                &seed_option,
+                "go ponder depth 2",
+                "setoption name UCI_LimitStrength value true",
+                GO,
+            ]);
+            let alone = weakened(seed, &[GO]);
+            assert_eq!(after_pondering.last(), alone.last(), "seed {seed}");
+        }
     }
 
     #[test]
