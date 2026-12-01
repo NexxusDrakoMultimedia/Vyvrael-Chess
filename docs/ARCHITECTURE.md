@@ -1337,6 +1337,15 @@ same input and arguments give the same output.
   byte for byte. `max_games` stops after that many games used, for a
   trial; `max_entries` (30,000,000) makes a file too large for the
   machine fail instead of being pruned in silence. Nothing is random.
+- **Opening positions** (`openings.rs`, `vyvrael-data openings`): the
+  different positions the games the filter keeps reach after `--ply`
+  plies, counted and written as EPD with `c0 "<count> games"`, the most
+  common first and ties in the order of their text, those reached by at
+  least `--min-count` games, at most `--limit`. An en passant square is
+  kept only where the capture is legal: the engine keeps the square after
+  every double push, so without that the same position reached by two
+  move orders would be two lines. A game that ends before the ply is
+  counted as too short.
 
 ## How search, evaluation and UCI fit together
 

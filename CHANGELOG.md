@@ -18,6 +18,11 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   `--min-games`, `--max-games`, `--max-entries` and the filter flags
   change it. Read by python-chess, which lichess-bot uses: every entry a
   legal move, castling and promotions as they should be.
+- **`vyvrael-data openings <pgn|-> --ply N --out FILE.epd`:** the
+  different positions the games reach after N plies, as EPD with a count
+  of games, the most common first (`--min-count`, `--limit`, the filter
+  flags), with a manifest beside the file; a position reached by two
+  move orders is one line.
 - **`vyvrael-data book-probe <book> [FEN]`:** the moves a Polyglot book
   gives for a position, each with its SAN, UCI move, weight and share.
 - **`vyvrael-data pgn-check`:** reads every game of a PGN file (or of

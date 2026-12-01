@@ -1661,7 +1661,7 @@ Chess960 and NNUE.
 - [x] `feat(data)`: Polyglot moves and book entries, and `book-probe`.
 - [x] `feat(data)`: a manifest beside each output.
 - [x] `feat(data)`: build Polyglot books from PGN games (`book`).
-- [ ] `feat(data)`: extract opening EPDs from PGN games (`openings`).
+- [x] `feat(data)`: extract opening EPDs from PGN games (`openings`).
 - [ ] `feat(data)`: a tactical EPD suite from Lichess puzzles
   (`puzzles`).
 - [ ] `docs(data)`: the Lichess open database's licence and the book's
