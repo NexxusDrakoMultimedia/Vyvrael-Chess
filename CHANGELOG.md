@@ -8,6 +8,49 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-02
+
+A faster and deeper search, pondering, and open data tools. Speed-ups
+made 0.2.0's search about half again as fast in nodes a second (timed in
+steps on the bench, before the techniques that followed), and the search
+then gained six techniques, each accepted by an SPRT against the search
+before it
+([docs/testing/sprt-history.md](docs/testing/sprt-history.md)); the
+engine can now think on its opponent's time; and a second program,
+`vyvrael-data`, builds opening books and test suites from Lichess's open
+data. Release notes: [docs/releases/0.3.0.md](docs/releases/0.3.0.md).
+
+- **Full-strength play has changed:** delta pruning in the quiescence
+  search, principal variation search, aspiration windows, the history
+  heuristic, internal iterative reduction and check extensions, on top
+  of speed-ups that left the moves at any fixed depth as they were. The
+  bench now searches forty positions at depth 9 (5,248,883 nodes); its
+  numbers cannot be compared with 0.2.0's seven positions at depth 4.
+- **Measured, as comparisons of two builds and not as ratings:** the
+  speed-ups alone scored 59.1% against 0.2.0 at 10+0.1 (+64 ± 28 Elo,
+  400 games); the six search techniques together scored +218.5 ± 43.3
+  Elo against the search before them at 10+0.1 (244 games).
+- **Measured as a whole:** 81.3% against 0.2.0 in 400 games at 10+0.1
+  (+255 ± 36 Elo); 17th of 45 in one Ordo run with Ladder Baseline 3's
+  games, 236 points above 0.2.0 in the same run, an ordering on a
+  stretched scale and not a rating to quote
+  ([docs/testing/results-0.3.0.md](docs/testing/results-0.3.0.md)).
+- **Pondering:** `go ponder` and `ponderhit`, and the option `Ponder`
+  (off by default), which names the reply the engine expects in
+  `bestmove X ponder Y`.
+- **Breaking for GUI settings:** `UCI_Elo` runs from 730 to 1690 (it was
+  720 to 1670) with the default 1100 (it was 1080), calibrated again for
+  this search; 720 to 729 is refused. No option was removed or renamed;
+  `Ponder` is the one new option. `go ponder` is now honoured whatever
+  `Ponder` says, where 0.2.0 ignored the word.
+- **New tool, `vyvrael-data`:** checks PGN files, builds Polyglot opening
+  books, opening positions and tactical suites from the Lichess database,
+  each reproducibly and with a manifest; `vyvrael suite --repair` reads
+  sloppy FENs.
+- **Fixed:** the search ends on the shortest mate (KI-16); `stop` and the
+  clock reach the very first move of a search (KI-10); FENs from other
+  tools can be repaired on request (KI-2).
+
 ### Added
 
 - **`vyvrael-data book <pgn|-> --out BOOK.bin`:** builds a Polyglot
@@ -67,8 +110,11 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   `Ponder` (off by default) a full-strength answer names the reply the
   engine expects, the second move of its line: `bestmove X ponder Y`
   (none while `Variety` applies, for `0000` or when the line is one move
-  long). Off, every answer is as before; `uci` lists one more
-  option.
+  long). Off, the `bestmove` lines are as before and `uci` lists one more
+  option; `go ponder` itself works whatever the option says (0.2.0
+  ignored the word and searched on the clock). A `ponderhit` with no
+  ponder search running is answered with `info string ponderhit: no
+  ponder search; ignored`.
 - **`search::DeadlineCell`, `search::earlier_deadline`,
   `Search::with_deadline_cell`, `search::split_deadline` and
   `uci::bestmove_ponder_line`:** a deadline another thread can set while
@@ -95,6 +141,9 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   and `bench::bench_positions`:** the seven positions of the old bench at
   depth 4 (28,175 nodes when added, 22,887 after the small search
   items), and the bench's workload over any list of positions.
+- **A `profiling` build profile:** `cargo build --profile profiling` is
+  the release build with line tables, for `perf` (binary in
+  `target/profiling`); it searches the same nodes.
 
 ### Changed
 
@@ -135,7 +184,8 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 - **Check extensions:** a position whose side to move is in check is
   searched a ply deeper, so a line of checks no longer stops a ply short
   and a position in check is never left to the quiescence search from
-  the main search. The bench counts 5,248,883 nodes, from 4,873,072, and
+  the main search; `seldepth` counts the plies added this way, so it
+  reads higher than before. The bench counts 5,248,883 nodes, from 4,873,072, and
   takes about 10% more time; the quick bench counts 22,887, from 20,290;
   two pinned scores and three lines change (position 3 +29 from +107,
   the queen against two pawns +686 from +683). SPRT [0, 5] at 100,000
@@ -188,8 +238,8 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   (run `07c6ded6c01f`).
 - **`vyvrael bench` searches forty positions at depth 9** (ten each of
   openings, middlegames, endgames and tactical positions), where it
-  searched seven at depth 4: about two seconds on the Windows
-  workstation instead of 9 ms when widened, long enough to time a speed
+  searched seven at depth 4: about three seconds on the Windows
+  workstation when widened, instead of 9 ms, long enough to time a speed
   change. It counted 9,129,069 nodes then (5,248,883, about a second,
   after the small search items). The seven old positions stay in the
   library as the quick bench, whose count is pinned too.
@@ -219,6 +269,23 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   depth. `UCI_Elo` 1670 rated where it was calibrated, so the table was
   left unchanged (measured on `9087760`, before the small search items)
   ([docs/testing/results-dev-9087760.md](docs/testing/results-dev-9087760.md)).
+
+- **`UCI_Elo` is calibrated again for this search, on the same scale:**
+  730 to 1690 (it was 720 to 1670), default 1100 (it was 1080). The
+  thirteen settings of 0.2.0's calibration were measured again with a
+  calibration build of the release's source and given the numbers they
+  rated at: most moved by 0 to 60 points (two plies and 300 centipawns
+  from 720 to 730, six plies and 5 from 1670 to 1690), five plies and 40
+  by 90. The default keeps the play of the old one (three plies, 145
+  centipawns, against 143). From 1021 to 1089 the engine plays as 1020,
+  and from 1331 to 1339 as 1330; four plies with 10 centipawns and five
+  with 5 are measured but not chosen, their ratings belonging to the
+  next depth. **Breaking for GUI settings:** 720 to 729 is now refused,
+  the old value staying, and a number kept from 0.2.0 plays as the new
+  table says. Full strength rated about 2,220 on the same scale, so
+  about 530 points above 1690 cannot be chosen (KI-14). See
+  `docs/TESTING.md`, "Calibration of `UCI_Elo` (0.3.0)". Bench unchanged
+  (5,248,883).
 
 ### Fixed
 
@@ -939,7 +1006,8 @@ shipped; they are kept as a record of what the reviews caught.
   back from every time limit for delays the engine cannot measure, such as
   the network between a Lichess game and the engine.
 
-[Unreleased]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.1.0-alpha.2...v0.1.0
 [0.1.0-alpha.2]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.1.0-alpha.1...v0.1.0-alpha.2

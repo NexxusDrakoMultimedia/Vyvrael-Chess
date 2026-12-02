@@ -1040,28 +1040,27 @@ happen: the engine may prefer the second-best quiet move, but it does not
 leave a queen hanging unless the noise is that large. Forced mates are
 judged exactly, for and against.
 
-`Weakening::for_elo(elo)` maps a rating from `ELO_MIN` (720) to
-`ELO_MAX` (1670) to a depth and a noise through a table of thirteen
-weakenings measured for 0.2.0 (`CALIBRATION` in `search/weaken.rs`). The
-points are grouped by depth, and the groups' rating ranges overlap,
-because a deeper search with much noise rated below a shallower one with
-little: two plies 720 to 990, three 1070 to 1340, four 1280 to 1500,
-five 1410 to 1570, six 1540 to 1670. A rating gets the depth of the
-deepest group whose range holds it (two plies up to 1069, three from
-1070, four from 1280, five from 1410, six from 1540) and a noise
-interpolated in a straight line between the two points of that group
-around it, rounded towards more noise. From 991 to 1069 no group's range
-holds the rating, and it gets the weakening of the last two-ply point
-(112 centipawns). A higher rating never gets a shallower depth, nor more
-noise at the same depth, and nothing is extrapolated. `ELO_MIN` and
-`ELO_MAX` are read from the table; `ELO_DEFAULT` is 1080 (three plies,
-143 centipawns). The ratings are on the reference ladder's scale
-(see [UCI.md](UCI.md), "Limited strength"). **The calibration is
-provisional:** measured for the build of 0.2.0, with only its top
-setting, 1670, checked again after queued task 2 (benchmark and
-speed-up). The small search items changed the search at every level,
-weakened ones included, so the table is out of date until it is
-measured again (KI-8 in [ROADMAP.md](ROADMAP.md)).
+`Weakening::for_elo(elo)` maps a rating from `ELO_MIN` (730) to
+`ELO_MAX` (1690) to a depth and a noise through a table of thirteen
+weakenings measured for 0.3.0 (`CALIBRATION` in `search/weaken.rs`). The
+points are grouped by depth, and some groups' rating ranges touch or
+overlap, because a deeper search with much noise rated level with or
+below a shallower one with little: two plies 730 to 1020, three 1090 to
+1330, four 1340 to 1500, five 1500 to 1630, six 1590 to 1690. A rating
+gets the depth of the deepest group whose range holds it (five plies
+from 1500, six from 1590) and a noise interpolated in a straight line
+between the two points of that group around it, rounded towards more
+noise. From 1021 to 1089 and from 1331 to 1339 no group's range holds
+the rating, and it gets the weakening of the point below (two plies and
+112 centipawns, three plies and 20). A higher rating never gets a
+shallower depth, nor more noise at the same depth, and nothing is
+extrapolated. `ELO_MIN` and `ELO_MAX` are read from the table;
+`ELO_DEFAULT` is 1100 (three plies, 145 centipawns). The ratings are on
+the reference ladder's scale (see [UCI.md](UCI.md), "Limited
+strength"). **The calibration is provisional:** measured for the search
+of 0.3.0 (KI-8 in [ROADMAP.md](ROADMAP.md)), with a calibration build
+of that source in which three spare ratings selected the points no
+rating reaches (TESTING.md, "Calibration of `UCI_Elo` (0.3.0)").
 
 The generator is handed in by the caller, and one error is drawn from it
 per root move before any searching, so the errors are a function of the position and the

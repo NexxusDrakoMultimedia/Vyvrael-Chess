@@ -461,24 +461,25 @@ mod tests {
     fn elo() {
         assert_eq!(
             Options::declarations()[5],
-            "option name UCI_Elo type spin default 1080 min 720 max 1670"
+            "option name UCI_Elo type spin default 1100 min 730 max 1690"
         );
         let mut options = Options::default();
-        assert_eq!(options.elo, 1080);
-        for (text, value) in [("720", 720), ("1670", 1670), ("1100", 1100)] {
+        assert_eq!(options.elo, 1100);
+        for (text, value) in [("730", 730), ("1690", 1690), ("1080", 1080)] {
             assert_eq!(options.set("UCI_Elo", Some(text)), Ok(()));
             assert_eq!(options.elo, value);
         }
-        // The first range's ends (400 and 1800) are out of this one.
-        for bad in ["719", "1671", "400", "1800", "0", "2800", "strong"] {
+        // The ends of the earlier ranges (400 and 1800; 720 and 1670 in
+        // 0.2.0) that lie outside this one are refused.
+        for bad in ["729", "1691", "720", "400", "1800", "0", "2800", "strong"] {
             assert_eq!(
                 options.set("uci_elo", Some(bad)),
                 Err(format!(
-                    "UCI_Elo: expected a whole number from 720 to 1670, got `{bad}`"
+                    "UCI_Elo: expected a whole number from 730 to 1690, got `{bad}`"
                 ))
             );
         }
-        assert_eq!(options.elo, 1100);
+        assert_eq!(options.elo, 1080);
         // Setting the rating does not switch limiting on.
         assert!(!options.limit_strength);
     }

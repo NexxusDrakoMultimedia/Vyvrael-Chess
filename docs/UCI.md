@@ -13,14 +13,14 @@ times differ from run to run):
 ```text
 $ vyvrael
 uci
-id name Vyvræl 0.2.0
+id name Vyvræl 0.3.0
 id author Nexxus Drako Multimedia
 option name Hash type spin default 16 min 1 max 65536
 option name Threads type spin default 1 min 1 max 1
 option name Seed type spin default 0 min 0 max 2147483647
 option name Variety type spin default 0 min 0 max 100
 option name UCI_LimitStrength type check default false
-option name UCI_Elo type spin default 1080 min 720 max 1670
+option name UCI_Elo type spin default 1100 min 730 max 1690
 option name Move Overhead type spin default 30 min 0 max 5000
 option name UCI_ShowWDL type check default false
 option name SearchStats type check default false
@@ -217,7 +217,7 @@ search.
 | `EvalFile` | string | to be decided | planned (milestone 9) | Path to an NNUE network file. |
 | `UseNNUE` | check | to be decided | planned (milestone 9) | Select the NNUE or the hand-crafted evaluation. |
 | `UCI_LimitStrength` | check | `false` | implemented, **calibrated provisionally** | Standard UCI option. When `true`, play at the rating in `UCI_Elo` instead of full strength. When `false`, play is unchanged, down to the node count. See "Limited strength" below. |
-| `UCI_Elo` | spin | `1080` (720 to 1670) | implemented, **calibrated provisionally** | Standard UCI option. Target rating used when `UCI_LimitStrength` is `true`; ignored otherwise. A rating on the scale of the reference ladder (see "Limited strength" below), not a Lichess, CCRL or FIDE rating. The range is what the weakening was measured to cover; the mapping is fitted to thirteen measured settings, of two to six plies. Nothing can be played between 1670 and full strength, about 2,080 on the same scale for 0.2.0 (known issue KI-14). Provisional: measured for the build of 0.2.0, with only 1670 checked again after queued task 2; the small search items changed every level, so it is not measured for the current search (known issue KI-8). Up to 0.1.0 the range was 1110 to 1630, on another ladder's scale. |
+| `UCI_Elo` | spin | `1100` (730 to 1690) | implemented, **calibrated provisionally** | Standard UCI option. Target rating used when `UCI_LimitStrength` is `true`; ignored otherwise. A rating on the scale of the reference ladder (see "Limited strength" below), not a Lichess, CCRL or FIDE rating. The range is what the weakening was measured to cover; the mapping is fitted to thirteen measured settings, of two to six plies. Nothing can be played between 1690 and full strength, about 2,220 on the same scale for 0.3.0 (known issue KI-14). Provisional: measured for the search of 0.3.0 (known issue KI-8). In 0.2.0 the range was 720 to 1670 with the default 1080, and up to 0.1.0 1110 to 1630, on another ladder's scale. |
 | `Move Overhead` | spin | `30` (0 to 5000) | implemented | Milliseconds set aside for delays the engine cannot see: taken off a `movetime`, and with a clock a cap on what one move may take. See "Move Overhead" below. |
 | `UCI_ShowWDL` | check | `false` | implemented, **a model, not a measurement** | Standard UCI option. When `true`, every `info` line of a search gives `wdl <win> <draw> <loss>` after the score: chances per thousand for the side to move. See "Win, draw and loss" below. It changes nothing about the search. |
 | `SearchStats` | check | `false` | implemented, a diagnostic | When `true`, a full-strength search sends its statistics as `info string stats ...` lines just before `bestmove`: the nodes each depth took, the effective branching factor, how often the first move tried gave the cutoff, and how often the transposition table knew a position or settled it. They are explained under "Running a search by hand" in [TESTING.md](TESTING.md), where `vyvrael search --stats` prints the same lines. It changes nothing about the search, which counts these in any case; a weakened search (`UCI_LimitStrength`) sends none, and with `Variety` the checks of a varied move are not counted. Leave it off in matches: it only fills their logs. |
@@ -369,62 +369,60 @@ this means for a GUI:
   (`nodes`, or time that is never used up).
 - **The rating is calibrated provisionally.** Thirteen settings of the
   weakening, of two to six plies, were measured against the reference
-  ladder with the build of 0.2.0, and `UCI_Elo` is mapped through them.
+  ladder with the search of 0.3.0, and `UCI_Elo` is mapped through them.
   What the engine plays at some ratings:
 
-  | `UCI_Elo` | Plies | Largest misjudgement (cp) | In 0.1.0 this play was |
+  | `UCI_Elo` | Plies | Largest misjudgement (cp) | In 0.2.0 this play was |
   | --: | --: | --: | --: |
-  | 720 | 2 | 300 | 1110 |
-  | 880 | 2 | 230 | 1150 |
-  | 920 | 2 | 171 | 1220 |
-  | 990 | 2 | 112 | 1330 |
-  | 1070 | 3 | 151 | 1350 |
-  | 1140 | 3 | 90 | 1410 |
-  | 1279 | 3 | 42 | |
-  | 1280 | 4 | 60 | |
-  | 1409 | 4 | 31 | |
-  | 1410 | 5 | 40 | |
-  | 1539 | 5 | 12 | |
-  | 1540 | 6 | 30 | |
-  | 1670 | 6 | 5 | |
+  | 730 | 2 | 300 | 720 |
+  | 820 | 2 | 230 | 880 |
+  | 920 | 2 | 171 | 920 |
+  | 1020 | 2 | 112 | 990 |
+  | 1090 | 3 | 151 | 1070 |
+  | 1180 | 3 | 90 | 1140 |
+  | 1330 | 3 | 20 | 1340, not played |
+  | 1340 | 4 | 60 | 1280 |
+  | 1499 | 4 | 11 | |
+  | 1500 | 5 | 40 | 1410 |
+  | 1589 | 5 | 17 | |
+  | 1590 | 6 | 30 | 1540 |
+  | 1690 | 6 | 5 | 1670 |
 
   The measured settings do not line up by depth: a deeper search with
-  much misjudgement rated below a shallower one with little, so the
-  rating ranges measured for the depths overlap (three plies 1070 to
-  1340, four 1280 to 1500, five 1410 to 1570, six 1540 to 1670). Where
-  two overlap, the deeper one plays the rating, and within a depth the
+  much misjudgement rated level with or below a shallower one with
+  little, so the rating ranges measured for the depths touch or overlap
+  (four plies 1340 to 1500, five 1500 to 1630, six 1590 to 1690). Where
+  two meet, the deeper one plays the rating, and within a depth the
   misjudgement is interpolated in a straight line between the two
   measured settings around the rating. So a higher rating never looks
   less far, and nothing is played that was not measured or does not lie
   between two measured settings of the same depth. The strongest
-  measured settings of three, four and five plies (20, 10 and 5
-  centipawns, rated 1340, 1500 and 1570) are therefore not played
-  themselves: those ratings belong to the next depth. That includes the
-  play that was 1630 in 0.1.0 (three plies, 20 centipawns).
+  measured settings of four and five plies (10 and 5 centipawns, rated
+  1500 and 1630) are therefore not played themselves: those ratings
+  belong to the next depth.
 
-  From 991 to 1069, between the measured ranges of two and three plies,
-  the engine plays as 990: up to 79 points weak for the number, never
-  stronger than a higher setting. The default, 1080 (three plies, 143
-  centipawns), plays nearly as the default of 0.1.0 (1360 then) did.
-  Nothing below 720 can be played: the weakest setting already beats the
-  two lowest rungs of the ladder in most games. Nothing between 1670 and
-  full strength (about 2,080 on the same scale for 0.2.0) can be played
-  either:
-  deeper settings take too long a move for the way the weakened search
-  works (known issue KI-14 in [ROADMAP.md](ROADMAP.md)). The six-ply
-  settings were measured at 10 seconds plus 0.1 a move, where they
-  sometimes ran short of time for a move and looked five or four plies
-  ahead; with
-  more time they play a little stronger than their number, with less
-  weaker. **The numbers changed in 0.2.0** because the scale did (see
-  below): a setting carried over from 0.1.0 is still accepted and plays
-  stronger than it did. The measurement and its limits are in
-  [TESTING.md](TESTING.md), "Calibration of `UCI_Elo` (0.2.0)". It holds
-  for the build of 0.2.0; after queued task 2 only 1670 was checked again
-  (2 points from its number). The small search items changed the search
-  at every level, the weakened ones included, so the calibration is not
-  measured for the current search until it is done again (known issue
-  KI-8 in [ROADMAP.md](ROADMAP.md)).
+  From 1021 to 1089, between the measured ranges of two and three plies,
+  the engine plays as 1020, and from 1331 to 1339, between three and
+  four plies, as 1330: up to 69 points weak for the number, never
+  stronger than a higher setting. The default, 1100 (three plies, 145
+  centipawns), plays nearly as the default of 0.2.0 (1080 then: three
+  plies, 143 centipawns) and of 0.1.0 (1360) did. Nothing below 730 can
+  be played: the weakest setting already beats the two lowest rungs of
+  the ladder in most games. Nothing between 1690 and full strength
+  (about 2,220 on the same scale for 0.3.0) can be played either: deeper
+  settings take too long a move for the way the weakened search works
+  (known issue KI-14 in [ROADMAP.md](ROADMAP.md)). The six-ply settings
+  were measured at 10 seconds plus 0.1 a move, where they ran short of
+  time on 5 to 6% of their moves and looked five or four plies ahead;
+  with more time they play a little stronger than their number, with
+  less weaker. **The numbers changed in 0.3.0** because the search did:
+  a setting carried over from 0.2.0 is accepted from 730 to 1690 and
+  plays about as its number says on the new table; 720 to 729 is
+  refused, and the old value stays. **They changed in 0.2.0 too,**
+  because the scale did (see below). The measurement and its limits are
+  in [TESTING.md](TESTING.md), "Calibration of `UCI_Elo` (0.3.0)". It
+  holds for the search of 0.3.0 (known issue KI-8 in
+  [ROADMAP.md](ROADMAP.md)).
 
 **What scale `UCI_Elo` is on.** Its numbers are ratings on the scale of the
 reference ladder, Ladder Baseline 3 (Ladder Baseline 2 up to 0.1.0), as
