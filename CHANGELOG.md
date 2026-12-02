@@ -15,6 +15,13 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   boot only with lingering on (`sudo loginctl enable-linger "$USER"`);
   without it the bot stays down after a reboot until someone logs in.
 
+### Fixed
+
+- The bot's systemd user service now restarts lichess-bot after any exit
+  (`Restart=always`), not only after a failure: lichess-bot exits with
+  status 0 after a fatal error, so a token refused once at boot left the
+  bot down. The start limit (three starts in ten minutes) is unchanged.
+
 ## [0.3.0] - 2026-12-02
 
 A faster and deeper search, pondering, and open data tools. Speed-ups
