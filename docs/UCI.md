@@ -41,8 +41,8 @@ It has been tested by driving the binary over pipes (`tests/uci.rs`), by
 seeded streams of malformed input (`tests/uci_robustness.rs`) and by
 playing complete games under `cutechess-cli`; see "Complete games in
 cutechess-cli" in [TESTING.md](TESTING.md). 0.1.0-alpha.1 has also played
-in the Cute Chess GUI, and the releases run under lichess-bot (0.2.0
-since 2026-11-28 UTC), both set up by the maintainer.
+in the Cute Chess GUI, and the releases run under lichess-bot (0.3.0
+since 2026-12-02 UTC, pondering), both set up by the maintainer.
 
 The "Status" columns below are the truth: only rows marked *implemented*
 work. Started with arguments, the binary runs one of its other commands

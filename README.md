@@ -108,7 +108,8 @@ maintainer.
 
 On Lichess the bot account `Vyvrael-Chess` plays **casual games only**: the
 maintainer upgraded it to a bot on 2026-11-20 (UTC) and runs it with
-0.2.0 (since 2026-11-28 UTC; 0.1.0 and the alphas before it). Rated games and
+0.3.0 (since 2026-12-02 UTC, with an opening book and pondering; 0.2.0,
+0.1.0 and the alphas before it). Rated games and
 matchmaking start with the 1.0.0 release, not before, once the branding is done and the
 maintainer has made the choices still open (time controls, variants, humans or bots). The policy, the maintainer's checklist and the rules the bot
 keeps are in [docs/LICHESS.md](docs/LICHESS.md), and what it has played with

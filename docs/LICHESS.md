@@ -6,8 +6,9 @@ bot keeps. The plan and the rules here were set by the maintainer on
 
 **Status:** the maintainer upgraded the account to BOT after tagging
 `v0.1.0-alpha.1`, and the bot has played casual games through lichess-bot
-since 2026-11-20. It runs the 0.2.0 release since 2026-11-28 (UTC), and
-ran 0.1.0 from 2026-11-23 until then.
+since 2026-11-20. It runs the 0.3.0 release since 2026-12-02 (UTC), with
+the opening book and pondering on; it ran 0.2.0 from 2026-11-28 and
+0.1.0 from 2026-11-23 before that.
 [lichess-history.md](lichess-history.md) records its games per build.
 
 **AI coding agents do not touch Lichess.** No agent requests, stores, logs
@@ -164,12 +165,13 @@ lichess-bot is installed or set up afresh.
     `name:` (set by the installer in step 7) lead to the release binary,
     keep `protocol: "uci"`, and set `ponder:` for the release in place.
     Up to 0.2.0 Vyvræl does not ponder: set `ponder: false` (the default
-    is `true`). From the first release that ponders, `ponder: true` lets
-    the bot think on its opponent's time; lichess-bot (through
+    is `true`). From 0.3.0, the first release that ponders, `ponder: true`
+    lets the bot think on its opponent's time; lichess-bot (through
     python-chess) then sets the option `Ponder` itself, so do not list
-    `Ponder` under `uci_options:`. Turn it on only once that release has
+    `Ponder` under `uci_options:`. Turn it on only for a release that has
     passed the real games of "Pondering in real games" in
-    [TESTING.md](TESTING.md).
+    [TESTING.md](TESTING.md), as 0.3.0 has; the bot ponders with it since
+    2026-12-02.
 12. **Set the engine options.** Under `engine: uci_options:`, keep only
     options Vyvræl offers: `Move Overhead: 100`, `Threads: 1`, `Hash: 64`,
     and, only while the opening book is off (see "The opening book"
@@ -351,7 +353,7 @@ a time loss.
 How long that first depth can run depends on the build (known issue
 KI-10, fixed after 0.2.0): by seconds up to 0.1.0, by about 0.3 s in
 0.2.0 (with `UCI_LimitStrength` on, its first pass always completes),
-and by some tens of milliseconds from the release after 0.2.0. "The
+and by some tens of milliseconds from 0.3.0. "The
 first depth" in [UCI.md](UCI.md) has the details. Either way the two
 overheads and watching for losses on time are the whole mitigation.
 

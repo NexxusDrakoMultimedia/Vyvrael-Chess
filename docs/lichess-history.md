@@ -202,7 +202,10 @@ What the games show:
 
 ## 0.3.0
 
-- **Build:** the 0.3.0 release, to run on the Linux machine with the
-  opening book on and `Variety` out.
-- **Window:** opens when the maintainer reports the bot up with 0.3.0.
+- **Build:** the 0.3.0 release, run on the Linux machine by lichess-bot,
+  with the opening book on, `Variety` out and `ponder: true` (the
+  maintainer's settings, 2026-12-02).
+- **Window:** from the upgrade, 2026-12-02 02:29 UTC (12:29 +10:00), when
+  the maintainer reported the bot up with 0.3.0. Still open: it closes
+  with the next pre-release export.
 - **Games:** recorded when the window closes.
