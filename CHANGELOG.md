@@ -268,6 +268,23 @@ data. Release notes: [docs/releases/0.3.0.md](docs/releases/0.3.0.md).
   left unchanged (measured on `9087760`, before the small search items)
   ([docs/testing/results-dev-9087760.md](docs/testing/results-dev-9087760.md)).
 
+- **`UCI_Elo` is calibrated again for this search, on the same scale:**
+  730 to 1690 (it was 720 to 1670), default 1100 (it was 1080). The
+  thirteen settings of 0.2.0's calibration were measured again with a
+  calibration build of the release's source and given the numbers they
+  rated at: most moved by 0 to 60 points (two plies and 300 centipawns
+  from 720 to 730, six plies and 5 from 1670 to 1690), five plies and 40
+  by 90. The default keeps the play of the old one (three plies, 145
+  centipawns, against 143). From 1021 to 1089 the engine plays as 1020,
+  and from 1331 to 1339 as 1330; four plies with 10 centipawns and five
+  with 5 are measured but not chosen, their ratings belonging to the
+  next depth. **Breaking for GUI settings:** 720 to 729 is now refused,
+  the old value staying, and a number kept from 0.2.0 plays as the new
+  table says. Full strength rated about 2,220 on the same scale, so
+  about 530 points above 1690 cannot be chosen (KI-14). See
+  `docs/TESTING.md`, "Calibration of `UCI_Elo` (0.3.0)". Bench unchanged
+  (5,248,883).
+
 ### Fixed
 
 - **The search ends on the shortest mate (known issue KI-16).** Iterative
