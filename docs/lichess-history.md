@@ -158,7 +158,51 @@ What the games show:
   the Linux machine by lichess-bot. Casual games only, as before: the maintainer
   decided on 2026-11-28 that the bot stays casual with 0.2.0.
 - **Window:** from the upgrade, 2026-11-28 15:30 UTC (2026-11-29 01:30
-  +10:00), when the maintainer reported the bot up with 0.2.0. Still
-  open: it closes with the next pre-release export, when the bot is
-  stopped to run a newer build.
+  +10:00), when the maintainer reported the bot up with 0.2.0, to the
+  pre-release export on 2026-12-02, made before the bot is stopped for
+  0.3.0. The first game was 2026-11-28 15:59 UTC, the last 2026-12-01
+  14:01 UTC.
+- **Pre-release PGN:** `lichess_Vyvrael-Chess_2026-12-02.pgn`, 11 games,
+  15,293 bytes, SHA-256
+  `37b85cc29c05d6da440e71e493ab8e579fbb4ddfa8e201a9371c8a25219b29d5`.
+  Not committed. Nine of its games are those of the earlier sections; the
+  two below are new.
+- **Settings seen in the games:** casual blitz at 3+2 (180+2), standard
+  chess. The first game was played with `Variety: 10` and no book. Before
+  the second the maintainer turned on the opening book and took
+  `Variety` out (see "The opening book" in LICHESS.md); lichess-bot's
+  log showed its second and third moves coming from the book.
+
+| Date (UTC) | Game | Vyvræl | Opponent (Lichess rating) | Opening (ECO) | Result | Moves | Ended by | Vyvræl's clock |
+| --- | --- | --- | --- | --- | --- | --: | --- | --: |
+| 2026-11-28 15:59 | [3kferZ1l](https://lichess.org/game/3kferZ1l) | Black | The maintainer's account (711) | Italian Game, Giuoco Piano (C50) | Won | 17 | Mate (17... Qxe1#) | 2:09 |
+| 2026-12-01 14:01 | [vTEDzdL0](https://lichess.org/game/vTEDzdL0) | White | The maintainer's account (711) | Englund Gambit (A40) | Won | 13 | Mate (13. Qg5#) | 2:29 |
+
+The columns are as in the 0.1.0-alpha.1 section.
+
+**Total:** 2 games, 2 wins, 1 opponent (the maintainer).
+
+What the games show:
+
+- **A new reply to 1. e4.** In 3kferZ1l Vyvræl answered 1. e4 with
+  1... e5, where 0.1.0-alpha.1 and 0.1.0 had played 1... Nc6 in all six
+  of their games as Black. It is the first game of a release with
+  `Variety: 10` in which the bot's own first move differs; one game
+  cannot say how often it will.
+- **The book's moves are instant.** In vTEDzdL0 Vyvræl's clock rose with
+  its first three moves (3:00, 3:02, 3:03 after 1. d4, 2. dxe5 and
+  3. Bxg5): book moves cost no thinking time and banked the increment.
+  Its first engine move, 4. Nc3, took about 8 seconds, as before.
+- **Both games ended in mate on the king** (17... Qxe1# and 13. Qg5#),
+  the second after the opponent's queen was lost to 3. Bxg5 at move 3.
+  Two games against one opponent say nothing about strength.
+- **No game lost on time;** Vyvræl spent about 6 seconds a move.
+- As before, an export shows neither aborted games nor the engine's own
+  output; those would be in lichess-bot's logs.
+
+## 0.3.0
+
+- **Build:** the 0.3.0 release, to run on the Linux machine with the
+  opening book on and `Variety` out.
+- **Window:** opens when the maintainer reports the bot up with 0.3.0.
 - **Games:** recorded when the window closes.
