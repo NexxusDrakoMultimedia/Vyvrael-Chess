@@ -8,7 +8,7 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ## [Unreleased]
 
-## [0.3.0] - YYYY-MM-DD
+## [0.3.0] - 2026-12-02
 
 A faster and deeper search, pondering, and open data tools. Speed-ups
 made 0.2.0's search about half again as fast in nodes a second (timed in
