@@ -8,6 +8,13 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ## [Unreleased]
 
+### Changed
+
+- The tool installer's lichess-bot steps, `docs/LICHESS.md` and
+  `docs/TESTING.md` now say that the bot's systemd user service starts at
+  boot only with lingering on (`sudo loginctl enable-linger "$USER"`);
+  without it the bot stays down after a reboot until someone logs in.
+
 ## [0.3.0] - 2026-12-02
 
 A faster and deeper search, pondering, and open data tools. Speed-ups
