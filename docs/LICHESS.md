@@ -373,11 +373,19 @@ These follow the Terms of Service points above.
   - **stop the bot instead of letting it run**: Ctrl-C in its terminal, or
     `systemctl --user stop vyvrael-lichess-bot` if it runs as the service
     the installer writes. Fix the cause before starting it again.
-  - The service restarts the bot only after a failure, waits 30 seconds
-    each time, and gives up after three failed starts in ten minutes
+  - The service restarts the bot whenever it exits, waits 30 seconds each
+    time, and gives up after three starts in ten minutes
     (`systemctl --user status vyvrael-lichess-bot` then shows it as
-    failed). That limits the damage; it does not replace looking. Do not
-    enable the service until the bot has played cleanly from a terminal.
+    failed); `systemctl --user stop` is never undone by a restart. It
+    restarts clean exits too because lichess-bot exits with status 0 after
+    a fatal error: on 2026-12-02 Lichess refused the bot's valid token
+    once at boot, lichess-bot quit, and a service that restarted only after
+    a failure left the bot down. That limits the damage; it does not
+    replace looking. Do not enable the service until the bot has played
+    cleanly from a terminal. A unit written before this change has
+    `Restart=on-failure`: rerun the installer with `--systemd`, or change
+    the line in `~/.config/systemd/user/vyvrael-lichess-bot.service`, then
+    run `systemctl --user daemon-reload`.
   - **After a reboot** the service starts only once you log in, because
     it is a user service: systemd runs a user's services only while that
     user has a session. For the bot to start at boot without a login, turn

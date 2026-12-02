@@ -693,10 +693,13 @@ def systemd_quote(value: str) -> str:
 def systemd_unit(python: Path, script: Path, workdir: Path, env_file: Path) -> str:
     """The text of the user service that runs lichess-bot.
 
-    The service is restarted only after a failure, and systemd gives up after
-    three failed starts in ten minutes. A bot that cannot run must stay down
-    until someone looks: one that reconnects for ever accepts and aborts game
-    after game, which Lichess forbids (see docs/LICHESS.md).
+    The service is restarted whenever lichess-bot exits, clean exits included:
+    after a fatal error (a refused token at boot, for one) lichess-bot logs it
+    and exits with status 0, which `Restart=on-failure` would leave down. A
+    stop through systemctl is never restarted. systemd gives up after three
+    starts in ten minutes. A bot that cannot run must stay down until someone
+    looks: one that reconnects for ever accepts and aborts game after game,
+    which Lichess forbids (see docs/LICHESS.md).
     """
     start = f"{systemd_quote(str(python))} {systemd_quote(str(script))}"
     return (
@@ -711,7 +714,7 @@ def systemd_unit(python: Path, script: Path, workdir: Path, env_file: Path) -> s
         f"EnvironmentFile={str(env_file).replace('%', '%%')}\n"
         f"WorkingDirectory={str(workdir).replace('%', '%%')}\n"
         f"ExecStart={start}\n"
-        "Restart=on-failure\n"
+        "Restart=always\n"
         "RestartSec=30\n\n"
         "[Install]\n"
         "WantedBy=default.target\n"

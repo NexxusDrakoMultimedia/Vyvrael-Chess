@@ -695,9 +695,10 @@ class Systemd(unittest.TestCase):
             (name, body)
             for name, body in re.findall(r"(?ms)^\[(\w+)\]\n(.*?)(?=^\[|\Z)", unit)
         )
-        # Restarted after a crash, but never after a clean stop, and not for ever.
-        self.assertIn("Restart=on-failure\n", sections["Service"])
-        self.assertNotIn("Restart=always", unit)
+        # Restarted after any exit, clean ones included (lichess-bot exits with
+        # status 0 after a fatal error), but not for ever.
+        self.assertIn("Restart=always\n", sections["Service"])
+        self.assertNotIn("Restart=on-failure", unit)
         self.assertIn("RestartSec=30\n", sections["Service"])
         # The start limit belongs to [Unit]; in [Service] systemd ignores it.
         self.assertIn("StartLimitIntervalSec=600\n", sections["Unit"])
