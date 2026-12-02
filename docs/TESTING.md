@@ -1140,6 +1140,38 @@ strength
 `740f33a6bf9b8951aaea841854f05799fccf3ea240e92725fde563cb1dc8c264`, 1080
 `da431480bcde5152ac1332cea04d9cbef83498342e2144103ac3d110a062bb19`.
 
+**Result for 0.3.0**, run by the maintainer on 2026-12-02 (11:39 to
+11:55 local time) on the Windows workstation, six games at a time, with
+`cutechess-cli` 1.5.1 and an `avx2` build of the release's final source,
+built by hand (`vyvrael-0.3.0-avx2-7233d62.exe`, SHA-256
+`b65f3877feea0f0e4bb98bf18a0b270900b42d3652d9e7bcfbd69faae62932b0`, bench
+5,248,883 nodes), named `Vyvrael 0.3.0-rc` in the games. No commit after
+`7233d62` touches the engine's source. The same runs as 0.2.0's check
+with a build of the final source, at the new top setting and default, at
+10+0.1 with Ladder Baseline 3's settings and `-Deterministic`. The
+release's measurement (5,080 games with the builds of `466ea76`, the
+measured build and the calibration build, with no failure either) is in
+[results-0.3.0.md](testing/results-0.3.0.md) and "Calibration of
+`UCI_Elo` (0.3.0, 2026-12-02)" below.
+
+| Run | Games | Mate | Draw by rule | Adjudicated | Illegal moves, crashes, stalls, time losses |
+| --- | --: | --: | --: | --: | --: |
+| Self-play, the build under two names (`-Seed 20261201`) | 40 | 0 | 11 | 29 | 0 |
+| Full strength against MinimalChess 0.6, Tantabus 1.0.2, Stockfish 19-2400, Blunder 5.0.0 and Vice 1.1 (`-Seed 20261202`) | 100 | 0 | 10 | 90 | 0 |
+| `UCI_Elo` 1690, the top setting (six plies), against Stockfish 19-1800, Rustic Alpha 3.0.6 and Vice 1.1 (`-Seed 20261203`) | 60 | 5 | 7 | 48 | 0 |
+| `UCI_Elo` 1100, the default (three plies), against CT800 1.46-1500, Nostradamus 0.4 and Stockfish 19-1320 (`-Seed 20261204`) | 60 | 17 | 12 | 31 | 0 |
+| Total | 260 | 22 | 40 | 198 | 0 |
+
+No engine lost on time, made an illegal move or disconnected, and
+`cutechess-cli` ended no process by force. A check that games complete,
+not a measurement. SHA-256 of the PGNs (`2026-12-02-...-relcheck.pgn`,
+not committed): self-play
+`168d1ff687b8504ab05050da05908509d3b5b20bc92f8c3900442450a3877790`, full
+strength
+`82c8f1d84fa0e1fc48e81f572dbd7c2a5cf23672701f10b071cae3d6d764cf58`, 1690
+`2a445fb6093789910d9403e0d0b286f69ed8a497920175385d068a18bd41fb32`, 1100
+`542590c092692ad7e53d699a6573975fae38a849ca48aba32d57f40a83ef4a93`.
+
 **The alpha checks are checks that games complete, not measurements of
 strength.** Forty or forty-eight games against five or six opponents say
 nothing reliable about a rating; the measurements are separate (see
@@ -1248,6 +1280,30 @@ each run, from `-debug all`). Nothing was weakened or varied in these runs,
 so the `bestmove` lines naming no reply are those whose line was one
 move long (why so many are has not been looked into). The games and logs were
 not kept in the repository.
+
+**Result for 0.3.0**, run by the maintainer on 2026-12-02 (11:55 to
+12:12 local time) on the Windows workstation, three games at a time,
+with the same commands and the build of the release check above
+(`vyvrael-0.3.0-avx2-7233d62.exe`), Hash 64:
+
+| Run | Games | Mate | Draw by rule | Adjudicated | Illegal moves, crashes, stalls, time losses |
+| --- | --- | --- | --- | --- | --- |
+| Self-play at 10+0.1, both pondering | 100 | 18 | 35 | 47 | 0 |
+| Self-play at 1+0.01, both pondering | 100 | 35 | 29 | 36 | 0 |
+
+| Run | `go ponder` | `ponderhit` (hits) | `stop` after `go ponder` (misses) | Plain `go` | `bestmove` lines | Naming a reply | Stray `ponderhit` | Other unknown commands |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 10+0.1 | 10,719 | 7,429 (69.3%) | 3,290 | 4,757 | 15,476 | 13,357 (86.3%) | 0 | 0 |
+| 1+0.01 | 9,186 | 6,451 (70.2%) | 2,735 | 4,116 | 13,302 | 11,369 (85.5%) | 0 | 0 |
+
+Both pass, as on `6826e4b`: `setoption name Ponder value true` 200 times
+in each run, every `go` answered by one `bestmove`, hits and misses
+adding up to the `go ponder` count, and `debug on` the only unknown
+command. This build includes the fix that names no reply while
+`Variety` applies (`f6419f1`), which these runs, with nothing weakened
+or varied, do not exercise. SHA-256 of the PGNs (not committed): 10+0.1
+`eed55809d69463cc9d5112561386e23d5a10e108f40d5b1e2bb9138be7829b27`,
+1+0.01 `81e5e8d7a135ac3e09450d7ee2b60ec223228d1a5fd0a2e0cd31dbef0d154c19`.
 
 ## Strength matches, SPRT and ratings
 
