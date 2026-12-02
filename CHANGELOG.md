@@ -29,18 +29,20 @@ data. Release notes: [docs/releases/0.3.0.md](docs/releases/0.3.0.md).
 - **Measured, as comparisons of two builds and not as ratings:** the
   speed-ups alone scored 59.1% against 0.2.0 at 10+0.1 (+64 ± 28 Elo,
   400 games); the six search techniques together scored +218.5 ± 43.3
-  Elo against the search before them at 10+0.1 (244 games). No match of
-  0.3.0 as a whole against 0.2.0 was played.
-- **PENDING: the rating against the ladder and the calibration of
-  `UCI_Elo` for this release**, to be measured and cited here before the
-  tag. If the calibration moves `UCI_Elo`'s range or default, the line
-  for GUI users below changes with it.
+  Elo against the search before them at 10+0.1 (244 games).
+- **Measured as a whole:** 81.3% against 0.2.0 in 400 games at 10+0.1
+  (+255 ± 36 Elo); 17th of 45 in one Ordo run with Ladder Baseline 3's
+  games, 236 points above 0.2.0 in the same run, an ordering on a
+  stretched scale and not a rating to quote
+  ([docs/testing/results-0.3.0.md](docs/testing/results-0.3.0.md)).
 - **Pondering:** `go ponder` and `ponderhit`, and the option `Ponder`
   (off by default), which names the reply the engine expects in
   `bestmove X ponder Y`.
-- **For GUI users:** no option was removed or renamed and no default or
-  range changed; `Ponder` is the one new option. `go ponder` is now
-  honoured whatever `Ponder` says, where 0.2.0 ignored the word.
+- **Breaking for GUI settings:** `UCI_Elo` runs from 730 to 1690 (it was
+  720 to 1670) with the default 1100 (it was 1080), calibrated again for
+  this search; 720 to 729 is refused. No option was removed or renamed;
+  `Ponder` is the one new option. `go ponder` is now honoured whatever
+  `Ponder` says, where 0.2.0 ignored the word.
 - **New tool, `vyvrael-data`:** checks PGN files, builds Polyglot opening
   books, opening positions and tactical suites from the Lichess database,
   each reproducibly and with a manifest; `vyvrael suite --repair` reads
