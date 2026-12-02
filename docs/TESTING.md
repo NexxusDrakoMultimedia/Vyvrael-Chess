@@ -657,7 +657,9 @@ What to know before running it:
   created with an empty token and readable only by you. The script does not
   upgrade the account to a bot account (that is irreversible) and does not
   start anything. With `--systemd` it also writes a user service and a token
-  file under `~/.config`, without enabling them. The token file holds only a
+  file under `~/.config`, without enabling them, and does not turn on
+  lingering, which the service needs to start at boot without a login
+  (see "Anti-abuse" in [LICHESS.md](LICHESS.md)). The token file holds only a
   commented-out `LICHESS_BOT_TOKEN=` line: lichess-bot lets that variable
   replace the token in `config.yml` whenever it is set, even to nothing, so
   uncomment it only when you put the token there.

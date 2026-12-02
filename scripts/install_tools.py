@@ -898,6 +898,9 @@ lichess-bot next steps (manual by design):
   6. Afterwards: vyvrael-lichess-bot
      Only once it has played cleanly from a terminal, with --systemd:
        systemctl --user enable --now vyvrael-lichess-bot
+     A user service starts only while you are logged in. For it to start
+     at boot too, once:
+       sudo loginctl enable-linger "$USER"
   The launcher works from any directory: it changes into lichess-bot's own
   directory first, so config.yml there is the one used and a relative path
   given on its command line is read from there too."""

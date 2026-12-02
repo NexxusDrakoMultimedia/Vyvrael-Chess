@@ -378,6 +378,13 @@ These follow the Terms of Service points above.
     (`systemctl --user status vyvrael-lichess-bot` then shows it as
     failed). That limits the damage; it does not replace looking. Do not
     enable the service until the bot has played cleanly from a terminal.
+  - **After a reboot** the service starts only once you log in, because
+    it is a user service: systemd runs a user's services only while that
+    user has a session. For the bot to start at boot without a login, turn
+    on lingering once with `sudo loginctl enable-linger "$USER"`
+    (`loginctl show-user "$USER" --property=Linger` shows whether it is
+    on). If the bot is down after a reboot, read
+    `journalctl --user -u vyvrael-lichess-bot -b` before starting it again.
 - **No boosting.** No rated games against the maintainer's own accounts or
   bots, and no arranged results.
 - **No sandbagging.** On a rated account, do not weaken the engine with
