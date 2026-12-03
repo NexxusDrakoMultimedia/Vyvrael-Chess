@@ -1887,7 +1887,7 @@ later"), and tablebases.
   from-scratch accumulator, checked for mirror symmetry. The bound that
   rules out overflow of an accumulator came with it, checked when a net
   is made or loaded; the output layer's bounds come with inference.
-- [ ] `feat(eval)`: quantised inference (SCReLU, QA 255, QB 64, scale
+- [x] `feat(eval)`: quantised inference (SCReLU, QA 255, QB 64, scale
   400), checked against a floating-point reference on the test net,
   with the bounds that rule out overflow written down.
 - [ ] `feat(eval)`: the network as an `Evaluator`, recomputing from

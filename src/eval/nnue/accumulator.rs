@@ -171,7 +171,7 @@ mod tests {
             )
         };
         assert_eq!(count(POSITIONS[0]), (7 + 16 + 1600, 7 + 16 + 1600));
-        // White has three pieces, Black two.
+        // White has two pieces, Black one.
         assert_eq!(count(POSITIONS[5]), (7 + 2 + 100, 7 + 1 + 200));
     }
 

@@ -10,8 +10,9 @@ net. It is updated in the same commit as any network-related change.
 and its file format (`eval::nnue::Network`, in `src/eval/nnue/`): a net
 file can be written, read back and checked. It also has the input
 features (`feature_index`) and the hidden layer's sums for a position,
-computed from scratch (`Accumulator::from_position`). Nothing evaluates
-with a network yet: there is no output layer, no `UseNNUE` or `EvalFile`
+computed from scratch (`Accumulator::from_position`), and the quantised
+output layer that turns them into centipawns (`eval::nnue::evaluate`).
+The search does not use a network yet: there is no `UseNNUE` or `EvalFile`
 option, no datagen, no trainer code and no trained net. The sections
 below marked "planned" are the plan of record, replaced by exact
 specifications as each part lands. The decisions behind them are in
@@ -46,7 +47,8 @@ specifications as each part lands. The decisions behind them are in
 
 ## Planned inference
 
-- Quantised integer inference.
+- Quantised integer inference: implemented for the output layer, in
+  `src/eval/nnue/inference.rs` (see "Quantisation scheme").
 - Accumulators updated incrementally on make/unmake.
 - Tests: the incremental accumulator always equals a from-scratch recompute;
   network load/save round-trips.
@@ -72,8 +74,32 @@ perspective are on, and a net is refused when it is made or loaded
 (`NetError::AccumulatorOverflow`) unless, for every hidden unit, the
 magnitude of its bias plus its 32 largest weight magnitudes is at most
 32,767. A net trained with weights clipped to 1.98 (505 when quantised)
-passes with room to spare: 33 x 505 = 16,665. The arithmetic of the
-output layer is specified with its implementation.
+passes with room to spare: 33 x 505 = 16,665.
+
+**The output layer** (`eval::nnue::evaluate`). In real numbers the
+network computes `SCALE * (sum of screlu(a) * w + bias)` over both
+halves, the side to move's half first, with
+`screlu(a) = clamp(a, 0, 1)^2`. The output bias is stored scaled by
+`QA * QB`. In integers, with `v = clamp(a, 0, QA)` for each accumulator
+value `a`:
+
+```text
+sum   = sum of v * v * w              (scaled by QA * QA * QB)
+score = (sum / QA + bias) * SCALE / (QA * QB)
+```
+
+Both divisions round towards zero, and the division by `QA` is done
+once, after the sum, so the result is within `1 + 400 / 16,320`
+centipawns of the real-number value. The score is from the side to
+move's point of view and is limited to `MAX_EVAL`, 30,000 either way,
+below the scores the search keeps for mates.
+
+Bounds: one term `v * v * w` is at most 255^2 x 32,768 = 2,130,739,200
+in magnitude and fits an `i32`; the sum of up to 4,096 terms does not,
+so it is an `i64` (below 8.8 x 10^12), and so is everything up to the
+final limit (below 1.4 x 10^13). No accepted net can overflow it. This
+is the plain form, written for correctness; a faster form with the same
+results is a matter for the speed measurements.
 
 ## Binary file format
 
