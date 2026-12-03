@@ -156,7 +156,7 @@ const fn fnv1a(bytes: &[u8]) -> u64 {
 }
 
 /// The number of payload bytes of a net with `hidden` hidden units.
-const fn payload_len(hidden: usize) -> usize {
+pub(super) const fn payload_len(hidden: usize) -> usize {
     2 * (INPUTS * hidden + hidden + 2 * hidden + 1)
 }
 

@@ -24,7 +24,8 @@ use super::{
 };
 use crate::attacks::rook_attacks;
 use crate::board::{Bitboard, Color, Move, Position, Square};
-use crate::eval::{self, default_evaluator};
+use crate::eval::nnue::{Network, Nnue};
+use crate::eval::{self, Evaluator, default_evaluator};
 use crate::movegen::find_legal_move;
 use crate::rng::{Rng, entropy_seed, stream};
 use crate::search::{
@@ -126,6 +127,10 @@ pub struct Engine {
     /// choice when `Variety` applies, is given a generator of its own,
     /// seeded from this one.
     rng: Rng,
+    /// The network `EvalFile` loaded, if any. A search takes a share of
+    /// it when it starts, with `UseNNUE` on, so a running search keeps the
+    /// network it started with.
+    network: Option<Arc<Nnue>>,
 }
 
 impl Engine {
@@ -157,6 +162,7 @@ impl Engine {
             clear_table: false,
             seed,
             rng: Rng::stream(seed, stream::STRENGTH),
+            network: None,
         }
     }
 
@@ -193,6 +199,53 @@ impl Engine {
             self.seed = seed;
             self.rng = Rng::stream(seed, stream::STRENGTH);
             self.log_seed();
+        }
+    }
+
+    /// Acts on `UseNNUE` and `EvalFile` after an option was set, given
+    /// their values `before` it.
+    ///
+    /// A new `EvalFile` is loaded at once: if it cannot be, the reason is
+    /// said, the option gets its old value back and the network loaded
+    /// before stays. An empty `EvalFile` drops the network. And whenever
+    /// one of the two options changed and `UseNNUE` is left on with no
+    /// network to use, that is said, since play is then hand-crafted.
+    fn choose_evaluation(&mut self, before: (bool, String)) {
+        let (used, file) = before;
+        let changed = self.options.eval_file != file;
+        if changed && self.options.eval_file.is_empty() {
+            self.network = None;
+        } else if changed {
+            let path = self.options.eval_file.clone();
+            match Network::from_file(std::path::Path::new(&path)) {
+                Ok(net) => {
+                    self.say(&format!(
+                        "info string EvalFile: loaded {path} ({} hidden units)",
+                        net.hidden()
+                    ));
+                    self.network = Some(Arc::new(Nnue::new(net)));
+                }
+                Err(problem) => {
+                    self.say(&format!(
+                        "info string EvalFile: {path}: {problem}; the evaluation is unchanged"
+                    ));
+                    self.options.eval_file = file;
+                    return;
+                }
+            }
+        }
+        if changed || self.options.use_nnue != used {
+            self.warn_without_network();
+        }
+    }
+
+    /// Says so if `UseNNUE` is on and there is no network to use.
+    fn warn_without_network(&self) {
+        if self.options.use_nnue && self.network.is_none() {
+            self.say(
+                "info string UseNNUE: no network is loaded (set EvalFile); \
+                 the hand-crafted evaluation is used",
+            );
         }
     }
 
@@ -255,10 +308,14 @@ impl Engine {
                 // running search holds the table, which is emptied before
                 // the next one starts.
                 let previous = self.options.seed;
+                let before = (self.options.use_nnue, self.options.eval_file.clone());
                 match Options::button(&name) {
                     Some(Button::ClearHash) => self.clear_table = true,
                     None => match self.options.set(&name, value.as_deref()) {
-                        Ok(()) => self.reseed(previous),
+                        Ok(()) => {
+                            self.reseed(previous);
+                            self.choose_evaluation(before);
+                        }
                         Err(problem) => self.say(&format!("info string {problem}")),
                     },
                 }
@@ -468,6 +525,10 @@ impl Engine {
     fn go(&mut self, params: &GoParams) {
         self.end_search();
         self.fit_table();
+        // `UseNNUE` with a network loaded: the search takes a share of it.
+        // Without one the hand-crafted evaluation plays, and says so.
+        self.warn_without_network();
+        let network = self.network.clone().filter(|_| self.options.use_nnue);
         let table = Arc::clone(&self.table);
         self.stop.store(false, Ordering::Relaxed);
         let mut limits = limits_for(
@@ -536,11 +597,15 @@ impl Engine {
         };
         let variety_rng = varying.then(|| Rng::from_state(self.rng.next_u64()));
         let search = move || {
-            let evaluator = default_evaluator();
+            let hand_crafted = default_evaluator();
+            let evaluator: &dyn Evaluator = match &network {
+                Some(network) => network.as_ref(),
+                None => hand_crafted.as_ref(),
+            };
             let outcome = match weakened {
                 None => {
                     let mut table = table.lock().unwrap_or_else(PoisonError::into_inner);
-                    let mut search = Search::new(evaluator.as_ref())
+                    let mut search = Search::new(evaluator)
                         .with_history(&history)
                         .with_limits(search_limits)
                         .with_root_moves(&root_moves)
@@ -573,7 +638,7 @@ impl Engine {
                             let varied = varied_move(
                                 &position,
                                 &history,
-                                evaluator.as_ref(),
+                                evaluator,
                                 &outcome,
                                 reached,
                                 variety,
@@ -627,7 +692,7 @@ impl Engine {
                     let weak = weakened_move(
                         &position,
                         &history,
-                        evaluator.as_ref(),
+                        evaluator,
                         weakening,
                         limits,
                         &stop,
@@ -737,6 +802,7 @@ pub fn run(mut input: impl BufRead, out: Box<dyn Write + Send>) -> io::Result<()
 mod tests {
     use super::*;
     use crate::eval::HandCrafted;
+    use crate::eval::nnue::testing::NetFile;
     use crate::search::{ELO_MAX, ELO_MIN, Outcome};
 
     /// An output the test can read back.
@@ -794,6 +860,194 @@ mod tests {
     }
 
     const KIWIPETE: &str = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
+
+    /// A test net of 16 hidden units from test stream `case`, and the file
+    /// it was written to.
+    fn net_file(name: &str, case: u64) -> (Network, NetFile) {
+        let net = Network::random(16, &mut crate::rng::test_stream(case));
+        let file = NetFile::new(name, &net.to_bytes());
+        (net, file)
+    }
+
+    /// The library's own search of Kiwipete to depth 4 with `evaluator`,
+    /// as the engine makes it: the last `info depth` line's score, the
+    /// nodes and the move.
+    fn expected_with(evaluator: &dyn Evaluator) -> (i32, u64, String) {
+        let pos = Position::from_fen(KIWIPETE).unwrap();
+        let mut table = TranspositionTable::new(HASH_DEFAULT).unwrap();
+        let mut search = Search::new(evaluator)
+            .with_limits(Limits::depth(4))
+            .with_table(&mut table);
+        let outcome = search.iterate(&pos, &mut |_| {});
+        (
+            outcome.score,
+            search.nodes(),
+            outcome.best_move.unwrap().to_string(),
+        )
+    }
+
+    /// What the engine answered to a `go depth 4` on Kiwipete: the score
+    /// and nodes of its last `info depth` line, and its move.
+    fn answered(lines: &[String]) -> (i32, u64, String) {
+        let info = lines
+            .iter()
+            .rfind(|line| line.starts_with("info depth 4 "))
+            .unwrap();
+        let after = |word: &str| -> &str {
+            let words: Vec<&str> = info.split(' ').collect();
+            let at = words.iter().position(|&w| w == word).unwrap();
+            words[at + 1]
+        };
+        let best = lines.last().unwrap().strip_prefix("bestmove ").unwrap();
+        (
+            after("cp").parse().unwrap(),
+            after("nodes").parse().unwrap(),
+            best.to_string(),
+        )
+    }
+
+    const GO_KIWIPETE: [&str; 2] = [
+        "position fen r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+        "go depth 4",
+    ];
+
+    /// Runs `lines` and then the Kiwipete search, and returns everything
+    /// written.
+    fn kiwipete_after(lines: &[String]) -> Vec<String> {
+        let mut all: Vec<&str> = lines.iter().map(String::as_str).collect();
+        all.extend(GO_KIWIPETE);
+        session(&all)
+    }
+
+    #[test]
+    fn use_nnue_with_an_eval_file_searches_with_the_network() {
+        let (net, file) = net_file("engine-plays", 0);
+        let path = file.path().to_str().unwrap();
+        let lines = kiwipete_after(&[
+            format!("setoption name EvalFile value {path}"),
+            "setoption name UseNNUE value true".to_string(),
+        ]);
+        assert_eq!(
+            lines[0],
+            format!("info string EvalFile: loaded {path} (16 hidden units)")
+        );
+        assert!(lines[1].starts_with("info depth 1 "), "{lines:?}");
+        let network = expected_with(&Nnue::new(net));
+        assert_eq!(answered(&lines), network);
+        assert_ne!(network, expected_with(&HandCrafted));
+        // The other order of the two options gives the same, after saying
+        // once that there is no network yet.
+        let lines = kiwipete_after(&[
+            "setoption name UseNNUE value true".to_string(),
+            format!("setoption name EvalFile value {path}"),
+        ]);
+        assert!(lines[0].starts_with("info string UseNNUE: no network is loaded"));
+        assert!(lines[1].starts_with("info string EvalFile: loaded "));
+        assert!(lines[2].starts_with("info depth 1 "), "{lines:?}");
+        assert_eq!(answered(&lines), network);
+    }
+
+    /// Loading a file does not turn the network on: `UseNNUE` does.
+    #[test]
+    fn an_eval_file_alone_changes_nothing() {
+        let (_net, file) = net_file("engine-off", 0);
+        let path = file.path().to_str().unwrap();
+        let lines = kiwipete_after(&[format!("setoption name EvalFile value {path}")]);
+        assert_eq!(answered(&lines), expected_with(&HandCrafted));
+        let lines = kiwipete_after(&[
+            format!("setoption name EvalFile value {path}"),
+            "setoption name UseNNUE value true".to_string(),
+            "setoption name UseNNUE value false".to_string(),
+        ]);
+        assert_eq!(answered(&lines), expected_with(&HandCrafted));
+        assert_eq!(
+            lines.iter().filter(|line| line.contains("UseNNUE")).count(),
+            0
+        );
+    }
+
+    #[test]
+    fn use_nnue_without_a_network_says_so_and_plays_hand_crafted() {
+        let lines = kiwipete_after(&["setoption name UseNNUE value true".to_string()]);
+        let warning = "info string UseNNUE: no network is loaded (set EvalFile); \
+                       the hand-crafted evaluation is used";
+        // Once when the option is set, once at the `go`.
+        assert_eq!(lines[0], warning);
+        assert_eq!(lines[1], warning);
+        assert_eq!(lines.iter().filter(|line| *line == warning).count(), 2);
+        assert_eq!(answered(&lines), expected_with(&HandCrafted));
+    }
+
+    #[test]
+    fn a_bad_eval_file_is_refused_and_the_network_before_it_stays() {
+        let (net, good) = net_file("engine-good", 1);
+        let good_path = good.path().to_str().unwrap().to_string();
+        let mut damaged = net.to_bytes();
+        damaged[100] ^= 1;
+        let bad = NetFile::new("engine-bad", &damaged);
+        let bad_path = bad.path().to_str().unwrap();
+        let (mut engine, captured) = engine();
+        engine.handle(&format!("setoption name EvalFile value {good_path}"));
+        engine.handle("setoption name UseNNUE value true");
+        for (path, reason) in [
+            (bad_path, "checksum "),
+            ("no/such/file.nnue", "cannot read the file ("),
+        ] {
+            engine.handle(&format!("setoption name EvalFile value {path}"));
+            let said = captured.lines().last().unwrap().clone();
+            let start = format!("info string EvalFile: {path}: {reason}");
+            assert!(said.starts_with(&start), "{said}");
+            assert!(said.ends_with("; the evaluation is unchanged"), "{said}");
+            assert_eq!(engine.options().eval_file, good_path);
+        }
+        for line in GO_KIWIPETE {
+            engine.handle(line);
+        }
+        engine.wait();
+        assert_eq!(answered(&captured.lines()), expected_with(&Nnue::new(net)));
+    }
+
+    #[test]
+    fn an_empty_eval_file_drops_the_network() {
+        let (_net, file) = net_file("engine-dropped", 0);
+        let path = file.path().to_str().unwrap();
+        for empty in [
+            "setoption name EvalFile value <empty>",
+            "setoption name EvalFile value",
+        ] {
+            let lines = kiwipete_after(&[
+                format!("setoption name EvalFile value {path}"),
+                "setoption name UseNNUE value true".to_string(),
+                empty.to_string(),
+            ]);
+            assert!(
+                lines[1].starts_with("info string UseNNUE: no network is loaded"),
+                "{empty}"
+            );
+            assert_eq!(answered(&lines), expected_with(&HandCrafted), "{empty}");
+        }
+    }
+
+    /// A search under way keeps the network it started with.
+    #[test]
+    fn a_running_search_keeps_its_network() {
+        let (net, file) = net_file("engine-kept", 0);
+        let path = file.path().to_str().unwrap();
+        let (mut engine, captured) = engine();
+        engine.handle(&format!("setoption name EvalFile value {path}"));
+        engine.handle("setoption name UseNNUE value true");
+        for line in GO_KIWIPETE {
+            engine.handle(line);
+        }
+        engine.handle("setoption name EvalFile value <empty>");
+        engine.wait();
+        let lines: Vec<String> = captured
+            .lines()
+            .into_iter()
+            .filter(|line| !line.starts_with("info string UseNNUE"))
+            .collect();
+        assert_eq!(answered(&lines), expected_with(&Nnue::new(net)));
+    }
 
     #[test]
     fn uci_identifies_the_engine() {

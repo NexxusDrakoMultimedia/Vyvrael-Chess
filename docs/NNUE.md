@@ -14,9 +14,10 @@ computed from scratch (`Accumulator::from_position`), and the quantised
 output layer that turns them into centipawns (`eval::nnue::evaluate`).
 `eval::nnue::Nnue` puts them together as an `Evaluator` named `nnue`,
 and a search given one keeps the accumulators itself, updated move by
-move (see "Accumulators in the search"). The engine does not use
-a network yet: there is no `UseNNUE` or `EvalFile`
-option, no datagen, no trainer code and no trained net. The sections
+move (see "Accumulators in the search"). The UCI options `EvalFile`
+(load a net file, `Network::from_file`) and `UseNNUE` (search with it,
+off by default) exist; see [UCI.md](UCI.md). There is no datagen, no
+trainer code and no trained net yet, so nothing worth loading. The sections
 below marked "planned" are the plan of record, replaced by exact
 specifications as each part lands. The decisions behind them are in
 [ROADMAP.md](ROADMAP.md), "Milestone 9: neural evaluation (NNUE)".
@@ -59,7 +60,9 @@ specifications as each part lands. The decisions behind them are in
   network load/save round-trips. Both are in place (TESTING.md).
 - The hand-crafted evaluation stays selectable through the `UseNNUE` UCI
   option so the two can be compared by SPRT. The network is loaded through the
-  `EvalFile` option.
+  `EvalFile` option. Both are implemented: the engine keeps the loaded
+  net behind an `Arc`, each search takes its own handle when it starts,
+  and so a net replaced or dropped during a search does not disturb it.
 
 ## Accumulators in the search
 
@@ -187,6 +190,13 @@ scheme"). The checksum (FNV-1a, 64 bits: offset basis
 `cbf29ce484222325`, prime `100000001b3`, over the payload bytes) notices
 a damaged or cut-off file; it is not a signature and proves nothing about
 where a file came from.
+
+`Network::from_file(path)` reads a file from disk for `EvalFile`
+(`src/eval/nnue/file.rs`). It refuses what is not a file (a folder),
+and a file longer than `MAX_FILE_LEN` (3,158,062 bytes, the size at
+`N` = 2048) without reading it; everything else is `from_bytes`. Its
+errors are `LoadError`: `Unreadable`, `TooLong` or `Refused` with the
+loader's reason.
 
 `Network::random(hidden, rng)` makes a well-formed net of small random
 weights for tests and speed measurements. It plays nonsense.

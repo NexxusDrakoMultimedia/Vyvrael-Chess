@@ -19,7 +19,10 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   evaluator (`eval::nnue::Nnue`). A search given that evaluator keeps
   the sums itself, one set per ply, and changes only what a move
   changes. A net whose weights could overflow those sums is refused.
-  The engine does not use a network yet, and play is unchanged.
+- Two UCI options for it: `EvalFile` loads a net file, and says why if
+  it refuses one, and `UseNNUE` (off by default) makes the search
+  evaluate with the loaded network. With `UseNNUE` off play is unchanged
+  (the bench count is the same), and no trained net exists yet.
 
 ### Changed
 

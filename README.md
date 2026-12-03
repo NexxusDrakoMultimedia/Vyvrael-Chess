@@ -92,6 +92,10 @@ Options of its own, besides `Hash`, `Clear Hash`, `Threads`, `Ponder`,
 - **`Seed`** (0 to 2147483647, default 0): the seed of the engine's
   strength-affecting randomness. 0 takes a new one from system entropy for
   every game and logs it; any other number fixes it, to replay a game.
+- **`UseNNUE`** (off by default) and **`EvalFile`** (a path, empty by
+  default): evaluate with a neural network read from a net file instead
+  of the hand-crafted evaluation. No trained net exists yet, so leave
+  them alone for now; see [docs/NNUE.md](docs/NNUE.md).
 - **`Variety`** (0 to 100 centipawns, default 0): in the first twelve
   moves, play now and then a move checked to be within this many
   centipawns of the best, so that games do not repeat. 0 always plays the
