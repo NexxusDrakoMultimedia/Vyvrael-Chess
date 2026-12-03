@@ -25,7 +25,7 @@ them.
 | - | Queued task 2: benchmark and speed up | `task/2-benchmark` | done, merged into `main` on 2026-11-30: the bench about 55% faster with every node count unchanged; 59.1% against 0.2.0 in 400 games at 10+0.1 ([results-dev-9087760.md](testing/results-dev-9087760.md)) |
 | - | After 0.2.0: the second half of KI-12 and the rest of KI-10 | `task/ki12-ki10` | done, merged into `main`: KI-10 fixed; the overhead change measured and dropped, KI-12 kept as an accepted limit |
 | 8 | Open data tooling | `milestone/8-data` | done, merged into `main` on 2026-12-01 (see "Milestone 8: open data tooling"; KI-2 fixed). The October 2026 game file was downloaded and the Lichess bot's book built from it on 2026-12-01 (see DATA.md, "Artefacts in use", and "Opening book for the Lichess bot (step 11)"); the puzzle suite still waits for the maintainer |
-| 9 | Neural evaluation (NNUE) | `milestone/9-nnue` | not started |
+| 9 | Neural evaluation (NNUE) | `milestone/9-nnue` | in progress since 2026-12-04 (see "Milestone 9: neural evaluation (NNUE)") |
 | 10 | Endgame tablebases (optional, needs approval) | `milestone/10-tablebases` | not started |
 
 ## Order of work
@@ -1791,6 +1791,150 @@ on the maintainer's word on 2026-11-29, once the change was dropped.
   that no test reached (`bb1edf9`), and five small doc drifts
   (`863a527`); the documentation pass fixed the rest (`254c52d` to
   `947ff3c`)
+
+## Milestone 9: neural evaluation (NNUE)
+
+Branch `milestone/9-nnue`, started 2026-12-04 from `main` (`7545e81`).
+The baseline for every gain is 0.3.0
+([results-0.3.0.md](testing/results-0.3.0.md)); the bench counts
+5,248,883 nodes. No known issue is due in this milestone; KI-8 is
+touched (a net makes the measurements of 0.3.0 out of date, see
+decision 6). The specification of each part goes into
+[NNUE.md](NNUE.md) in the commit that builds it.
+
+**Scope.** A second evaluator behind the `Evaluator` interface: a
+quantised perspective network read from a file of our own format, with
+accumulators updated incrementally on make and unmake; the UCI options
+`UseNNUE` and `EvalFile`; self-play data generation (`datagen`);
+training with `bullet` from `tools/vyvrael-train`; and one trained net,
+accepted by SPRT, committed with its manifest and embedded in every
+build. The hand-crafted evaluation stays selectable.
+
+**Decisions** (the maintainer, 2026-12-03; 6 and 7 confirmed
+2026-12-04):
+
+1. Trainer: `bullet` (<https://github.com/jw1912/bullet>), MIT, checked
+   on the official repository on 2026-12-03. It has no tags: a commit is
+   pinned. A git dependency on `bullet_lib` in `tools/vyvrael-train`
+   only, never in the engine crate; the licence of each sub-crate and
+   transitive dependency is checked before it is added, one dependency
+   per commit, recorded in [DEPENDENCIES.md](DEPENDENCIES.md).
+2. GPU: the Windows workstation's AMD card, through bullet's `rocm`
+   feature (the HIP SDK), if AMD's official list supports the card on
+   Windows. If not, the fallback is a small deterministic CPU trainer of
+   our own in `vyvrael-train` (pure Rust, no dependencies), which is
+   brought to the maintainer as a decision first.
+3. Datagen: a pilot of 1,000,000 positions, then 100,000,000. 5,000
+   nodes a move, one thread a game, the hash cleared for each game,
+   `Variety` 0. Openings are 8 random legal plies from
+   `Rng::stream(DEFAULT_SEED, game_index)`, so the output does not
+   depend on the thread count; an opening scoring over 1000 cp is
+   dropped. Not written: the first 8 plies, positions in check,
+   positions whose best move is a capture or a promotion, and
+   |score| >= 3000. Adjudication: a win when |score| > 2500 for 4 plies;
+   a draw after ply 80 when |score| < 10 for 10 plies. Format: text,
+   `<FEN> | <score, white-relative cp> | <1.0/0.5/0.0>`. Training
+   target: 0.7 x sigmoid(score / 400) + 0.3 x result. On the Windows
+   workstation only, never while a match or a game runs.
+4. The first net: 768 -> 128 (x2 perspectives) -> 1, SCReLU, QA 255,
+   QB 64, scale 400, i16 accumulators. 256 hidden, output buckets by
+   material and retraining on the net's own data are later steps, each
+   with its own SPRT.
+5. Shipping: the accepted net (about 200 KB) is committed with its
+   manifest and embedded with `include_bytes!` in all three builds
+   (`avx2`, `pext`, plain); `EvalFile` overrides it. The plain build
+   gets portable code written to auto-vectorise, with no `unsafe` to
+   start with; the speed of all three builds is measured with `bench`.
+   No other net and no training data is committed.
+6. `UseNNUE` is off by default until the SPRT commit, so the bench
+   count moves only there. Turning the net on makes the calibration of
+   `UCI_Elo` out of date: it is calibrated again while 0.4.0 is
+   prepared (the maintainer runs the matches). The Lichess bot stays on
+   0.3.0.
+7. SPRT: the first net against 0.3.0 at [0, 10], later steps at [0, 5];
+   alpha = beta = 0.05; 10+0.1 (not a fixed node count, so that the
+   net's cost in speed counts); a cap of 20,000 games. An undecided
+   SPRT is not a pass.
+
+**Randomness.** Three new uses, all non-strength-affecting and
+deterministic from `DEFAULT_SEED` or a derived stream: datagen's
+openings, the training shuffle and weight initialisation. Each is
+classified in the table in [ARCHITECTURE.md](ARCHITECTURE.md) in the
+commit that adds it.
+
+**Downloads.** No commit downloads anything. Each large download (the
+HIP SDK, a toolkit) needs the maintainer's explicit yes, named with its
+size; source, licence, date, size and checksum go in
+[DEPENDENCIES.md](DEPENDENCIES.md) (code) or [DATA.md](DATA.md) (data).
+
+**Not in this milestone:** 256 hidden units, output buckets, king
+buckets, retraining on the net's own data (each a later step with its
+own SPRT), hand-written SIMD, the recalibration of `UCI_Elo` and the
+release of 0.4.0, continuation history tried again (see "Ideas for
+later"), and tablebases.
+
+- [x] Plan the chunks (this checklist).
+
+**Inference** (the bench count unchanged throughout):
+
+- [ ] `feat(eval)`: the network's parameters and the net file format
+  (header, little-endian, layer order), a loader that validates
+  (magic, version, sizes, length, a checksum) and a writer, checked by
+  a round trip; a tiny net generated from `rng` for tests. Specified in
+  NNUE.md.
+- [ ] `feat(eval)`: feature indices for both perspectives and a
+  from-scratch accumulator, checked for mirror symmetry.
+- [ ] `feat(eval)`: quantised inference (SCReLU, QA 255, QB 64, scale
+  400), checked against a floating-point reference on the test net,
+  with the bounds that rule out overflow written down.
+- [ ] `feat(eval)`: the network as an `Evaluator`, recomputing from
+  scratch, with the symmetry tests the hand-crafted evaluation has.
+- [ ] `feat(uci)`: `UseNNUE` (default off) and `EvalFile`; a bad file
+  is refused with an `info string` and the engine keeps the evaluation
+  it had. UCI.md.
+- [ ] `feat(eval)`: accumulators updated incrementally on make and
+  unmake (quiet moves, captures, castling, en passant, promotions),
+  with a test that they equal a from-scratch recompute after every
+  move of perft walks and random games.
+- [ ] `feat(cli)`: `eval` reports the network's score when a net is
+  given.
+- [ ] `test`: the bench of all three builds with the test net on,
+  node counts equal across builds; speeds recorded in TESTING.md.
+
+**Data:**
+
+- [ ] `feat(data)`: `datagen` games: seeded openings, the search at a
+  node count, adjudication, the filters; identical output at any
+  thread count, with a golden-value test. The randomness table.
+- [ ] `feat(data)`: `datagen`'s output file, its manifest and resuming
+  an interrupted run. DATA.md.
+- [ ] The pilot of 1,000,000 positions (run with the maintainer's yes);
+  its measured speed sets the full run. Recorded in DATA.md.
+- [ ] The full run of 100,000,000 positions; manifest and checksums
+  recorded.
+
+**Training:**
+
+- [ ] `docs`: the GPU checked against AMD's official list; the route
+  (rocm, or the CPU trainer as a decision) recorded in NNUE.md.
+- [ ] `chore(train)`: add `bullet_lib` at a pinned commit, its licence
+  and those of what it brings recorded (one dependency per commit).
+- [ ] `feat(train)`: conversion of the text data to the trainer's
+  format and a seeded shuffle. The randomness table.
+- [ ] `feat(train)`: the training configuration (architecture, target,
+  schedule, seeds) and the export to our net file format.
+- [ ] `docs(nnue)`: the manifest format and "Reproducing a net", with
+  the exact commands.
+
+**The net:**
+
+- [ ] The trained net with its manifest; `UseNNUE` on by default and
+  the net embedded, in the commit that records its SPRT against 0.3.0
+  (`scripts/record_sprt.py`, `docs/testing/sprt-history.md`), the
+  summary line in the commit message; the bench count pinned anew.
+  KI-8 updated.
+- [ ] Docs drift pass, an independent review, the merge into `main`,
+  and the report, with a proposal for when to prepare 0.4.0.
 
 ## Decisions for milestones 4 to 6
 
