@@ -63,7 +63,7 @@ On a branch `release/<version>` from `main`:
       `https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/blob/v<version>/<path>`.
       **Voice and statements:** the notes are public text, so they follow
       the design system as `AGENTS.md` says: first person ("I", not "the
-      maintainer"), Australian spelling, no em dashes or `·` separators.
+      maintainer"), Australian spelling, no em dashes or middle-dot separators.
       They end with three sections, in this order and worded as in the
       README: "Acknowledgement of Country" (the long form), "Queer by
       design" (the statement) and "AI usage disclosure" (the 0RWX long

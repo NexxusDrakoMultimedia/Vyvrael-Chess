@@ -406,7 +406,7 @@ Short and honest, in the design system's voice: the engine and its
 version, the tagline, who runs it, the machine it runs on, casual only,
 and the short forms of the 0RWX AI usage disclosure and the
 Acknowledgement of Country, worded exactly as the design system gives
-them. Separate short items with commas or full stops, not `·`. For
+them. Separate short items with commas or full stops, not middle dots. For
 example, to paste as it stands:
 
 ```text
