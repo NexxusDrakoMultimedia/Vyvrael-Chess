@@ -13,6 +13,8 @@ mod phase;
 mod pst;
 mod report;
 mod tapered;
+#[cfg(test)]
+pub(crate) mod testing;
 
 pub use handcrafted::{Breakdown, HandCrafted, default_evaluator};
 pub use material::{Material, material_balance, material_of, piece_value};
