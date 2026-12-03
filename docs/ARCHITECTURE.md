@@ -414,10 +414,12 @@ pawn structure) are candidates for later, each to be accepted by SPRT.
   and, with several search threads, they all share one evaluator. An
   evaluator that needs scratch state per search (a network's accumulators)
   must keep it outside the shared object.
-- The trait takes the whole position each time. A network that updates
-  incrementally on make/unmake (milestone 9) will need notification hooks;
-  they will be added then as default methods, so existing evaluators do not
-  change.
+- The trait takes the whole position each time and has no hooks for
+  moves made or taken back. A network that updates incrementally
+  (milestone 9) hands the search its weights through the default method
+  `Evaluator::network()` (`None` for every other evaluator, so they do
+  not change), and the search keeps the accumulators itself, one per ply
+  ([NNUE.md](NNUE.md), "Accumulators in the search").
 
 - **Material** (`eval/material.rs`): `piece_value` gives the conventional
   values in centipawns (pawn 100, knight 320, bishop 330, rook 500, queen 900,
@@ -1467,7 +1469,8 @@ plays; such uses are non-deterministic by default (`Seed` 0), with a fixed
 | Weakened-play and `Variety` tests (`search::weaken`, `search::variety`) | implemented | No | `rng::test_stream(case)`: stream `2^32 + case` of `DEFAULT_SEED`, far above the engine's own stream indices; some tests also use `Rng::default()` | The tests only need known, repeatable generators; streams derived from the default seed give each case its own sequence, the same on every run. |
 | `uci::engine` tests of the `Seed` option | implemented | No | `Rng::stream(1..=6, stream::STRENGTH)`, the seeds the tests give the option | They check that a chosen `Seed` reproduces the engine's own draws, so they must use the option's values, not the default seed. |
 | Test fixtures (golden values in `rng` and `zobrist` tests) | implemented | No | `DEFAULT_SEED` and its streams | Tests must give the same result on every run. |
-| Test nets (`eval::nnue::Network::random`, used by the `eval::nnue` tests) | implemented | No | A generator handed in by the caller; the tests give `rng::test_stream(case)`, stream `2^32 + case` of `DEFAULT_SEED` | The weights only fill a well-formed net for the file format's tests; no such net is ever played with outside tests and speed measurements. A fixed stream lets one test pin the file's checksum as a golden value. |
+| Test nets (`eval::nnue::Network::random`, used by the tests of `eval::nnue`, of the search with a network and of the `UseNNUE` and `EvalFile` options) | implemented | No | A generator handed in by the caller; the tests give `rng::test_stream(case)`, stream `2^32 + case` of `DEFAULT_SEED` | The weights only fill a well-formed net for tests of the file format, the accumulator, the output layer, the search's accumulators and the engine's options; no such net is ever played with outside tests and speed measurements. A fixed stream lets one test pin the file's checksum as a golden value. |
+| Random games for the accumulator tests (`eval::nnue::accumulator` tests) | implemented | No | `rng::test_stream(5)` | Twenty games of random legal moves check that an accumulator carried along a game equals one made from scratch. Tests must give the same result on every run. |
 
 Stream indices of the default seed are registered in `rng::stream` so that
 subsystems never share or shift each other's numbers:

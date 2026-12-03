@@ -12,9 +12,9 @@ use crate::eval::{Evaluator, Score};
 /// A neural network that evaluates positions.
 ///
 /// [`Evaluator::evaluate`] computes the accumulator of the position from
-/// scratch, which is correct and slow. The search does not call it: it
-/// takes the network ([`Evaluator::network`]) and keeps the accumulators
-/// itself, updated move by move.
+/// scratch, which is correct and slow. The search does not call it inside
+/// the tree: it takes the network ([`Evaluator::network`]) and keeps the
+/// accumulators itself, updated move by move.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Nnue {
     net: Network,

@@ -94,7 +94,9 @@ search keeps the sums and changes only those.
   anything is searched below it, at the root, in the main search, in
   the quiescence search and for the null move; and every static
   evaluation reads the slot of its ply (`Search::evaluate_at`) in place
-  of calling the evaluator. Without a network none of this runs.
+  of calling the evaluator. Without a network none of this runs. Weakened
+  play (`UCI_LimitStrength`) calls the evaluator itself once, outside
+  any `Search`, when its first pass is cut short in its first move.
 - **The same numbers.** An evaluator that hands over a network promises
   that its own `evaluate` gives what the output layer gives for that
   network and the position's accumulator, so the search finds the same
@@ -204,11 +206,14 @@ weights for tests and speed measurements. It plays nonsense.
 ## Training recipe
 
 - **Trainer:** `bullet` (https://github.com/jw1912/bullet), from
-  `tools/vyvrael-train`. Its licence must be checked and recorded in
-  [DEPENDENCIES.md](DEPENDENCIES.md) before it is added.
+  `tools/vyvrael-train`. Its licence, and that of each crate it brings,
+  is checked and recorded in [DEPENDENCIES.md](DEPENDENCIES.md) in the
+  commit that adds it.
 - **Data:** self-play positions from Vyvræl's `datagen` (position, search
-  score, game result), with per-game and per-thread seeds derived from the
-  base seed `0x31031996` (overridable with `--seed`).
+  score, game result). Each game takes its generator from
+  `Rng::stream(seed, game_index)`, with the base seed `0x31031996`
+  (overridable with `--seed`), one thread a game, so the output does not
+  depend on the thread count.
 - **Hyperparameters and seeds:** recorded per net in its manifest.
 
 ## Reproducing a net
@@ -230,4 +235,5 @@ the first net is trained.
 
 A net is adopted only after SPRT shows a gain over the hand-crafted
 evaluation or the previous net. The result is recorded in the manifest and in
-[TESTING.md](TESTING.md).
+[`testing/sprt-history.md`](testing/sprt-history.md), written by
+`scripts/record_sprt.py` (see [TESTING.md](TESTING.md)).

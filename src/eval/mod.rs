@@ -59,8 +59,10 @@ pub trait Evaluator: Send + Sync {
     /// [`Evaluator::evaluate`] gives exactly what [`nnue::evaluate`] gives
     /// for that network, the position's accumulator and its side to move.
     /// The search then keeps the accumulators itself, updated move by
-    /// move, and does not call `evaluate` at all: that is the per-search
-    /// state an evaluator may not hold.
+    /// move, and does not call `evaluate` inside the tree: that is the
+    /// per-search state an evaluator may not hold. Outside the tree it
+    /// still may (weakened play does, once, for a search cut short in its
+    /// first move).
     fn network(&self) -> Option<&nnue::Network> {
         None
     }
