@@ -27,6 +27,7 @@ use super::{
 };
 use crate::attacks::knight_attacks;
 use crate::board::{Color, Move, MoveKind, PieceKind, Position, Square};
+use crate::eval::nnue::{self, Accumulator, Network};
 use crate::eval::{Evaluator, Score};
 use crate::movegen::{MoveList, legal_moves, noisy_moves, pseudo_legal_moves};
 
@@ -72,6 +73,12 @@ pub struct Report {
 /// A search in progress: the evaluator it uses and what it has counted.
 pub struct Search<'a> {
     evaluator: &'a dyn Evaluator,
+    /// The evaluator's network, if it is one ([`Evaluator::network`]).
+    network: Option<&'a Network>,
+    /// With a network: the accumulator of the position at each ply of the
+    /// line being searched, the child's worked out from its parent's when
+    /// a move is played. Empty without one.
+    pub(super) accumulators: Vec<Accumulator>,
     nodes: u64,
     /// Hashes of the positions before the one being searched, oldest first:
     /// the game so far, then the path from the root. Used to see
@@ -329,8 +336,13 @@ impl<'a> Search<'a> {
     /// Creates a search that scores positions with `evaluator`.
     #[must_use]
     pub fn new(evaluator: &'a dyn Evaluator) -> Search<'a> {
+        let network = evaluator.network();
         Search {
             evaluator,
+            network,
+            // One per ply, as for `pv`.
+            accumulators: network
+                .map_or_else(Vec::new, |net| vec![Accumulator::new(net); MAX_PLY + 2]),
             nodes: 0,
             keys: Vec::new(),
             // One line per ply, plus one for the child of the deepest node.
@@ -748,6 +760,7 @@ impl<'a> Search<'a> {
     /// [`Search::was_stopped`] is true and the value means nothing.
     pub fn reply_value(&mut self, pos: &Position, depth: u32) -> Score {
         self.begin();
+        self.refresh_accumulator(pos, 1);
         let depth = depth.min(MAX_PLY as u32 - 1);
         self.negamax(pos, depth, 1, -INFINITY, INFINITY)
     }
@@ -803,6 +816,7 @@ impl<'a> Search<'a> {
     /// iteration, so that it covers every search of the iteration.
     fn search_root(&mut self, pos: &Position, depth: u32, lower: Score, upper: Score) -> Outcome {
         self.pv[0].clear();
+        self.refresh_accumulator(pos, 0);
         let mut alpha = lower;
         let mut best = -INFINITY;
         let mut best_move = None;
@@ -844,6 +858,7 @@ impl<'a> Search<'a> {
                 self.keys.pop();
                 continue;
             }
+            self.advance_accumulator(pos, &next, 0);
             let first = !any_legal;
             any_legal = true;
             first_legal = first_legal.or(Some(mv));
@@ -903,7 +918,7 @@ impl<'a> Search<'a> {
             // move, first in the ordering (the table's move, or the best
             // capture), is played unfinished, with the only value there is.
             None if self.shield == Shield::NodeLimit && first_legal.is_some() => Outcome {
-                score: self.evaluator.evaluate(pos),
+                score: self.evaluate_at(pos, 0),
                 best_move: first_legal,
                 pv: first_legal.into_iter().collect(),
             },
@@ -1013,7 +1028,8 @@ impl<'a> Search<'a> {
         // prunings below, and only if one of them gets as far as asking.
         let mut static_eval = None;
         if !self.verifying[ply]
-            && let Some(score) = self.reverse_futility_cutoff(pos, depth, beta, &mut static_eval)
+            && let Some(score) =
+                self.reverse_futility_cutoff(pos, depth, ply, beta, &mut static_eval)
         {
             self.futile += 1;
             return score;
@@ -1050,6 +1066,7 @@ impl<'a> Search<'a> {
                 self.keys.pop();
                 continue;
             }
+            self.advance_accumulator(pos, &next, ply);
             let first = !any_legal;
             any_legal = true;
             // The first move is searched with the whole window; every later
@@ -1255,6 +1272,7 @@ impl Search<'_> {
         &self,
         pos: &Position,
         depth: u32,
+        ply: usize,
         beta: Score,
         static_eval: &mut Option<Score>,
     ) -> Option<Score> {
@@ -1262,16 +1280,57 @@ impl Search<'_> {
             return None;
         }
         let margin = RFP_MARGIN * depth as Score;
-        let cautious = self.static_eval(pos, static_eval) - margin;
+        let cautious = self.static_eval(pos, ply, static_eval) - margin;
         (cautious >= beta).then_some(cautious)
     }
 
     /// The static evaluation of `pos`, worked out the first time it is
     /// asked for and kept in `cache`, so that the prunings of one position
     /// evaluate it once between them. The evaluation depends on the
-    /// position alone, so the value is the same either way.
-    fn static_eval(&self, pos: &Position, cache: &mut Option<Score>) -> Score {
-        *cache.get_or_insert_with(|| self.evaluator.evaluate(pos))
+    /// position alone, so the value is the same either way. `ply` is where
+    /// `pos` stands in the line being searched.
+    fn static_eval(&self, pos: &Position, ply: usize, cache: &mut Option<Score>) -> Score {
+        *cache.get_or_insert_with(|| self.evaluate_at(pos, ply))
+    }
+
+    /// The static evaluation of `pos`, the position at `ply` of the line
+    /// being searched: the evaluator's, or with a network the output
+    /// layer's from the accumulator kept for that ply, which is the same
+    /// number without adding up the whole board again.
+    fn evaluate_at(&self, pos: &Position, ply: usize) -> Score {
+        let Some(net) = self.network else {
+            return self.evaluator.evaluate(pos);
+        };
+        let accumulator = &self.accumulators[ply];
+        // In tests and debug builds every evaluation checks that the
+        // accumulator kept is the one the position has.
+        if cfg!(any(test, debug_assertions)) {
+            assert!(
+                *accumulator == Accumulator::from_position(net, pos),
+                "the accumulator at ply {ply} is not that of {}",
+                pos.to_fen()
+            );
+        }
+        nnue::evaluate(net, accumulator, pos.side_to_move())
+    }
+
+    /// With a network, makes the accumulator at `ply` that of `pos`, from
+    /// scratch: where a search starts.
+    fn refresh_accumulator(&mut self, pos: &Position, ply: usize) {
+        if let Some(net) = self.network {
+            self.accumulators[ply].refresh(net, pos);
+        }
+    }
+
+    /// With a network, works out the accumulator at `ply + 1` for `next`,
+    /// the position a move (or a null move) leads to from `pos` at `ply`.
+    /// Called once the move is known to be searched, before anything is
+    /// searched below it.
+    fn advance_accumulator(&mut self, pos: &Position, next: &Position, ply: usize) {
+        if let Some(net) = self.network {
+            let (parents, children) = self.accumulators.split_at_mut(ply + 1);
+            children[0].advance_from(net, &parents[ply], pos, next);
+        }
     }
 
     /// Whether a null move may be tried in `pos`: see
@@ -1291,7 +1350,7 @@ impl Search<'_> {
             && beta.abs() < MATE_BOUND
             && !pos.in_check()
             && pieces_of_mover(pos) > 0
-            && self.static_eval(pos, static_eval) >= beta
+            && self.static_eval(pos, ply, static_eval) >= beta
     }
 
     /// Null-move pruning: if the side to move could pass and still be at
@@ -1337,6 +1396,8 @@ impl Search<'_> {
         let reduced = depth.saturating_sub(1 + null_reduction(depth));
         let mut next = pos.clone();
         next.make_null_move();
+        // No piece moves: the child's accumulator is a copy of this one.
+        self.advance_accumulator(pos, &next, ply);
         self.nulls.tried += 1;
         self.keys.push(pos.hash());
         self.no_null[ply + 1] = true;
@@ -1418,7 +1479,7 @@ impl Search<'_> {
         // The static evaluation, where the side to move may stand pat.
         let mut standing = None;
         if !in_check || ply >= MAX_PLY {
-            let stand_pat = self.evaluator.evaluate(pos);
+            let stand_pat = self.evaluate_at(pos, ply);
             if stand_pat >= beta || ply >= MAX_PLY {
                 self.stats.stand_pat_cutoffs += u64::from(stand_pat >= beta);
                 return stand_pat;
@@ -1467,6 +1528,7 @@ impl Search<'_> {
                     continue;
                 }
             }
+            self.advance_accumulator(pos, &next, ply);
             let first = !any_legal;
             any_legal = true;
             let score = -self.quiesce(&next, ply + 1, -beta, -alpha);
@@ -2719,7 +2781,7 @@ mod tests {
         // With beta at the evaluation itself the margin keeps reverse
         // futility pruning from cutting off, but the evaluation is known.
         assert_eq!(
-            searcher.reverse_futility_cutoff(&ahead, 1, stands, &mut cache),
+            searcher.reverse_futility_cutoff(&ahead, 1, 1, stands, &mut cache),
             None
         );
         assert_eq!(cache, Some(stands));
@@ -3310,7 +3372,7 @@ mod tests {
         let mut searcher = Search::new(&HandCrafted);
         let stands = HandCrafted.evaluate(&ahead);
         let cut = |searcher: &Search, depth: u32, beta: Score| {
-            searcher.reverse_futility_cutoff(&ahead, depth, beta, &mut None)
+            searcher.reverse_futility_cutoff(&ahead, depth, 1, beta, &mut None)
         };
         // Exactly the margin above beta is enough; one point less is not.
         for depth in 1..=RFP_MAX_DEPTH {
@@ -3331,7 +3393,7 @@ mod tests {
         let checked = fen("4r1k1/8/8/8/8/8/8/R2QK3 w - - 0 1");
         assert!(checked.in_check() && HandCrafted.evaluate(&checked) > 300);
         assert_eq!(
-            searcher.reverse_futility_cutoff(&checked, 1, -5_000, &mut None),
+            searcher.reverse_futility_cutoff(&checked, 1, 1, -5_000, &mut None),
             None
         );
         // Switched off.

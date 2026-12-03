@@ -13,7 +13,8 @@ features (`feature_index`) and the hidden layer's sums for a position,
 computed from scratch (`Accumulator::from_position`), and the quantised
 output layer that turns them into centipawns (`eval::nnue::evaluate`).
 `eval::nnue::Nnue` puts them together as an `Evaluator` named `nnue`,
-recomputing the accumulator for every position. The engine does not use
+and a search given one keeps the accumulators itself, updated move by
+move (see "Accumulators in the search"). The engine does not use
 a network yet: there is no `UseNNUE` or `EvalFile`
 option, no datagen, no trainer code and no trained net. The sections
 below marked "planned" are the plan of record, replaced by exact
@@ -39,8 +40,9 @@ specifications as each part lands. The decisions behind them are in
   when the trainer is set up).
 - **Accumulator:** for each perspective, the feature biases plus the
   weight row of every feature that is on: `N` sums of type `i16`
-  (`eval::nnue::Accumulator`). So far it is computed from scratch;
-  incremental updates on make and unmake follow.
+  (`eval::nnue::Accumulator`). It is computed from scratch
+  (`from_position`, `refresh`) or from the accumulator of another
+  position (`advance_from`).
 - **Activation:** SCReLU, `clamp(x, 0, QA)^2` (the maintainer,
   2026-12-03).
 - **Hidden size `N`:** 128 for the first net. A net file names its own
@@ -51,12 +53,54 @@ specifications as each part lands. The decisions behind them are in
 
 - Quantised integer inference: implemented for the output layer, in
   `src/eval/nnue/inference.rs` (see "Quantisation scheme").
-- Accumulators updated incrementally on make/unmake.
+- Accumulators updated incrementally: implemented, see "Accumulators in
+  the search" below.
 - Tests: the incremental accumulator always equals a from-scratch recompute;
-  network load/save round-trips.
+  network load/save round-trips. Both are in place (TESTING.md).
 - The hand-crafted evaluation stays selectable through the `UseNNUE` UCI
   option so the two can be compared by SPRT. The network is loaded through the
   `EvalFile` option.
+
+## Accumulators in the search
+
+Adding up the whole board for every evaluation is what makes a network
+slow; a move changes two to four features of a perspective, so the
+search keeps the sums and changes only those.
+
+- **A stack, not make and unmake.** The search plays every move on a
+  copy of the position and never takes one back, so it does the same
+  with accumulators: `Search` holds one per ply (`MAX_PLY + 2`,
+  allocated once), and when a move is played at ply `p` the accumulator
+  for ply `p + 1` is worked out from the one at ply `p`. Nothing is
+  undone; the next move at ply `p` overwrites slot `p + 1`.
+- **The difference of two positions, not the move.**
+  `Accumulator::advance_from(net, parent, before, after)` copies the
+  parent and compares the piece bitboards of the two positions: the
+  weight rows of the pieces that left a square come off, then those of
+  the pieces that arrived go on. That covers every kind of move without
+  naming one (a capture, castling, en passant, a promotion), and a null
+  move, which changes nothing. The pieces that left come off first, so
+  no sum passes through more pieces than a position has, and the bound
+  of "Quantisation scheme" holds throughout.
+- **Where.** `Search` asks its evaluator for a network
+  (`Evaluator::network`, `None` by default and for the hand-crafted
+  evaluation). With one, the slot of the position a search starts from
+  is made from scratch (ply 0 in `search_root`, ply 1 in `reply_value`);
+  the child's slot is worked out after a move has passed the legality
+  test (and, in the quiescence search, delta pruning) and before
+  anything is searched below it, at the root, in the main search, in
+  the quiescence search and for the null move; and every static
+  evaluation reads the slot of its ply (`Search::evaluate_at`) in place
+  of calling the evaluator. Without a network none of this runs.
+- **The same numbers.** An evaluator that hands over a network promises
+  that its own `evaluate` gives what the output layer gives for that
+  network and the position's accumulator, so the search finds the same
+  tree either way. In test and debug builds every such evaluation
+  checks that the slot holds the accumulator its position has.
+
+The update is the plain one: a copy, then one pass over the hidden layer
+per changed feature. Fusing the passes and skipping updates for nodes
+that are never evaluated are matters for the speed measurements.
 
 ## Quantisation scheme
 

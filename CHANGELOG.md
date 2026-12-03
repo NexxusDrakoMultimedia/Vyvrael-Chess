@@ -16,9 +16,10 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   says why it refuses a file; and the input features with the hidden
   layer's sums for a position, computed from scratch; and the quantised
   output layer that turns them into centipawns, put together as an
-  evaluator (`eval::nnue::Nnue`). A net whose weights could overflow
-  those sums is refused. The engine does not use a network yet, and
-  play is unchanged.
+  evaluator (`eval::nnue::Nnue`). A search given that evaluator keeps
+  the sums itself, one set per ply, and changes only what a move
+  changes. A net whose weights could overflow those sums is refused.
+  The engine does not use a network yet, and play is unchanged.
 
 ### Changed
 

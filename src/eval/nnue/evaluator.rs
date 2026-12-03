@@ -11,8 +11,10 @@ use crate::eval::{Evaluator, Score};
 
 /// A neural network that evaluates positions.
 ///
-/// It computes the accumulator of every position from scratch, which is
-/// correct and slow; updating it move by move is the search's business.
+/// [`Evaluator::evaluate`] computes the accumulator of the position from
+/// scratch, which is correct and slow. The search does not call it: it
+/// takes the network ([`Evaluator::network`]) and keeps the accumulators
+/// itself, updated move by move.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Nnue {
     net: Network,
@@ -40,6 +42,10 @@ impl Evaluator for Nnue {
 
     fn name(&self) -> &'static str {
         "nnue"
+    }
+
+    fn network(&self) -> Option<&Network> {
+        Some(&self.net)
     }
 }
 

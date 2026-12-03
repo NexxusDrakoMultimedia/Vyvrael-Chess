@@ -52,6 +52,18 @@ pub trait Evaluator: Send + Sync {
 
     /// A short name for logs and for comparing evaluators.
     fn name(&self) -> &'static str;
+
+    /// The neural network this evaluator scores with, if it is one.
+    ///
+    /// An evaluator that returns a network promises that
+    /// [`Evaluator::evaluate`] gives exactly what [`nnue::evaluate`] gives
+    /// for that network, the position's accumulator and its side to move.
+    /// The search then keeps the accumulators itself, updated move by
+    /// move, and does not call `evaluate` at all: that is the per-search
+    /// state an evaluator may not hold.
+    fn network(&self) -> Option<&nnue::Network> {
+        None
+    }
 }
 
 /// Converts a score counted as "White minus Black" into the score from the

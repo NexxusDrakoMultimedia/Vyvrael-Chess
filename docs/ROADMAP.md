@@ -1895,10 +1895,15 @@ later"), and tablebases.
 - [ ] `feat(uci)`: `UseNNUE` (default off) and `EvalFile`; a bad file
   is refused with an `info string` and the engine keeps the evaluation
   it had. UCI.md.
-- [ ] `feat(eval)`: accumulators updated incrementally on make and
-  unmake (quiet moves, captures, castling, en passant, promotions),
-  with a test that they equal a from-scratch recompute after every
-  move of perft walks and random games.
+- [x] `feat(search)`: accumulators updated incrementally (quiet moves,
+  captures, castling, en passant, promotions), with a test that they
+  equal a from-scratch recompute after every move of perft walks and
+  random games. Not "on make and unmake" as planned: the search plays
+  every move on a copy and never unmakes one, so it keeps a stack of
+  accumulators, one per ply, each worked out from its parent's by
+  comparing the two positions (NNUE.md, "Accumulators in the search").
+  Done before the UCI options, which wait for the maintainer's word on
+  the tests that count the options.
 - [ ] `feat(cli)`: `eval` reports the network's score when a net is
   given.
 - [ ] `test`: the bench of all three builds with the test net on,
