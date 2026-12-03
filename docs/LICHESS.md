@@ -406,11 +406,11 @@ Short and honest, in the design system's voice: the engine and its
 version, the tagline, who runs it, the machine it runs on, casual only,
 and the short forms of the 0RWX AI usage disclosure and the
 Acknowledgement of Country, worded exactly as the design system gives
-them. Separate short items with commas or full stops, not middle dots. For
-example, to paste as it stands:
+them. Separate short items with commas or full stops, not middle dots.
+The engine and its version go in the profile's "Real name" field, as
+`Vyvræl 0.3.0`; the bio itself, to paste as it stands:
 
 ```text
-Vyvræl 0.3.0
 A dragon-flavoured UCI chess engine in Rust, built with AI and playing for the attack.
 Operated by @TheNexxusDrako (Nexxus Drako Multimedia)
 
@@ -420,10 +420,10 @@ AI usage: 0RWX AI:X (AI made).
 Made on stolen Jagera and Turrbal land. Sovereignty never ceded. Always was, always will be Aboriginal land.
 ```
 
-That is 391 characters with its line breaks; check that it fits the bio
+That is 378 characters with its line breaks; check that it fits the bio
 field before saving, and if it does not, shorten the machine line rather
 than either statement. The GitHub link sits in the profile's social links, so the bio only
-names it. Update the version when the bot's binary changes, the machine
+names it. Update the version in the name field when the bot's binary changes, the machine
 line when the hardware does, and drop "Casual challenges only" when
 rated play starts with 1.0.0. The profile's flag is
 Australia (see the branding section of [ROADMAP.md](ROADMAP.md)).
