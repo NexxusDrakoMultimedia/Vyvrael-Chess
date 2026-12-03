@@ -15,9 +15,10 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   with a loader that checks the header, the length and a checksum and
   says why it refuses a file; and the input features with the hidden
   layer's sums for a position, computed from scratch; and the quantised
-  output layer that turns them into centipawns. A net whose weights
-  could overflow those sums is refused. The search does not use a
-  network yet, and play is unchanged.
+  output layer that turns them into centipawns, put together as an
+  evaluator (`eval::nnue::Nnue`). A net whose weights could overflow
+  those sums is refused. The engine does not use a network yet, and
+  play is unchanged.
 
 ### Changed
 

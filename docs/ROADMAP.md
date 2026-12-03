@@ -1890,7 +1890,7 @@ later"), and tablebases.
 - [x] `feat(eval)`: quantised inference (SCReLU, QA 255, QB 64, scale
   400), checked against a floating-point reference on the test net,
   with the bounds that rule out overflow written down.
-- [ ] `feat(eval)`: the network as an `Evaluator`, recomputing from
+- [x] `feat(eval)`: the network as an `Evaluator`, recomputing from
   scratch, with the symmetry tests the hand-crafted evaluation has.
 - [ ] `feat(uci)`: `UseNNUE` (default off) and `EvalFile`; a bad file
   is refused with an `info string` and the engine keeps the evaluation

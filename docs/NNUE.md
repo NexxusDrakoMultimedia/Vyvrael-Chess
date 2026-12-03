@@ -12,7 +12,9 @@ file can be written, read back and checked. It also has the input
 features (`feature_index`) and the hidden layer's sums for a position,
 computed from scratch (`Accumulator::from_position`), and the quantised
 output layer that turns them into centipawns (`eval::nnue::evaluate`).
-The search does not use a network yet: there is no `UseNNUE` or `EvalFile`
+`eval::nnue::Nnue` puts them together as an `Evaluator` named `nnue`,
+recomputing the accumulator for every position. The engine does not use
+a network yet: there is no `UseNNUE` or `EvalFile`
 option, no datagen, no trainer code and no trained net. The sections
 below marked "planned" are the plan of record, replaced by exact
 specifications as each part lands. The decisions behind them are in
