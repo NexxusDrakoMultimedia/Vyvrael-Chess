@@ -12,7 +12,7 @@ attack." Use it word for word wherever the project is described in one line.
 "Playing for the attack" is a style goal, not a strength claim: never call
 Vyvræl strong or give it a rating that has not been measured (milestone 6).
 
-The project is labelled **X** on the [0rwx scale](https://0rwx.com/): the
+The project is labelled **X** on the [0RWX scale](https://0rwx.com/): the
 maintainer curates agent output rather than reading every line, so tests, docs
 and a clean commit history are the source of trust, and part of the product.
 
@@ -76,7 +76,19 @@ Update this table in the same commit that adds or changes a command.
   `info string`. Flush stdout after every line.
 - The UCI `id name` is `Vyvræl <version>` (`Vyvrael` is the ASCII fallback
   and the crate name).
-- British spelling in prose is fine; identifiers follow Rust conventions.
+- Prose uses Australian spelling (colour, organise, licence). Identifiers
+  follow Rust conventions; file names, quoted output and third-party keys
+  keep their own spelling.
+- Public-facing text (the README, `CONTRIBUTING.md`, release notes and their
+  template in `docs/RELEASING.md`, the `CHANGELOG.md` entries that become
+  release text, the bot's bio suggestion in `docs/LICHESS.md`, `branding/`)
+  follows the Nexxus Drako Multimedia design system
+  (<https://claude.ai/artifact/3eGp3w9DfUW36FRVTLbBkG>, private to the
+  maintainer; read `project/README.md` and `project/values.md`): first
+  person, plain words, no em dashes or `·` separators, and the
+  Acknowledgement of Country, the Queer by design statement and the 0RWX AI
+  usage disclosure worded exactly as it gives them. Internal documents keep
+  their technical style.
 
 ## Rules
 
@@ -151,7 +163,8 @@ shared in the tool crates).
 - Conventional Commits: `feat(board): add FEN parsing`,
   `test(movegen): add Kiwipete perft`, `docs: ...`, `chore: ...`, `fix: ...`,
   `refactor: ...`. Short subject, then a body explaining what and why when it
-  is not obvious. The 0rwx disclosure lives in the README only.
+  is not obvious. The 0RWX disclosure appears in the README and in every
+  release's notes, not in commit messages.
 - Stage specific files. Never `git add -A` or `git add .` blindly; check
   `git status` and `git diff --staged` first.
 - Plan before coding: at the start of each milestone, write its chunk
