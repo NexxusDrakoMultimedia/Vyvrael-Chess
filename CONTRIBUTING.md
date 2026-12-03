@@ -89,10 +89,12 @@ strength-affecting or not.
 
 ## AI-assisted contributions
 
-AI-assisted work is welcome; this project itself is 0rwx level **X**.
+AI-assisted work is welcome. Vyvræl itself is at [0RWX](https://0rwx.com/)
+level **EXECUTE (AI:X)**, which 0RWX calls AI made; the README's "AI usage
+disclosure" says what that means here.
 
-- Disclose the [0rwx](https://0rwx.com/) level of your contribution (0, R, W
-  or X) in the pull request description.
+- Disclose the 0RWX level of your contribution (AI:0, AI:R, AI:W or AI:X)
+  in the pull request description.
 - Whatever the level, tests must back the change. A change that cannot be
   verified by tests, perft or SPRT will not be merged on the strength of its
   description.
