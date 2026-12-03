@@ -396,5 +396,70 @@ mod tests {
         assert_eq!(error.to_string(), "hidden width 4096 is outside 1 to 2048");
         let error = Network::from_bytes(b"not a net").unwrap_err();
         assert!(error.to_string().contains("too short"), "{error}");
+        // Every message, word for word, with a different number in each
+        // field so that two fields swapped would show.
+        let messages = [
+            (
+                NetError::TooShort(9),
+                "9 bytes is too short for a net file (the header is 44)",
+            ),
+            (NetError::BadMagic, "not a Vyvrael net file (wrong magic)"),
+            (
+                NetError::UnsupportedVersion(7),
+                "net format version 7 is not supported (expected 1)",
+            ),
+            (
+                NetError::UnsupportedInputs(40_960),
+                "40960 input features (expected 768)",
+            ),
+            (
+                NetError::HiddenOutOfRange(0),
+                "hidden width 0 is outside 1 to 2048",
+            ),
+            (
+                NetError::UnsupportedActivation(2),
+                "activation 2 is not supported (expected 1)",
+            ),
+            (
+                NetError::WrongQuantisation {
+                    qa: 181,
+                    qb: 32,
+                    scale: 300,
+                },
+                "quantisation QA 181, QB 32, scale 300 (expected 255, 64, 400)",
+            ),
+            (
+                NetError::WrongLength {
+                    expected: 100,
+                    found: 90,
+                },
+                "the file is 90 bytes, its header says 100",
+            ),
+            (
+                NetError::ChecksumMismatch {
+                    stored: 0x1,
+                    computed: 0xab,
+                },
+                "checksum 00000000000000ab does not match the header's 0000000000000001",
+            ),
+            (
+                NetError::AccumulatorOverflow {
+                    unit: 3,
+                    bound: 40_000,
+                },
+                "hidden unit 3 could reach 40000, above 32767",
+            ),
+            (
+                NetError::WrongPartLength {
+                    part: "feature biases",
+                    expected: 8,
+                    found: 7,
+                },
+                "7 feature biases (expected 8)",
+            ),
+        ];
+        for (error, text) in messages {
+            assert_eq!(error.to_string(), text);
+        }
     }
 }
