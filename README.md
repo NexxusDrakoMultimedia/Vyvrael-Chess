@@ -103,16 +103,15 @@ fixed depth or node count.
 The protocol is tested by driving the binary over pipes (`tests/uci.rs`)
 and by complete games under `cutechess-cli` (see
 [docs/TESTING.md](docs/TESTING.md)). 0.1.0-alpha.1 has also played in the
-Cute Chess GUI, and the releases run under lichess-bot, both set up by the
-maintainer.
+Cute Chess GUI, and the releases run under lichess-bot, both set up by me.
 
-On Lichess the bot account `Vyvrael-Chess` plays **casual games only**: the
-maintainer upgraded it to a bot on 2026-11-20 (UTC) and runs it with
-0.3.0 (since 2026-12-02 UTC, with an opening book and pondering; 0.2.0,
-0.1.0 and the alphas before it). Rated games and
-matchmaking start with the 1.0.0 release, not before, once the branding is done and the
-maintainer has made the choices still open (time controls, variants, humans or bots). The policy, the maintainer's checklist and the rules the bot
-keeps are in [docs/LICHESS.md](docs/LICHESS.md), and what it has played with
+On Lichess the bot account `Vyvrael-Chess` plays **casual games only**: I
+upgraded it to a bot on 2026-11-20 (UTC) and run it with 0.3.0 (since
+2026-12-02 UTC, with an opening book and pondering; 0.2.0, 0.1.0 and the
+alphas before it). Rated games and matchmaking start with the 1.0.0
+release, not before, once the branding is done and I have made the choices
+still open (time controls, variants, humans or bots). The policy, my
+checklist and the rules the bot keeps are in [docs/LICHESS.md](docs/LICHESS.md), and what it has played with
 each build in [docs/lichess-history.md](docs/lichess-history.md).
 
 ## Documentation
