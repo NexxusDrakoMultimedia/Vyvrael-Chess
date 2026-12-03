@@ -8,6 +8,7 @@
 
 mod handcrafted;
 mod material;
+pub mod nnue;
 mod phase;
 mod pst;
 mod report;

@@ -6,9 +6,14 @@ net. It is updated in the same commit as any network-related change.
 
 ## Current status
 
-**Nothing is implemented.** Neural evaluation is milestone 9. There is no
-network, no trainer code and no inference code. Everything below is the plan
-of record, to be replaced by exact specifications as each part lands.
+**In progress (milestone 9).** The engine has the network's parameters
+and its file format (`eval::nnue::Network`, in `src/eval/nnue/`): a net
+file can be written, read back and checked. Nothing evaluates with a
+network yet: there is no inference code, no `UseNNUE` or `EvalFile`
+option, no datagen, no trainer code and no trained net. The sections
+below marked "planned" are the plan of record, replaced by exact
+specifications as each part lands. The decisions behind them are in
+[ROADMAP.md](ROADMAP.md), "Milestone 9: neural evaluation (NNUE)".
 
 ## Planned architecture
 
@@ -16,9 +21,11 @@ of record, to be replaced by exact specifications as each part lands.
 - **Input features (768):** one input per (piece colour, piece type, square)
   = 2 x 6 x 64, computed once from each side's perspective (the board is
   mirrored for the side to move's opponent).
-- **Activation:** clipped ReLU or SCReLU; chosen by experiment and recorded
-  here.
-- **Hidden size `N`:** to be decided by experiment and recorded here.
+- **Activation:** SCReLU, `clamp(x, 0, QA)^2` (the maintainer,
+  2026-12-03).
+- **Hidden size `N`:** 128 for the first net. A net file names its own
+  width, from 1 to 2048 (`MAX_HIDDEN`), so a wider net needs no new
+  format.
 
 ## Planned inference
 
@@ -32,13 +39,61 @@ of record, to be replaced by exact specifications as each part lands.
 
 ## Quantisation scheme
 
-To be specified with the implementation (scale factors, integer widths,
-clipping bounds).
+The constants are fixed in `eval::nnue` and written into every net file,
+which is refused if they differ:
+
+| Constant | Value | Meaning |
+| --- | --- | --- |
+| `QA` | 255 | A feature-layer weight or bias `w` is stored as `round(w * QA)`; the activation clips to `0..=QA`. |
+| `QB` | 64 | An output weight `w` is stored as `round(w * QB)`. |
+| `SCALE` | 400 | The network's output times `SCALE` is centipawns. |
+
+Every stored parameter is an `i16`. The arithmetic of inference (integer
+widths, the bounds that rule out overflow) is specified with its
+implementation.
 
 ## Binary file format
 
-To be specified with the implementation (header, endianness, layer order,
-padding).
+Version 1, implemented in `src/eval/nnue/format.rs`
+(`Network::to_bytes`, `Network::from_bytes`). Every number is
+little-endian. A file is a 44-byte header followed by the payload, with
+no padding and nothing after it.
+
+| Offset | Size | Field | Value |
+| --- | --- | --- | --- |
+| 0 | 8 | magic | the bytes `VYVNNUE` and a zero byte |
+| 8 | 4 | format version (`u32`) | 1 |
+| 12 | 4 | input features (`u32`) | 768 |
+| 16 | 4 | hidden width `N` (`u32`) | 1 to 2048 |
+| 20 | 4 | activation (`u32`) | 1 (SCReLU) |
+| 24 | 4 | `QA` (`u32`) | 255 |
+| 28 | 4 | `QB` (`u32`) | 64 |
+| 32 | 4 | `SCALE` (`u32`) | 400 |
+| 36 | 8 | checksum of the payload (`u64`) | FNV-1a 64 |
+
+The payload is `i16` values in this order:
+
+1. the feature weights: 768 rows of `N`, one row per input feature;
+2. the feature biases: `N`;
+3. the output weights: `2 * N`, the side to move's half first;
+4. the output bias: 1.
+
+So a file is `44 + 2 * (771 * N + 1)` bytes: 197,422 bytes at `N` = 128.
+The payload is in the order `bullet` writes a net of this shape, so
+exporting one means putting the header in front of it (to be confirmed
+when the trainer is set up).
+
+The loader checks, in this order, and refuses the file with the first
+reason that applies (`eval::nnue::NetError`): at least a header's length,
+the magic, the version, the input count, the hidden width, the
+activation, the three quantisation constants, the exact length, and the
+checksum. The checksum (FNV-1a, 64 bits: offset basis
+`cbf29ce484222325`, prime `100000001b3`, over the payload bytes) notices
+a damaged or cut-off file; it is not a signature and proves nothing about
+where a file came from.
+
+`Network::random(hidden, rng)` makes a well-formed net of small random
+weights for tests and speed measurements. It plays nonsense.
 
 ## Training recipe
 

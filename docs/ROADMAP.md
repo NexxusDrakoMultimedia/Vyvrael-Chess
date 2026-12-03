@@ -1877,11 +1877,12 @@ later"), and tablebases.
 
 **Inference** (the bench count unchanged throughout):
 
-- [ ] `feat(eval)`: the network's parameters and the net file format
+- [x] `feat(eval)`: the network's parameters and the net file format
   (header, little-endian, layer order), a loader that validates
   (magic, version, sizes, length, a checksum) and a writer, checked by
   a round trip; a tiny net generated from `rng` for tests. Specified in
-  NNUE.md.
+  NNUE.md. The hidden width is read from the file (1 to 2048), not
+  fixed at 128; file reading from a path comes with `EvalFile`.
 - [ ] `feat(eval)`: feature indices for both perspectives and a
   from-scratch accumulator, checked for mirror symmetry.
 - [ ] `feat(eval)`: quantised inference (SCReLU, QA 255, QB 64, scale

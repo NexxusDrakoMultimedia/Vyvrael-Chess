@@ -8,6 +8,14 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ## [Unreleased]
 
+### Added
+
+- The first part of the neural evaluation (milestone 9): the parameters
+  of a network (`eval::nnue::Network`) and a net file format of our own,
+  with a loader that checks the header, the length and a checksum and
+  says why it refuses a file. Nothing evaluates with a network yet, and
+  play is unchanged.
+
 ### Changed
 
 - The tool installer's lichess-bot steps, `docs/LICHESS.md` and
