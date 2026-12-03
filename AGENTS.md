@@ -76,19 +76,14 @@ Update this table in the same commit that adds or changes a command.
   `info string`. Flush stdout after every line.
 - The UCI `id name` is `Vyvræl <version>` (`Vyvrael` is the ASCII fallback
   and the crate name).
-- Prose uses Australian spelling (colour, organise, licence). Identifiers
-  follow Rust conventions; file names, quoted output and third-party keys
-  keep their own spelling.
-- Public-facing text (the README, `CONTRIBUTING.md`, release notes and their
-  template in `docs/RELEASING.md`, the `CHANGELOG.md` entries that become
-  release text, the bot's bio suggestion in `docs/LICHESS.md`, `branding/`)
-  follows the Nexxus Drako Multimedia design system
-  (<https://claude.ai/artifact/3eGp3w9DfUW36FRVTLbBkG>, private to the
-  maintainer; read `project/README.md` and `project/values.md`): first
-  person, plain words, no em dashes or `·` separators, and the
-  Acknowledgement of Country, the Queer by design statement and the 0RWX AI
-  usage disclosure worded exactly as it gives them. Internal documents keep
-  their technical style.
+- Australian spelling in prose; identifiers, file names and third-party keys
+  keep theirs.
+- Public text (README, `CONTRIBUTING.md`, release notes and their template,
+  release changelog entries, the bot's bio suggestion, `branding/`) follows
+  the maintainer's private design system
+  (<https://claude.ai/artifact/3eGp3w9DfUW36FRVTLbBkG>, `project/README.md`
+  and `project/values.md`): first person, no em dashes or middle dots, its
+  three statements word for word. Internal docs keep their technical style.
 
 ## Rules
 
