@@ -23,6 +23,9 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   it refuses one, and `UseNNUE` (off by default) makes the search
   evaluate with the loaded network. With `UseNNUE` off play is unchanged
   (the bench count is the same), and no trained net exists yet.
+- `vyvrael eval --net FILE` also shows what the network in a net file
+  gives for the position, and so does the UCI loop's `eval` when a
+  network is loaded.
 
 ### Changed
 

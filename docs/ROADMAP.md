@@ -1906,8 +1906,9 @@ later"), and tablebases.
   comparing the two positions (NNUE.md, "Accumulators in the search").
   Done before the UCI options, which wait for the maintainer's word on
   the tests that count the options.
-- [ ] `feat(cli)`: `eval` reports the network's score when a net is
-  given.
+- [x] `feat(cli)`: `eval` reports the network's score when a net is
+  given (`eval --net FILE`), and so does the UCI loop's `eval` when one
+  is loaded.
 - [ ] `test`: the bench of all three builds with the test net on,
   node counts equal across builds; speeds recorded in TESTING.md.
 

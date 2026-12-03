@@ -321,7 +321,13 @@ impl Engine {
                 }
             }
             Command::Display => self.say_lines(&self.display()),
-            Command::Eval => self.say_lines(&eval::report(&self.position)),
+            Command::Eval => {
+                let mut lines = eval::report(&self.position);
+                if let Some(network) = &self.network {
+                    lines.extend(eval::network_report(network.network(), &self.position));
+                }
+                self.say_lines(&lines);
+            }
             Command::Quit => {
                 self.end_search();
                 return false;
@@ -2684,6 +2690,39 @@ mod tests {
         assert_eq!(expected.len(), 7);
         assert_eq!(session(&["position startpos moves e2e4", "eval"]), expected);
         assert!(expected.contains(&"info string total for White: +40".to_owned()));
+    }
+
+    /// With a network loaded, used or not, `eval` adds the network's
+    /// three lines; without one it sends the seven it always did.
+    #[test]
+    fn eval_adds_the_loaded_networks_score() {
+        let (net, file) = net_file("engine-eval", 0);
+        let path = file.path().to_str().unwrap();
+        let pos = Position::from_fen(KIWIPETE).unwrap();
+        let mut expected = eval::report(&pos);
+        expected.extend(eval::network_report(&net, &pos));
+        let expected: Vec<String> = expected
+            .iter()
+            .map(|line| format!("info string {line}"))
+            .collect();
+        assert_eq!(expected.len(), 10);
+        let position = GO_KIWIPETE[0];
+        for use_nnue in ["true", "false"] {
+            let lines = session(&[
+                &format!("setoption name EvalFile value {path}"),
+                &format!("setoption name UseNNUE value {use_nnue}"),
+                position,
+                "eval",
+            ]);
+            assert_eq!(lines[1..], expected, "UseNNUE {use_nnue}");
+        }
+        let lines = session(&[
+            &format!("setoption name EvalFile value {path}"),
+            "setoption name EvalFile value <empty>",
+            position,
+            "eval",
+        ]);
+        assert_eq!(lines[1..], expected[..7]);
     }
 
     /// Neither command ends a search or changes what it finds, and their

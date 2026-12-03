@@ -7,10 +7,12 @@
 //! in-memory buffers.
 
 use std::io::{self, Write};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use crate::bench::{BENCH_DEPTH, bench_with_hash};
 use crate::board::Position;
+use crate::eval::nnue::Network;
 use crate::eval::{self, HandCrafted};
 use crate::perft::{divide, perft, perft_copy_make};
 use crate::search::{Limits, MAX_PLY, Report, Search, TranspositionTable, stats_lines};
@@ -24,7 +26,7 @@ Usage:
   vyvrael                                  speak UCI on standard input and output
   vyvrael perft <depth> [--divide | --copy-make] [FEN]
                                            count leaf nodes from a position
-  vyvrael eval [FEN]                       show the static evaluation
+  vyvrael eval [--net FILE] [FEN]          show the static evaluation
   vyvrael search <depth> [--stats] [FEN]   search to a fixed depth
   vyvrael bench [depth [threads [hash]]]   a fixed search workload: nodes and speed
   vyvrael suite <file> (--depth N | --nodes N | --movetime MS) [--repair]
@@ -39,7 +41,8 @@ of making and unmaking it, to compare the speed of the two designs. The two
 flags cannot be combined.
 
 eval prints the hand-crafted evaluation of FEN (the start position if
-omitted) in centipawns, with its parts. It does not search.
+omitted) in centipawns, with its parts. It does not search. With --net it
+also prints what the network in the net file FILE gives for the position.
 
 search runs the search to <depth> plies from FEN (the start position if
 omitted) and prints one line per completed depth, then the best move. Scores
@@ -125,12 +128,60 @@ fn position_from(
     }
 }
 
+/// Takes `--net FILE` out of `args`, wherever it stands: the other
+/// arguments in their order, and the file if the flag was given.
+///
+/// # Errors
+///
+/// What is wrong, if the flag has no file after it or is given twice.
+fn take_net(args: &[String]) -> Result<(Vec<&str>, Option<&str>), &'static str> {
+    let mut rest = Vec::new();
+    let mut net = None;
+    let mut args = args.iter().map(String::as_str);
+    while let Some(arg) = args.next() {
+        if arg != "--net" {
+            rest.push(arg);
+        } else if net.is_some() {
+            return Err("--net is given twice");
+        } else {
+            net = Some(args.next().ok_or("--net needs a file")?);
+        }
+    }
+    Ok((rest, net))
+}
+
+/// Reads the net file at `path`. On a file that is refused, reports it on
+/// `err` under `command`'s name and returns `None`.
+fn network_from(path: &str, command: &str, err: &mut dyn Write) -> io::Result<Option<Network>> {
+    match Network::from_file(Path::new(path)) {
+        Ok(net) => Ok(Some(net)),
+        Err(problem) => {
+            writeln!(err, "{command}: {path}: {problem}")?;
+            Ok(None)
+        }
+    }
+}
+
 fn run_eval(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
-    let fields: Vec<&str> = args.iter().map(String::as_str).collect();
+    let (fields, net) = match take_net(args) {
+        Ok(taken) => taken,
+        Err(problem) => {
+            writeln!(err, "eval: {problem}")?;
+            write!(err, "{USAGE}")?;
+            return Ok(EXIT_USAGE);
+        }
+    };
     let Some(pos) = position_from(&fields, "eval", err)? else {
         return Ok(EXIT_USAGE);
     };
-    for line in eval::report(&pos) {
+    let mut lines = eval::report(&pos);
+    if let Some(path) = net {
+        let Some(net) = network_from(path, "eval", err)? else {
+            return Ok(EXIT_FAILURE);
+        };
+        lines.extend(eval::network_report(&net, &pos));
+    }
+    for line in lines {
         writeln!(out, "{line}")?;
     }
     Ok(EXIT_OK)
@@ -508,6 +559,65 @@ total for the side to move: +0
         let (_, out, _) = run_args(&["eval", "4k3/8/8/8/8/8/8/Q3K3 w - - 0 1"]);
         assert!(out.contains("material: +900\n"));
         assert!(out.contains("phase: 4 of 24\n"));
+    }
+
+    /// With a net file the network's three lines follow the seven of the
+    /// hand-crafted evaluation, which do not change; the flag may stand
+    /// before or after the FEN.
+    #[test]
+    fn eval_with_a_net_adds_the_networks_score() {
+        use crate::eval::nnue::testing::NetFile;
+        let net = Network::random(16, &mut crate::rng::test_stream(0));
+        let file = NetFile::new("cli-eval", &net.to_bytes());
+        let path = file.path().to_str().unwrap();
+        let after_e4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
+        let pos = Position::from_fen(after_e4).unwrap();
+        let mut expected = eval::report(&pos);
+        expected.extend(eval::network_report(&net, &pos));
+        assert_eq!(expected.len(), 10);
+        let expected = expected.join("\n") + "\n";
+        let (status, out, err) = run_args(&["eval", "--net", path, after_e4]);
+        assert_eq!((status, err.as_str()), (EXIT_OK, ""));
+        assert_eq!(out, expected);
+        let mut flag_last = vec!["eval"];
+        flag_last.extend(after_e4.split(' '));
+        flag_last.extend(["--net", path]);
+        assert_eq!(run_args(&flag_last).1, expected);
+        // Without a FEN: the start position.
+        let (_, out, _) = run_args(&["eval", "--net", path]);
+        assert!(out.starts_with(&run_args(&["eval"]).1));
+        assert_eq!(out.lines().count(), 10);
+    }
+
+    #[test]
+    fn eval_refuses_a_bad_net_and_a_flag_without_a_file() {
+        use crate::eval::nnue::testing::NetFile;
+        let text = NetFile::new("cli-eval-bad", b"not a net");
+        let path = text.path().to_str().unwrap();
+        let (status, out, err) = run_args(&["eval", "--net", path]);
+        assert_eq!(status, EXIT_FAILURE);
+        assert!(out.is_empty());
+        assert_eq!(
+            err,
+            format!("eval: {path}: 9 bytes is too short for a net file (the header is 44)\n")
+        );
+        let (status, out, err) = run_args(&["eval", "--net", "no/such/net.nnue"]);
+        assert_eq!(status, EXIT_FAILURE);
+        assert!(out.is_empty());
+        assert!(err.starts_with("eval: no/such/net.nnue: cannot read the file ("));
+        for (args, problem) in [
+            (&["eval", "--net"][..], "eval: --net needs a file\n"),
+            (
+                &["eval", "--net", "a", "--net", "b"],
+                "eval: --net is given twice\n",
+            ),
+        ] {
+            let (status, out, err) = run_args(args);
+            assert_eq!(status, EXIT_USAGE, "{args:?}");
+            assert!(out.is_empty());
+            assert!(err.starts_with(problem), "{err}");
+            assert!(err.contains("Usage:"));
+        }
     }
 
     #[test]

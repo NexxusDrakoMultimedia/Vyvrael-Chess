@@ -70,7 +70,7 @@ cargo run --release -- help
 ```
 
 `perft` and `search` take an optional FEN after the depth, and `eval` takes an
-optional FEN. See
+optional FEN (and, with `--net FILE`, also shows a network's score). See
 [docs/TESTING.md](docs/TESTING.md) for what the numbers mean.
 
 ## Using it in a GUI or lichess-bot

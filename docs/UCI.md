@@ -85,7 +85,7 @@ they are the whole line.
 | Command | Behaviour |
 | --- | --- |
 | `d` | The board (ranks 8 to 1, FEN letters, `.` for an empty square), then `fen:`, `key:` (the position's hash, 16 hexadecimal digits) and `checkers:` (the squares of the pieces giving check, or `-`). |
-| `eval` | The static evaluation with its parts: the seven lines that `vyvrael eval` prints (see "Command line and bench" in [ARCHITECTURE.md](ARCHITECTURE.md)). Nothing is searched. |
+| `eval` | The static evaluation with its parts: the seven lines that `vyvrael eval` prints (see "Command line and bench" in [ARCHITECTURE.md](ARCHITECTURE.md)). When a network is loaded through `EvalFile`, whether `UseNNUE` is on or not, three more lines follow, as `vyvrael eval --net` prints them: the network's hidden width and its score for White and for the side to move. Nothing is searched. |
 
 ```text
 d
