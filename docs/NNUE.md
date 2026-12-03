@@ -8,8 +8,10 @@ net. It is updated in the same commit as any network-related change.
 
 **In progress (milestone 9).** The engine has the network's parameters
 and its file format (`eval::nnue::Network`, in `src/eval/nnue/`): a net
-file can be written, read back and checked. Nothing evaluates with a
-network yet: there is no inference code, no `UseNNUE` or `EvalFile`
+file can be written, read back and checked. It also has the input
+features (`feature_index`) and the hidden layer's sums for a position,
+computed from scratch (`Accumulator::from_position`). Nothing evaluates
+with a network yet: there is no output layer, no `UseNNUE` or `EvalFile`
 option, no datagen, no trainer code and no trained net. The sections
 below marked "planned" are the plan of record, replaced by exact
 specifications as each part lands. The decisions behind them are in
@@ -19,8 +21,23 @@ specifications as each part lands. The decisions behind them are in
 
 - A single-hidden-layer perspective network: `768 -> N (x2 perspectives) -> 1`.
 - **Input features (768):** one input per (piece colour, piece type, square)
-  = 2 x 6 x 64, computed once from each side's perspective (the board is
-  mirrored for the side to move's opponent).
+  = 2 x 6 x 64, computed once from each side's perspective. Implemented
+  as `eval::nnue::feature_index(perspective, piece, square)`:
+
+  `384 * theirs + 64 * kind + square`
+
+  where `theirs` is 0 for the perspective's own piece and 1 for the
+  other side's, `kind` is 0 to 5 for pawn, knight, bishop, rook, queen,
+  king, and `square` is 0 to 63 from a1, b1 to h8 as White sees the
+  board; Black sees it flipped top to bottom (`square ^ 56`). So White's
+  pawn on a2 is feature 8 for White and 432 for Black. A position and
+  its colour-swapped mirror give each side the features the other had.
+  This is the numbering of `bullet`'s `Chess768` inputs (to be confirmed
+  when the trainer is set up).
+- **Accumulator:** for each perspective, the feature biases plus the
+  weight row of every feature that is on: `N` sums of type `i16`
+  (`eval::nnue::Accumulator`). So far it is computed from scratch;
+  incremental updates on make and unmake follow.
 - **Activation:** SCReLU, `clamp(x, 0, QA)^2` (the maintainer,
   2026-12-03).
 - **Hidden size `N`:** 128 for the first net. A net file names its own
@@ -48,9 +65,15 @@ which is refused if they differ:
 | `QB` | 64 | An output weight `w` is stored as `round(w * QB)`. |
 | `SCALE` | 400 | The network's output times `SCALE` is centipawns. |
 
-Every stored parameter is an `i16`. The arithmetic of inference (integer
-widths, the bounds that rule out overflow) is specified with its
-implementation.
+Every stored parameter is an `i16`, and so is every sum of an
+accumulator. **No accumulator can overflow:** a position has at most 32
+pieces (the FEN parser allows no more), so at most 32 features of a
+perspective are on, and a net is refused when it is made or loaded
+(`NetError::AccumulatorOverflow`) unless, for every hidden unit, the
+magnitude of its bias plus its 32 largest weight magnitudes is at most
+32,767. A net trained with weights clipped to 1.98 (505 when quantised)
+passes with room to spare: 33 x 505 = 16,665. The arithmetic of the
+output layer is specified with its implementation.
 
 ## Binary file format
 
@@ -86,8 +109,9 @@ when the trainer is set up).
 The loader checks, in this order, and refuses the file with the first
 reason that applies (`eval::nnue::NetError`): at least a header's length,
 the magic, the version, the input count, the hidden width, the
-activation, the three quantisation constants, the exact length, and the
-checksum. The checksum (FNV-1a, 64 bits: offset basis
+activation, the three quantisation constants, the exact length, the
+checksum, and that no accumulator can overflow (see "Quantisation
+scheme"). The checksum (FNV-1a, 64 bits: offset basis
 `cbf29ce484222325`, prime `100000001b3`, over the payload bytes) notices
 a damaged or cut-off file; it is not a signature and proves nothing about
 where a file came from.

@@ -76,6 +76,13 @@ pub enum NetError {
         /// The checksum of the payload as read.
         computed: u64,
     },
+    /// A hidden unit's sum could leave the range of an `i16`.
+    AccumulatorOverflow {
+        /// The hidden unit.
+        unit: usize,
+        /// Its bias plus its 32 largest weights, as magnitudes.
+        bound: u32,
+    },
     /// A part given to [`Network::from_parts`] has the wrong size.
     WrongPartLength {
         /// Which part.
@@ -118,6 +125,11 @@ impl fmt::Display for NetError {
             Self::ChecksumMismatch { stored, computed } => write!(
                 f,
                 "checksum {computed:016x} does not match the header's {stored:016x}"
+            ),
+            Self::AccumulatorOverflow { unit, bound } => write!(
+                f,
+                "hidden unit {unit} could reach {bound}, above {}",
+                i16::MAX
             ),
             Self::WrongPartLength {
                 part,
@@ -191,8 +203,8 @@ impl Network {
     /// # Errors
     ///
     /// A [`NetError`] naming the first thing that is wrong: the length,
-    /// the magic, the version, a size, the activation, the quantisation
-    /// or the checksum.
+    /// the magic, the version, a size, the activation, the quantisation,
+    /// the checksum, or weights large enough to overflow an accumulator.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, NetError> {
         if bytes.len() < HEADER_LEN {
             return Err(NetError::TooShort(bytes.len()));

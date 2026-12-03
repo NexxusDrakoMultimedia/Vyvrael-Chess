@@ -3,14 +3,18 @@
 
 //! Neural evaluation (NNUE): a small network that scores a position.
 //!
-//! So far this holds the network's parameters ([`Network`]) and the file
+//! So far this holds the network's parameters ([`Network`]), the file
 //! format they are stored in ([`Network::from_bytes`],
-//! [`Network::to_bytes`]). Nothing evaluates with a network yet.
+//! [`Network::to_bytes`]), the input features ([`feature_index`]) and the
+//! hidden layer's sums for a position ([`Accumulator`]). Nothing evaluates
+//! with a network yet.
 //!
 //! See `docs/NNUE.md` for the architecture and the file format.
 
+mod accumulator;
 mod format;
 mod network;
 
+pub use accumulator::{Accumulator, MAX_PIECES, feature_index};
 pub use format::{FORMAT_VERSION, HEADER_LEN, MAGIC, NetError};
 pub use network::{INPUTS, MAX_HIDDEN, Network, QA, QB, SCALE};

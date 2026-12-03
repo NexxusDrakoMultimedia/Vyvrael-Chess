@@ -3,6 +3,7 @@
 
 //! The parameters of the network: `768 -> hidden (x2 perspectives) -> 1`.
 
+use super::accumulator::MAX_PIECES;
 use super::format::NetError;
 use crate::rng::Rng;
 
@@ -48,7 +49,10 @@ impl Network {
     ///
     /// [`NetError::HiddenOutOfRange`] if `hidden` is zero or above
     /// [`MAX_HIDDEN`], [`NetError::WrongPartLength`] if a part has the
-    /// wrong number of values.
+    /// wrong number of values, [`NetError::AccumulatorOverflow`] if a
+    /// hidden unit's sum could leave the range of an `i16`: its bias and
+    /// its [`MAX_PIECES`] largest weights, as magnitudes, must add up to
+    /// at most 32,767.
     pub fn from_parts(
         hidden: usize,
         feature_weights: Vec<i16>,
@@ -71,6 +75,18 @@ impl Network {
                     expected,
                     found,
                 });
+            }
+        }
+        let mut magnitudes = vec![0_u32; INPUTS];
+        for unit in 0..hidden {
+            for (feature, magnitude) in magnitudes.iter_mut().enumerate() {
+                *magnitude = u32::from(feature_weights[feature * hidden + unit].unsigned_abs());
+            }
+            magnitudes.sort_unstable_by(|a, b| b.cmp(a));
+            let largest: u32 = magnitudes[..MAX_PIECES].iter().sum();
+            let bound = largest + u32::from(feature_biases[unit].unsigned_abs());
+            if bound > u32::from(i16::MAX.unsigned_abs()) {
+                return Err(NetError::AccumulatorOverflow { unit, bound });
             }
         }
         Ok(Self {
@@ -178,6 +194,30 @@ mod tests {
         assert_eq!(net.feature_weights().len(), INPUTS * 4);
         assert_eq!(net.feature_biases().len(), 4);
         assert_eq!(net.output_weights().len(), 8);
+    }
+
+    /// The bias and the 32 largest weights of a unit may reach 32,767 and
+    /// no more, whatever their signs.
+    #[test]
+    fn a_net_whose_sums_could_overflow_is_refused() {
+        let with = |weight: i16, bias: i16| {
+            let mut weights = vec![0_i16; INPUTS * 2];
+            // Unit 1 gets 32 large weights, spread over the features.
+            for feature in (0..INPUTS).step_by(24) {
+                weights[feature * 2 + 1] = weight;
+            }
+            Network::from_parts(2, weights, vec![0, bias], vec![0; 4], 0)
+        };
+        assert_eq!(INPUTS / 24, MAX_PIECES);
+        assert!(with(1023, 31).is_ok());
+        assert!(with(-1023, -31).is_ok());
+        for (weight, bias) in [(1023_i16, 32_i16), (-1023, 32), (1023, -32), (-1024, 0)] {
+            let bound = 32 * u32::from(weight.unsigned_abs()) + u32::from(bias.unsigned_abs());
+            assert_eq!(
+                with(weight, bias),
+                Err(NetError::AccumulatorOverflow { unit: 1, bound })
+            );
+        }
     }
 
     #[test]

@@ -1883,8 +1883,10 @@ later"), and tablebases.
   a round trip; a tiny net generated from `rng` for tests. Specified in
   NNUE.md. The hidden width is read from the file (1 to 2048), not
   fixed at 128; file reading from a path comes with `EvalFile`.
-- [ ] `feat(eval)`: feature indices for both perspectives and a
-  from-scratch accumulator, checked for mirror symmetry.
+- [x] `feat(eval)`: feature indices for both perspectives and a
+  from-scratch accumulator, checked for mirror symmetry. The bound that
+  rules out overflow of an accumulator came with it, checked when a net
+  is made or loaded; the output layer's bounds come with inference.
 - [ ] `feat(eval)`: quantised inference (SCReLU, QA 255, QB 64, scale
   400), checked against a floating-point reference on the test net,
   with the bounds that rule out overflow written down.
