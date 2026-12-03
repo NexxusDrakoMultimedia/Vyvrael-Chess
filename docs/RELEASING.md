@@ -61,6 +61,15 @@ On a branch `release/<version>` from `main`:
       not resolve on a release page. Write every link to a file in the
       repository as an absolute one, pinned to the tag:
       `https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/blob/v<version>/<path>`.
+      **Voice and statements:** the notes are public text, so they follow
+      the design system as `AGENTS.md` says: first person ("I", not "the
+      maintainer"), Australian spelling, no em dashes or middle-dot separators.
+      They end with three sections, in this order and worded as in the
+      README: "Acknowledgement of Country" (the long form), "Queer by
+      design" (the statement) and "AI usage disclosure" (the 0RWX long
+      form, with the pro choice paragraph as written). Text only; the
+      flags and the badge are not used in the notes. Published notes are
+      left as they were.
 
 ## 2. Gates (agents, then the maintainer confirms)
 
@@ -113,4 +122,5 @@ On a branch `release/<version>` from `main`:
       "Recording results" in [ROADMAP.md](ROADMAP.md) describes, if it is
       not already there.
 - [ ] Note in the ROADMAP's "Releases" table that the version was
-      released, and update `docs/LICHESS.md` when the bot changes to it.
+      released, and update `docs/LICHESS.md` (its bio suggestion
+      included) when the bot changes to it.

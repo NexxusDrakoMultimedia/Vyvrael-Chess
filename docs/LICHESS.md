@@ -402,15 +402,28 @@ These follow the Terms of Service points above.
 
 ## Suggested profile bio
 
-Short and honest: the engine and its version, the tagline, casual only,
-and that strength is measured only on the project's own engine ladder, not
-as a Lichess rating. For example:
+Short and honest, in the design system's voice: the engine and its
+version, the tagline, who runs it, the machine it runs on, casual only,
+and the short forms of the 0RWX AI usage disclosure and the
+Acknowledgement of Country, worded exactly as the design system gives
+them. Separate short items with commas or full stops, not middle dots. For
+example, to paste as it stands:
 
-> Vyvræl 0.1.0: a dragon-flavoured UCI chess engine in Rust, built
-> with AI and playing for the attack. Casual games only; strength measured
-> only against the project's own engine ladder.
-> Source: github.com/NexxusDrakoMultimedia/Vyvrael-Chess
+```text
+Vyvræl 0.3.0
+A dragon-flavoured UCI chess engine in Rust, built with AI and playing for the attack.
+Operated by @TheNexxusDrako (Nexxus Drako Multimedia)
 
-Update the version when the bot's binary changes, and drop "Casual games
-only" when rated play starts with 1.0.0. The profile's flag is
+HP ProDesk 600 G2 DM, i7-6700T, 8 GB, Ubuntu 26.04 LTS
+Casual challenges only. Source on GitHub.
+AI usage: 0RWX AI:X (AI made).
+Made on stolen Jagera and Turrbal land. Sovereignty never ceded. Always was, always will be Aboriginal land.
+```
+
+That is 391 characters with its line breaks; check that it fits the bio
+field before saving, and if it does not, shorten the machine line rather
+than either statement. The GitHub link sits in the profile's social links, so the bio only
+names it. Update the version when the bot's binary changes, the machine
+line when the hardware does, and drop "Casual challenges only" when
+rated play starts with 1.0.0. The profile's flag is
 Australia (see the branding section of [ROADMAP.md](ROADMAP.md)).
