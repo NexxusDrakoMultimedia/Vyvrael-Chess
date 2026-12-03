@@ -33,6 +33,10 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ### Fixed
 
+- The quiescence search no longer reports a score in the range kept for
+  mates when it leaves a capture out and the evaluation is very large.
+  Only a network's evaluation can be that large, so play with the
+  hand-crafted evaluation is unchanged (the bench count is the same).
 - The bot's systemd user service now restarts lichess-bot after any exit
   (`Restart=always`), not only after a failure: lichess-bot exits with
   status 0 after a fatal error, so a token refused once at boot left the

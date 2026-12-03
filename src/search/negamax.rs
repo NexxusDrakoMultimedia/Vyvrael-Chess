@@ -1521,10 +1521,13 @@ impl Search<'_> {
             // for it rather than the lower standing-pat score. A capture
             // that gives check is tried all the same: the reply is forced,
             // and what it wins may be the next capture, not this one.
+            // The figure reported stays below the mate scores: a network's
+            // evaluation can be large enough for the sum to pass them, and
+            // no capture makes a position that is not a mate into one.
             if let Some(stand_pat) = standing {
                 let hopeful = stand_pat + gain(pos, mv) + DELTA_MARGIN;
                 if hopeful <= alpha && !next.in_check() {
-                    best = best.max(hopeful);
+                    best = best.max(hopeful.min(MATE_BOUND - 1));
                     continue;
                 }
             }
@@ -2575,6 +2578,33 @@ mod tests {
         let value = searcher.quiesce(&checked, 0, -INFINITY, INFINITY);
         assert!(!crate::search::is_mate_score(value), "{value}");
         assert!(searcher.nodes() > 1);
+    }
+
+    /// An evaluation near the top of what a network may give, under a
+    /// window of mate scores: the capture left out by delta pruning would
+    /// be worth 30,950 by the sum, which reads as a mate nobody saw. The
+    /// figure reported stops just below the mate scores.
+    #[test]
+    fn delta_pruning_never_reports_a_mate_score() {
+        struct Winning;
+        impl Evaluator for Winning {
+            fn evaluate(&self, _pos: &Position) -> Score {
+                29_750
+            }
+
+            fn name(&self) -> &'static str {
+                "winning"
+            }
+        }
+        let pos = fen("4k3/8/8/3q4/4P3/8/8/4K3 w - - 0 1");
+        let alpha = mate_in(11);
+        const { assert!(29_750 + 1_000 + DELTA_MARGIN >= MATE_BOUND) };
+        assert!(29_750 + 1_000 + DELTA_MARGIN <= alpha);
+        let mut searcher = Search::new(&Winning);
+        let value = searcher.quiesce(&pos, 1, alpha, alpha + 5);
+        assert_eq!(searcher.nodes(), 1, "the capture is not tried");
+        assert_eq!(value, MATE_BOUND - 1);
+        assert!(!super::super::is_mate_score(value));
     }
 
     /// Delta pruning: a capture is not tried when even winning what it

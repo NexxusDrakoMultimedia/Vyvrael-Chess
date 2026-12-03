@@ -986,7 +986,9 @@ check extensions. Each was added on its own and accepted by an SPRT.
     promotion adds, in the values of the static exchange evaluation,
     `ordering::gain`) and a margin of 200 (`DELTA_MARGIN`) together do
     not exceed alpha, the capture is not searched, and the position is
-    reported as worth no more than that sum. The margin is for what a
+    reported as worth no more than that sum, or than the largest score
+    that is not a mate (`MATE_BOUND - 1`) if the sum passes it, which
+    only a network's evaluation can make it do. The margin is for what a
     capture does beyond the material: the evaluation's piece values and
     piece-square tables differ from the exchange values.
     - A capture that gives check is searched all the same. The reply to
