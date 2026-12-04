@@ -1968,8 +1968,10 @@ later"), and tablebases.
   configuration so that it could be checked without a GPU.
 - [x] `feat(train)`: the training configuration (architecture, target,
   schedule, seeds) and the command `vyvrael-train train`, checked as far
-  as a build without a GPU can be; the `rocm` build and a first run wait
-  for the HIP SDK.
+  as a build without a GPU can be. With the HIP SDK installed
+  (2026-12-04) the `rocm` build links with the GNU toolchain and a
+  one-superbatch trial trained, exported and loaded: about 87 seconds a
+  superbatch. Two runs of one command do not give the same net.
 - [x] `docs(nnue)`: the manifest format (`docs/nets/<name>.manifest.txt`)
   and "Reproducing a net", with the exact commands. The expected
   checksums come with the first net's manifest.

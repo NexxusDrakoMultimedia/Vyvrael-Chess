@@ -22,8 +22,10 @@ makes self-play training data ([DATA.md](DATA.md)); the pilot of
 yet; `vyvrael-data records` packs such a file for the trainer, and
 `vyvrael-train train` holds the training configuration (see
 "Training"), and `vyvrael-train export` turns the trainer's quantised
-network into a net file (see "Export"). Training has not been run: it
-needs the GPU build, which is not made yet. There is no trained net, so
+network into a net file (see "Export"). The GPU build links and a
+one-superbatch trial on the pilot's records trained, exported and
+loaded (see "Training"); the full data and the first net are not made
+yet. There is no trained net, so
 nothing worth loading. The sections
 below marked "planned" are the plan of record, replaced by exact
 specifications as each part lands. The decisions behind them are in
@@ -278,13 +280,15 @@ workstation.
   `rocm` and `metal` only; without one it does not train. A CPU trainer
   is therefore not a setting of bullet's but a tool of our own, and a
   decision for the maintainer if the routes below fail.
-- **Unproven: linking on Windows.** The build script has no Windows
+- **Linking on Windows** (unproven when this was written; it works,
+  see "Training"). The build script has no Windows
   branch for `rocm` and passes `-lstdc++`; no public report was found of
   bullet training through ROCm on Windows, on an RX 9000 card, or built
   with the `x86_64-pc-windows-gnu` toolchain used here. The first build
-  is the test. In order, if it fails: the MSVC toolchain for the
-  training tool only; then Linux under WSL2, where AMD lists the
-  RX 9060 XT for ROCm 7.2.1 and bullet's build script is at home.
+  was the test, and it linked on 2026-12-04. The fallbacks, not needed:
+  the MSVC toolchain for the training tool only; then Linux under WSL2,
+  where AMD lists the RX 9060 XT for ROCm 7.2.1 and bullet's build
+  script is at home.
 - **Licences.** bullet is MIT. `bullet_lib` always brings two copyleft
   crates that the training does not use, `sfbinpack` (GPL-3.0) and
   `montyformat` (AGPL-3.0); every other crate it brings is under a
@@ -308,7 +312,8 @@ workstation.
   is `wdl * result + (1 - wdl) * sigmoid(score / scale)`, so the decided
   0.3 for the result is `ConstantWDL { value: 0.3 }` (the example has
   0.75). The weights' initial values take a seed (`.seed(u64)`). Whether
-  a whole run on the GPU repeats bit for bit is not stated anywhere.
+  a whole run on the GPU repeats bit for bit is not stated anywhere; it
+  does not (see "Training").
 - **What bullet saves** (`quantised.bin`): little-endian `i16`, the
   feature weights (768 blocks of the hidden size, one for each input),
   the feature biases, the output weights (the side to move's half, then
@@ -376,10 +381,26 @@ schedule: a second net with another schedule is a new SPRT.
   for a GPU, which holds weights and cannot compute: `train` then prints
   the values and stops with an error. That build is what the tests and
   CI use.
-- **Not yet shown:** that the `rocm` build links on the Windows
-  workstation, how long a superbatch takes, and whether two runs with
-  the same seed give the same net bit for bit. Each is recorded here
-  when it is known.
+- **Shown on the Windows workstation on 2026-12-04** (Radeon RX 9060
+  XT, HIP SDK 7.2, the GNU toolchain; a trial, not a net):
+  - The `rocm` build links with the GNU toolchain as it is, in 37
+    seconds; no fallback was needed.
+  - At run time the SDK's `bin` directory must be on `PATH`, for its
+    DLLs; the installer sets `HIP_PATH` and not `PATH`. In PowerShell:
+    `$env:PATH = "$env:HIP_PATHin;$env:PATH"`.
+  - One superbatch on the pilot's 1,000,045 records (100 passes over
+    them, so not a net worth playing) took 87 seconds, about 1,210,000
+    positions a second, so the first net's 40 superbatches are about an
+    hour. The loss ended at 0.00446.
+  - Its `quantised.bin` exported to a net file the engine loads; `eval`
+    gave +27 for the start position and about +1,160 for a queen up,
+    with either side to move.
+  - **Training does not repeat bit for bit.** The same command run
+    twice gave two `quantised.bin` files that differ in 83,752 of
+    197,440 bytes, with final losses of 0.0044620 and 0.0044624. So the
+    seed fixes the initial weights and the data's order, not the net: a
+    net is identified by its checksums, and reproduced exactly only from
+    its file.
 
 ## Export
 
@@ -482,9 +503,10 @@ POSIX shell. The first three steps need no GPU.
 **What must come out the same, and what may not.** Steps 2, 3 and 5
 are deterministic: the same commands give the same bytes on any machine,
 and the checksums in the manifest are how that is checked (for step 2,
-of the same engine version). Step 4 is not known to be: the initial
-weights are the seed's, and the data's order is the file's, but
-arithmetic on a GPU may differ between runs, cards and SDK versions. So
+of the same engine version). Step 4 is not: the initial
+weights are the seed's, and the data's order is the file's, but two
+runs of the same command gave different nets of nearly the same loss
+(see "Training"). So
 a net is reproduced exactly from its `quantised.bin`, and from the data
 only as far as the trainer repeats; the manifest records which was
 found. The expected checksums are those of the net's manifest.
@@ -523,7 +545,7 @@ SPRT; no other net is committed.
 | `passes over the records` | | `train` |
 | `training time` | wall-clock time, and the positions a second | the trainer's output |
 | `final loss` | the last line of the checkpoint's `log.txt` | the file |
-| `repeats` | `yes`, `no` or `not tried`: whether a second run with the same seed gave the same `quantised.bin` | a second run |
+| `repeats` | `yes`, `no` or `not tried`: whether a second run with the same seed gave the same `quantised.bin` (the trial of 2026-12-04 did not) | a second run |
 | `sprt` | `not run`, or the summary line of `scripts/record_sprt.py` with the opponent | `docs/testing/sprt-history.md` |
 | `accepted` | `yes` or `no`, with the commit that embedded it if yes | |
 
