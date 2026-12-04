@@ -243,6 +243,73 @@ weights for tests and speed measurements. It plays nonsense.
   the output does not depend on the thread count.
 - **Hyperparameters and seeds:** recorded per net in its manifest.
 
+## Trainer route
+
+Read from the official pages on 2026-12-04; nothing is installed, added
+or built yet, so everything here about building is still to be shown on
+the Windows workstation.
+
+- **The card is on AMD's list.** The HIP SDK for Windows 7.2.0 lists the
+  Radeon RX 9060 XT as supported for the runtime and the SDK, with the
+  LLVM target `gfx1200`, on Windows 11 only
+  (<https://rocm.docs.amd.com/projects/install-on-windows/en/latest/reference/system-requirements.html>).
+  So the route is bullet's `rocm` feature. Those pages are marked as
+  legacy documentation; which SDK release is current, its size and its
+  licence text are read from AMD's download page before it is fetched,
+  with the maintainer's yes.
+- **What bullet needs** (its `docs/2-getting-started.md`): the HIP SDK
+  installed, `HIP_PATH` set to its folder (the one holding `bin`, `lib`
+  and `include`) and probably `GCN_ARCH_NAME`, as `hipinfo` reports it.
+  Its build script links `amdhip64`, `hipblas`, `hiprtc` and `rocblas`
+  from `HIP_PATH/lib`, so the installer's "HIP Libraries" and "HIP
+  Runtime Compiler" parts are needed.
+- **The candidate commit** is `d8a6bee2654fa47c2ac826a5562d72287d703016`
+  (2026-11-27); bullet needs Rust 1.87 or newer, and the toolchain here
+  is 1.100.0.
+- **No CPU trainer.** At that commit bullet has the features `cuda`,
+  `rocm` and `metal` only; without one it does not train. A CPU trainer
+  is therefore not a setting of bullet's but a tool of our own, and a
+  decision for the maintainer if the routes below fail.
+- **Unproven: linking on Windows.** The build script has no Windows
+  branch for `rocm` and passes `-lstdc++`; no public report was found of
+  bullet training through ROCm on Windows, on an RX 9000 card, or built
+  with the `x86_64-pc-windows-gnu` toolchain used here. The first build
+  is the test. In order, if it fails: the MSVC toolchain for the
+  training tool only; then Linux under WSL2, where AMD lists the
+  RX 9060 XT for ROCm 7.2.1 and bullet's build script is at home.
+- **Licences.** bullet is MIT. `bullet_lib` always brings two copyleft
+  crates that the training does not use, `sfbinpack` (GPL-3.0) and
+  `montyformat` (AGPL-3.0); every other crate it brings is MIT,
+  Apache-2.0 or BSD. The maintainer accepted both on 2026-12-04, for
+  `tools/vyvrael-train` only. Section 13 of each licence allows the
+  combination, each part staying under its own licence. The engine
+  links neither, and a net is data. Each crate is recorded in
+  [DEPENDENCIES.md](DEPENDENCIES.md) in the commit that adds
+  `bullet_lib`. bullet also brings the `rand` crates, for its weight
+  initialisation: our own code still draws nothing from them.
+- **The shuffle is ours.** `bullet-utils shuffle` and `interleave` seed
+  themselves from the clock, with no option, so they are not used. The
+  text lines are converted to bullet's 32-byte records
+  (`bulletformat::ChessBoard`, relative to the side to move) and
+  shuffled by our own tool from a seed. bullet reads the file in order,
+  without shuffling.
+- **Settings read from bullet's `examples/simple.rs`:** `Chess768`
+  inputs, both perspectives through one hidden layer, SCReLU, the side
+  to move's half first, `QA` 255, `QB` 64, scale 400, AdamW. The target
+  is `wdl * result + (1 - wdl) * sigmoid(score / scale)`, so the decided
+  0.3 for the result is `ConstantWDL { value: 0.3 }` (the example has
+  0.75). The weights' initial values take a seed (`.seed(u64)`). Whether
+  a whole run on the GPU repeats bit for bit is not stated anywhere.
+- **What bullet saves** (`quantised.bin`): little-endian `i16`, the
+  feature weights (768 blocks of the hidden size, one for each input),
+  the feature biases, the output weights (the side to move's half, then
+  the other), the output bias, then padding to a multiple of 64 bytes.
+  A feature's index is 384 for the other side's pieces, plus 64 times
+  the piece type (pawn 0 to king 5), plus the square (a1 is 0), the
+  squares flipped top to bottom for Black's point of view. The export to
+  our net file is checked against this by evaluating positions both
+  ways.
+
 ## Reproducing a net
 
 To be written with the first net: the exact datagen command, training

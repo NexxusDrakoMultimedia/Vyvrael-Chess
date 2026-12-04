@@ -1939,8 +1939,14 @@ later"), and tablebases.
 
 **Training:**
 
-- [ ] `docs`: the GPU checked against AMD's official list; the route
-  (rocm, or the CPU trainer as a decision) recorded in NNUE.md.
+- [x] `docs`: the GPU checked against AMD's official list; the route
+  (rocm, or the CPU trainer as a decision) recorded in NNUE.md
+  ("Trainer route"). The card is listed; the route is `rocm`, its
+  linking on Windows still to be shown. bullet has no CPU trainer, so
+  that fallback would be a tool of our own. `bullet_lib` brings
+  `sfbinpack` (GPL-3.0) and `montyformat` (AGPL-3.0), accepted by the
+  maintainer on 2026-12-04 for the training tool only. bullet's own
+  shuffle is seeded from the clock, so the shuffle is ours.
 - [ ] `chore(train)`: add `bullet_lib` at a pinned commit, its licence
   and those of what it brings recorded (one dependency per commit).
 - [ ] `feat(train)`: conversion of the text data to the trainer's
