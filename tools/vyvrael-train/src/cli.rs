@@ -362,6 +362,11 @@ fn run_train(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io::R
              or is none"
         ));
     }
+    // Before the directory is read: below a file, reading it fails in a
+    // way that differs between systems.
+    if let Some(problem) = output_blocked(output) {
+        return fail(format!("cannot make {output}: {problem}"));
+    }
     match checkpoint_there(output, &config.net_id) {
         Ok(None) => {}
         Ok(Some(name)) => {
@@ -371,9 +376,6 @@ fn run_train(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io::R
             ));
         }
         Err(problem) => return fail(format!("cannot read {output}: {problem}")),
-    }
-    if let Some(problem) = output_blocked(output) {
-        return fail(format!("cannot make {output}: {problem}"));
     }
     let positions = bytes / RECORD_BYTES;
     for (name, value) in config.describe() {
@@ -592,8 +594,6 @@ mod tests {
     }
 
     #[test]
-    fn train_prints_the_run_and_checks_its_files() {
-    #[test]
     fn a_run_must_leave_its_last_network() {
         let dir = temp("last-network");
         let _ = std::fs::remove_dir_all(&dir);
@@ -626,6 +626,8 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    #[test]
+    fn train_prints_the_run_and_checks_its_files() {
         let records = temp("train.bin");
         let dir = temp("train-out");
         let _ = std::fs::remove_file(&records);
