@@ -1387,6 +1387,11 @@ and arguments give the same output.
   move captures or promotes, none scored 3,000 or more. `Game::lines`
   gives `<FEN> | <score> | <result>`, both from White's point of view.
   A game depends on the seed, its number and the `Settings` only.
+  `play_games` plays them on several threads, each with a table of its
+  own, taking the next number from a shared counter, and hands them to
+  the caller in the order of their numbers: a game that finishes early
+  waits for the ones before it. So what is written, and where a run
+  stops, is the same at any thread count.
 - **Puzzles** (`puzzles.rs`, `vyvrael-data puzzles`): reads the Lichess
   puzzle CSV, finding its columns (`PuzzleId`, `FEN`, `Moves`, `Rating`,
   `Themes`) by the header's names and reading quoted fields. Each puzzle

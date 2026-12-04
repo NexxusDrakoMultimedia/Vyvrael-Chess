@@ -1917,9 +1917,14 @@ later"), and tablebases.
 
 **Data:**
 
-- [ ] `feat(data)`: `datagen` games: seeded openings, the search at a
+- [x] `feat(data)`: `datagen` games: seeded openings, the search at a
   node count, adjudication, the filters; identical output at any
-  thread count, with a golden-value test. The randomness table.
+  thread count, with a golden-value test. The randomness table. In
+  `tools/vyvrael-data` (`datagen.rs`), on the engine's public search.
+  Game `n` takes stream `2^48 + n` of the seed, not stream `n` as
+  decision 3 says: streams 0 to 3 are the engine's own, and the
+  registry forbids sharing one. "Ply 80" counts from the start
+  position, the random plies included.
 - [ ] `feat(data)`: `datagen`'s output file, its manifest and resuming
   an interrupted run. DATA.md.
 - [ ] The pilot of 1,000,000 positions (run with the maintainer's yes);

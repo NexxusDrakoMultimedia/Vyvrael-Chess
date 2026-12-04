@@ -14,10 +14,15 @@
 //! [`Settings`]: its random moves come from a stream of the seed that only
 //! it uses ([`game_rng`]), and its transposition table is emptied before
 //! it starts. So the same game is the same on every run, on every machine
-//! and whichever thread plays it.
+//! and whichever thread plays it, and [`play_games`] can hand the games
+//! of several threads on in the order of their numbers.
 //!
 //! The numbers here are the maintainer's decisions of 2026-12-03; see
 //! `docs/ROADMAP.md`, "Milestone 9", decision 3, and `docs/DATA.md`.
+
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc;
 
 use vyvrael::board::{Color, Move, Position};
 use vyvrael::eval::{Evaluator, Score, relative_to};
@@ -392,6 +397,72 @@ pub fn play_from(
     }
 }
 
+/// Plays the games from number `first` on, `threads` at a time, and hands
+/// each to `sink` in the order of their numbers, with none left out,
+/// until `sink` returns `false`. What `sink` is given, and so where it
+/// stops, does not depend on `threads`: a thread only decides when a game
+/// is played, and a game that finishes before an earlier one waits for
+/// it. Games already under way when `sink` stops are finished and thrown
+/// away.
+///
+/// Returns `false`, having played nothing, if there is no memory for
+/// `threads` tables of `settings.hash_mb` MiB.
+///
+/// # Panics
+///
+/// Panics if `threads` is 0.
+pub fn play_games(
+    evaluator: &dyn Evaluator,
+    settings: &Settings,
+    first: u64,
+    threads: usize,
+    sink: &mut dyn FnMut(Game) -> bool,
+) -> bool {
+    assert!(threads > 0, "at least one thread");
+    let tables: Option<Vec<TranspositionTable>> = (0..threads)
+        .map(|_| TranspositionTable::new(settings.hash_mb))
+        .collect();
+    let Some(mut tables) = tables else {
+        return false;
+    };
+    let next = AtomicU64::new(first);
+    let stop = AtomicBool::new(false);
+    let (send, receive) = mpsc::channel::<Game>();
+    std::thread::scope(|scope| {
+        for table in &mut tables {
+            let send = send.clone();
+            let (next, stop) = (&next, &stop);
+            scope.spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    let index = next.fetch_add(1, Ordering::Relaxed);
+                    let game = play_game(evaluator, settings, index, table);
+                    if send.send(game).is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+        // Only the workers hold a sender now, so the loop below also ends
+        // if they all stop.
+        drop(send);
+        let mut early = BTreeMap::new();
+        let mut wanted = first;
+        'games: for game in &receive {
+            early.insert(game.index, game);
+            while let Some(game) = early.remove(&wanted) {
+                wanted += 1;
+                if !sink(game) {
+                    break 'games;
+                }
+            }
+        }
+        stop.store(true, Ordering::Relaxed);
+        // A worker that finds the receiver gone stops at once.
+        drop(receive);
+    });
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
@@ -743,6 +814,47 @@ mod tests {
             .flat_map(|index| play_game(&HandCrafted, &QUICK, index, &mut table).lines())
             .collect();
         assert_eq!((lines.len(), fingerprint(&lines)), GOLDEN_GAMES);
+    }
+
+    /// Several threads hand on exactly the games one thread plays, in
+    /// order, from any first game, and stop where the sink says.
+    #[test]
+    fn games_come_in_order_whatever_the_threads() {
+        let mut table = table();
+        let direct: Vec<Game> = (3..15)
+            .map(|index| play_game(&HandCrafted, &QUICK, index, &mut table))
+            .collect();
+        for threads in [1, 2, 5, 16] {
+            let mut games = Vec::new();
+            let played = play_games(&HandCrafted, &QUICK, 3, threads, &mut |game| {
+                games.push(game);
+                games.len() < 12
+            });
+            assert!(played);
+            assert_eq!(games, direct, "{threads} threads");
+        }
+        // Stopping at the first game hands on that game only.
+        let mut count = 0;
+        play_games(&HandCrafted, &QUICK, 3, 4, &mut |game| {
+            assert_eq!(game, direct[0]);
+            count += 1;
+            false
+        });
+        assert_eq!(count, 1);
+    }
+
+    #[test]
+    fn games_are_not_played_without_memory_for_the_tables() {
+        let huge = Settings {
+            hash_mb: u32::MAX,
+            ..QUICK
+        };
+        let mut called = false;
+        assert!(!play_games(&HandCrafted, &huge, 0, 2, &mut |_| {
+            called = true;
+            false
+        }));
+        assert!(!called);
     }
 
     const GOLDEN_GAMES: (usize, u64) = (433, 10_581_609_124_968_973_437);
