@@ -54,8 +54,9 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   writes a line for each quiet position, with the search's score and the
   game's result. The file is the same at any thread count, comes with a
   manifest that holds its settings, counts and checksum, and an
-  interrupted or shorter run is carried on with `--resume`. A file that
-  is there is never overwritten.
+  interrupted or shorter run is carried on with `--resume`, which first
+  plays the file's first game again and refuses a file made with another
+  search or evaluation. A file that is there is never overwritten.
 - `vyvrael-data records` turns that file into the 32-byte records the
   trainer reads, each from the point of view of the side to move, in a
   random order drawn from a seed, so the same lines and seed give the

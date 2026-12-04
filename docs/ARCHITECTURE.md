@@ -1471,7 +1471,10 @@ arguments give the same output.
   (`Manifest::parse`, `Run::tally_from`): the fourteen lines that make
   a run (the tool and engine versions, the command, the seed, the
   nodes, the hash and the eight limits) must be the same, the file must be at least as long as the manifest says and
-  its counted bytes must give the same checksum; anything after them
+  its counted bytes must give the same checksum, and the file must start
+  with the first game that has lines as this build plays it now
+  (`check_first_game`: the engine line is a version, which a changed
+  search or evaluation need not change; one game is a sample); anything after them
   (written after the last checkpoint) is cut off, and play goes on from
   the next game. A resumed run may ask for more positions, never fewer.
   A file that is there is not overwritten without `--resume`. The

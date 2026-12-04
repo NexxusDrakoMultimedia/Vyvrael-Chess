@@ -10,6 +10,9 @@
 //! a given seed, node count, table size and number of positions is the
 //! same, byte for byte, however many threads made it and however often
 //! the run was interrupted, and a longer file starts with a shorter one.
+//! That holds for one build of the engine and the tool: another search or
+//! evaluation plays other games. A run is therefore resumed only by a
+//! build that plays the file's first written game as the file has it.
 //!
 //! The manifest beside the file is rewritten at every checkpoint, after
 //! the lines it counts are on disk. It says how far the file is good: a
@@ -22,10 +25,11 @@ use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use vyvrael::eval::Evaluator;
+use vyvrael::search::TranspositionTable;
 
 use crate::datagen::{
     DRAW_FROM_PLY, DRAW_PLIES, DRAW_SCORE, Dropped, Ending, Game, GameResult, OPENING_LIMIT,
-    OPENING_PLIES, SCORE_LIMIT, Settings, WIN_PLIES, WIN_SCORE, play_games,
+    OPENING_PLIES, SCORE_LIMIT, Settings, WIN_PLIES, WIN_SCORE, play_game, play_games,
 };
 use crate::manifest::{Manifest, path_for};
 
@@ -296,10 +300,61 @@ pub struct How {
     pub checkpoint_games: u64,
 }
 
+/// Checks that `file`, whose first `tally.bytes` bytes are the games
+/// below `tally.games`, starts with the first of those games that has
+/// lines, as `evaluator` and this build play it now. The manifest names
+/// the engine by its version only, so this is what tells a build with
+/// another search or evaluation from the one that made the file. It is a
+/// sample: a change that leaves that one game as it was is not seen.
+fn check_first_game(
+    evaluator: &dyn Evaluator,
+    run: &Run,
+    file: &mut File,
+    tally: &Tally,
+    path: &Path,
+) -> Result<(), RunError> {
+    if tally.bytes == 0 {
+        return Ok(());
+    }
+    let mut table = TranspositionTable::new(run.settings.hash_mb).ok_or(RunError::NoMemory)?;
+    let mut played = Vec::new();
+    for index in 0..tally.games {
+        for line in play_game(evaluator, &run.settings, index, &mut table).lines() {
+            played.extend_from_slice(line.as_bytes());
+            played.push(b'\n');
+        }
+        if !played.is_empty() {
+            break;
+        }
+    }
+    let failed = |problem: io::Error| RunError::File(path.to_owned(), problem.to_string());
+    let same = !played.is_empty() && played.len() as u64 <= tally.bytes && {
+        let mut start = vec![0; played.len()];
+        file.seek(SeekFrom::Start(0)).map_err(failed)?;
+        file.read_exact(&mut start).map_err(failed)?;
+        start == played
+    };
+    if same {
+        Ok(())
+    } else {
+        Err(RunError::CannotResume(format!(
+            "{} does not start with the first game this build plays: it was made with \
+             another search or evaluation",
+            path.display()
+        )))
+    }
+}
+
 /// Opens the data file at `path` for a run: a new file, or with `resume`
-/// the one that is there, checked against its manifest and cut back to
+/// the one that is there, checked against its manifest and against the
+/// first game `evaluator` plays ([`check_first_game`]), and cut back to
 /// what the manifest counts.
-fn open(run: &Run, path: &Path, resume: bool) -> Result<(File, Tally), RunError> {
+fn open(
+    evaluator: &dyn Evaluator,
+    run: &Run,
+    path: &Path,
+    resume: bool,
+) -> Result<(File, Tally), RunError> {
     let failed = |at: &Path| {
         let at = at.to_owned();
         move |problem: io::Error| RunError::File(at, problem.to_string())
@@ -362,6 +417,7 @@ fn open(run: &Run, path: &Path, resume: bool) -> Result<(File, Tally), RunError>
             tally.fingerprint
         )));
     }
+    check_first_game(evaluator, run, &mut file, &tally, path)?;
     // Whatever was written after the last checkpoint is played again.
     file.set_len(tally.bytes).map_err(failed(path))?;
     file.seek(SeekFrom::End(0)).map_err(failed(path))?;
@@ -403,7 +459,7 @@ fn write_manifest(manifest: &Manifest, path: &Path) -> Result<(), RunError> {
 ///
 /// See [`RunError`]. A file that is there is never overwritten: without
 /// `how.resume` the run is refused, and with it the file must agree with
-/// its manifest.
+/// its manifest and start with the first game `evaluator` plays.
 ///
 /// # Panics
 ///
@@ -416,7 +472,7 @@ pub fn generate(
     progress: &mut dyn FnMut(&Tally),
 ) -> Result<Manifest, RunError> {
     assert!(how.checkpoint_games > 0, "at least one game a checkpoint");
-    let (file, mut tally) = open(run, path, how.resume)?;
+    let (file, mut tally) = open(evaluator, run, path, how.resume)?;
     if !how.resume
         && let Err(problem) = write_manifest(&run.manifest(&tally), path)
     {
@@ -854,6 +910,39 @@ mod tests {
         // resumes.
         assert_eq!(data.bytes(), bytes);
         std::fs::write(path_for(&data.0), manifest).unwrap();
+        assert!(data.make(&run(200), &how(1, true)).is_ok());
+    }
+
+    /// The manifest names the engine by its version, which a changed
+    /// search or evaluation need not change: the first game tells.
+    #[test]
+    fn a_run_is_not_resumed_with_another_evaluation() {
+        struct Level;
+        impl Evaluator for Level {
+            fn evaluate(&self, _: &vyvrael::board::Position) -> vyvrael::eval::Score {
+                0
+            }
+
+            fn name(&self) -> &'static str {
+                "level"
+            }
+        }
+
+        let data = DataFile::new("other-evaluation");
+        data.make(&run(100), &how(1, false)).unwrap();
+        let (bytes, manifest) = (data.bytes(), data.manifest());
+        let problem = generate(&Level, &run(200), &how(1, true), &data.0, &mut |_| {}).unwrap_err();
+        assert_eq!(
+            problem.to_string(),
+            format!(
+                "cannot resume: {} does not start with the first game this build plays: it \
+                 was made with another search or evaluation",
+                data.0.display()
+            )
+        );
+        // The refusal touched nothing, and the evaluation that made the
+        // file still carries it on.
+        assert_eq!((data.bytes(), data.manifest()), (bytes, manifest));
         assert!(data.make(&run(200), &how(1, true)).is_ok());
     }
 

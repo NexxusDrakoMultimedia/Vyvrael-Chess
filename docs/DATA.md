@@ -156,7 +156,10 @@ cargo run --release -p vyvrael-data -- datagen --out data/FILE.txt --positions N
 - **Resuming:** `--resume` with the same settings carries on a run that
   was interrupted, or makes a finished one longer with a larger
   `--positions`. It checks the manifest's settings, the file's length
-  and its checksum first, cuts off what was written after the last
+  and its checksum first, then plays the first game the file holds again
+  and refuses a file that does not start with it (the manifest names the
+  engine by its version only, and a build with another search or
+  evaluation plays other games; one game is a sample, not a proof), cuts off what was written after the last
   checkpoint, and refuses a smaller `--positions`. Without `--resume` a
   file that is there is never overwritten.
 - **Where:** under `/data/`, which is not committed, like the manifest.
