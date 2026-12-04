@@ -1,0 +1,55 @@
+# The first net. Format: docs/NNUE.md, "Net manifest format".
+net: vyvrael-40
+date: 2026-12-05
+net file bytes: 197422
+net file sha256: 269fe06934bb52a99f210c5074624c7e9bc74805d4b9d808cfd3992b07f3c2ba
+payload fnv1a64: 21d99f3739c0438a
+hidden: 128
+quantised bytes: 197440
+quantised sha256: c4e9b5eb5307c73a469d27351079ff92538cc4f8cd98ac384def9ef98653844e
+# The data tool was built after the pilot's commit 4966ac9; the engine and
+# the game-playing code are unchanged since it (docs/DATA.md, "Full run").
+engine: Vyvræl 0.3.0, the engine as at commit 4966ac9
+data file: data/selfplay-0x31031996.txt
+data bytes: 6521658504
+data fnv1a64: 62afbbf780a51597
+data sha256: 18f04aaaea57384e522b03fc3afbe47280ff9429df4252f95c9e02d9f6a57644
+data positions: 100000043
+data games: 1243855
+datagen: seed 0x31031996, nodes a move 5000, hash MiB 16, opening plies 8, opening limit 1000, score limit 3000, win score 2500, win plies 4, draw score 10, draw plies 10, draw from ply 80
+records file: data/selfplay-0x31031996-full.bin
+records bytes: 3200001376
+records fnv1a64: f1c0bca95d0ae1f2
+records sha256: 18bbeb7f7fec82e4caefd485613c3e879580771ecad2b6509a15c35b5f71ae66
+records shuffled: yes
+records seed: 0x31031996
+trainer: bullet_lib d8a6bee2654fa47c2ac826a5562d72287d703016
+trainer backend: rocm, HIP SDK 7.2, Radeon RX 9060 XT 16 GB, the GNU toolchain, on the Windows workstation (Ryzen 7 5700X)
+# The training tool's code is that of commit 13d9d46; only documents
+# changed between it and the commit below, the head when training ran.
+train commit: f3c3bd41635c81751d7cf26199be345e9f2756eb
+train command: target\rocm\release\vyvrael-train.exe train .\data\selfplay-0x31031996-full.bin --out .\checkpoints
+net: vyvrael
+architecture: 768 -> 128 x 2 -> 1, SCReLU
+quantisation: QA 255, QB 64, scale 400
+inputs: Chess768
+optimiser: AdamW (decay 0.01, beta1 0.9, beta2 0.999, weights within 1.98)
+loss: squared error of sigmoid(output) against the target
+target: 0.3 * result + 0.7 * sigmoid(score / 400)
+seed: 0x31031996
+batch size: 16384
+batches per superbatch: 6104
+superbatches: 40
+positions read: 4000317440
+learning rate: 0.001 times 0.1 every 18 superbatches
+save rate: 10
+threads: 4
+passes over the records: 40.00
+# The trainer's last lines were not kept. Superbatch 10 ended at 841.4
+# seconds by its output and its checkpoint was written at 23:21:12;
+# the last checkpoint was written at 00:00:43 (UTC+10).
+training time: about 3,212 seconds (53.5 minutes), about 1,245,000 positions a second, from the checkpoints' times
+final loss: 40,6103,0.009391297
+repeats: not tried
+sprt: not run
+accepted: no

@@ -8,6 +8,8 @@
 
 # What vyvrael-data builds, and the manifests beside them: never committed
 *.manifest.txt
+# ... except a trained net's manifest, which is committed (docs/NNUE.md)
+!/docs/nets/*.manifest.txt
 
 # Match and test-run output
 /matches/

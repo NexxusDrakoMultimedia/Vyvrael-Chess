@@ -1997,7 +1997,9 @@ later"), and tablebases.
   the net embedded, in the commit that records its SPRT against 0.3.0
   (`scripts/record_sprt.py`, `docs/testing/sprt-history.md`), the
   summary line in the commit message; the bench count pinned anew.
-  KI-8 updated.
+  KI-8 updated. Trained on 2026-12-05 as `vyvrael-40`, with its
+  manifest (`docs/nets/vyvrael-40.manifest.txt`); the SPRT is not run
+  yet, so the rest of this item is open.
 - [ ] Docs drift pass, an independent review, the merge into `main`,
   and the report, with a proposal for when to prepare 0.4.0.
 

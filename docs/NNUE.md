@@ -25,9 +25,11 @@ there; `vyvrael-data records` packs such a file for the trainer, and
 network into a net file (see "Export"). The GPU build links and a
 one-superbatch trial on the pilot's records trained, exported and
 loaded (see "Training"); the full run's records are made
-([DATA.md](DATA.md), "Training records") and the first net is not
-trained yet. There is no trained net, so
-nothing worth loading. The sections
+([DATA.md](DATA.md), "Training records"). The first net, `vyvrael-40`,
+was trained on them on 2026-12-05 (see "Training" and its manifest,
+[nets/vyvrael-40.manifest.txt](nets/vyvrael-40.manifest.txt)); it is
+not accepted, not committed and not embedded: its SPRT against 0.3.0
+is not run yet, and `UseNNUE` stays off by default. The sections
 below marked "planned" are the plan of record, replaced by exact
 specifications as each part lands. The decisions behind them are in
 [ROADMAP.md](ROADMAP.md), "Milestone 9: neural evaluation (NNUE)".
@@ -402,6 +404,25 @@ schedule: a second net with another schedule is a new SPRT.
     seed fixes the initial weights and the data's order, not the net: a
     net is identified by its checksums, and reproduced exactly only from
     its file.
+- **The first net, `vyvrael-40`** (trained by the maintainer on the
+  same machine, ending 2026-12-05; manifest
+  [nets/vyvrael-40.manifest.txt](nets/vyvrael-40.manifest.txt)):
+  - 40 superbatches over the full run's 100,000,043 records, 40.00
+    passes, in about 53.5 minutes, about 1,245,000 positions a second.
+    The time comes from the checkpoints' file times; the trainer's last
+    lines were not kept.
+  - The loss at the end of a superbatch, from the checkpoint's
+    `log.txt`: 0.009869 after the first, 0.009547 after 18, 0.009438
+    after 19 (the first at a learning rate of 0.0001), 0.009416 after
+    36 and 0.009391 after 40. It is twice the trial's because the trial
+    read one million positions a hundred times.
+  - Exported: 197,422 bytes, `payload fnv1a64: 21d99f3739c0438a`. With
+    `eval --net`, for White: +26 at the start position; +1,127 with
+    Black's queen missing and White to move, +1,066 with Black to move,
+    -1,066 with White's queen missing; +100 for king and pawn against
+    king (the hand-crafted evaluation gives +62); +670 for king and
+    rook against king (+497).
+  - Not yet done: `bench --net` for its speed, and the SPRT.
 
 ## Export
 
