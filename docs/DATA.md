@@ -329,6 +329,25 @@ trial of the command (about one second): `data/selfplay-0x31031996.bin`,
 SHA-256 `590b518d08d63ac5f57956957d0cf68afe4d10f73d0631996c3bfde0f8915664`. Converted with `--no-shuffle` as well, it held
 the same records in another order.
 
+The full run's file, converted by the maintainer on the Windows
+workstation on 2026-12-04 with the default seed (the time was not
+measured):
+
+```sh
+vyvrael-data records data/selfplay-0x31031996.txt --out data/selfplay-0x31031996-full.bin
+```
+
+| Field | Value |
+| --- | --- |
+| File and size | `data/selfplay-0x31031996-full.bin`, 3,200,001,376 bytes, 100,000,043 records of 32 bytes |
+| Input | `data/selfplay-0x31031996.txt`, 6,521,658,504 bytes (the full run above) |
+| Order | shuffled, seed `0x31031996` |
+| FNV-1a 64 | `f1c0bca95d0ae1f2`, from its manifest |
+| SHA-256 | `18bbeb7f7fec82e4caefd485613c3e879580771ecad2b6509a15c35b5f71ae66` |
+
+Its manifest names the paths as they were typed (`.\data\...`); the
+files are the ones above.
+
 ## Entry template
 
 ### *Name*

@@ -24,8 +24,9 @@ there; `vyvrael-data records` packs such a file for the trainer, and
 "Training"), and `vyvrael-train export` turns the trainer's quantised
 network into a net file (see "Export"). The GPU build links and a
 one-superbatch trial on the pilot's records trained, exported and
-loaded (see "Training"); the full run's records and the first net are
-not made yet. There is no trained net, so
+loaded (see "Training"); the full run's records are made
+([DATA.md](DATA.md), "Training records") and the first net is not
+trained yet. There is no trained net, so
 nothing worth loading. The sections
 below marked "planned" are the plan of record, replaced by exact
 specifications as each part lands. The decisions behind them are in
