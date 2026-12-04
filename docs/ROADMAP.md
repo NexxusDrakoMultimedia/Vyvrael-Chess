@@ -1970,8 +1970,9 @@ later"), and tablebases.
   schedule, seeds) and the command `vyvrael-train train`, checked as far
   as a build without a GPU can be; the `rocm` build and a first run wait
   for the HIP SDK.
-- [ ] `docs(nnue)`: the manifest format and "Reproducing a net", with
-  the exact commands.
+- [x] `docs(nnue)`: the manifest format (`docs/nets/<name>.manifest.txt`)
+  and "Reproducing a net", with the exact commands. The expected
+  checksums come with the first net's manifest.
 
 **The net:**
 

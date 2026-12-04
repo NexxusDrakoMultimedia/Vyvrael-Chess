@@ -246,8 +246,9 @@ weights for tests and speed measurements. It plays nonsense.
   generator from `Rng::stream(seed, 2^48 + game_index)`, with the base
   seed `0x31031996` (overridable with `--seed`), one thread a game, so
   the output does not depend on the thread count.
-- **Hyperparameters and seeds:** recorded per net in its manifest; the
-  command prints them (see "Training").
+- **Hyperparameters and seeds:** recorded per net in its manifest
+  (`docs/nets/`, see "Net manifest format"); the command prints them
+  (see "Training").
 
 ## Trainer route
 
@@ -419,18 +420,117 @@ is git-ignored and not in a fresh clone; in PowerShell:
 
 ## Reproducing a net
 
-To be written with the first net: the exact datagen command, training
-command, seeds and expected checksums.
+The steps that make a net, in order, with the first net's values. Each
+step prints what the next one and the manifest need. Run from the
+repository's root; the commands are the same in PowerShell and in a
+POSIX shell. The first three steps need no GPU.
+
+1. **Build the tools.**
+
+   ```
+   cargo build --release -p vyvrael-data
+   cargo build --release -p vyvrael-train --features rocm
+   ```
+
+   The second needs AMD's HIP SDK, with `HIP_PATH` naming it (see
+   "Trainer route").
+
+2. **Self-play data** ([DATA.md](DATA.md), "Self-play training data").
+   About five and a half hours on 12 threads and 6.5 GB for the full
+   run, by the pilot's rate. The file does not depend on the thread
+   count.
+
+   ```
+   target/release/vyvrael-data datagen --out data/selfplay-0x31031996.txt --positions 100000000 --threads 12 --resume
+   ```
+
+   The defaults are the decided settings (seed `0x31031996`, 5,000
+   nodes a move, 16 MiB). `--resume` carries on a file that is there,
+   here the pilot's, whose lines are the beginning of the full run's.
+   Without the pilot's file, leave `--resume` out.
+
+3. **Records** ([DATA.md](DATA.md), "Training records").
+
+   ```
+   target/release/vyvrael-data records data/selfplay-0x31031996.txt --out data/selfplay-0x31031996-full.bin
+   ```
+
+   The default seed gives the order. The pilot's records are at
+   `data/selfplay-0x31031996.bin` and are not overwritten, so the full
+   run's get another name.
+
+4. **Train**, after a dry run that prints the run and checks the files.
+
+   ```
+   target/release/vyvrael-train train data/selfplay-0x31031996-full.bin --out checkpoints --dry-run
+   target/release/vyvrael-train train data/selfplay-0x31031996-full.bin --out checkpoints
+   ```
+
+   The last checkpoint is `checkpoints/vyvrael-40/`.
+
+5. **Export.**
+
+   ```
+   mkdir -p nets
+   target/release/vyvrael-train export checkpoints/vyvrael-40/quantised.bin --out nets/vyvrael-40.nnue
+   ```
+
+6. **Check** that the engine reads it, and its speed:
+   `target/release/vyvrael eval --net nets/vyvrael-40.nnue` and
+   `target/release/vyvrael bench --net nets/vyvrael-40.nnue`.
+
+**What must come out the same, and what may not.** Steps 2, 3 and 5
+are deterministic: the same commands give the same bytes on any machine,
+and the checksums in the manifest are how that is checked (for step 2,
+of the same engine version). Step 4 is not known to be: the initial
+weights are the seed's, and the data's order is the file's, but
+arithmetic on a GPU may differ between runs, cards and SDK versions. So
+a net is reproduced exactly from its `quantised.bin`, and from the data
+only as far as the trainer repeats; the manifest records which was
+found. The expected checksums are those of the net's manifest.
 
 ## Net manifest format
 
-Each trained net gets a manifest committed next to its documentation (the
-net file itself is not committed unless it is small and the maintainer
-approves). The manifest will record at least: net name and checksum,
-architecture, activation, quantisation, trainer version, dataset description
-and size, datagen parameters, all hyperparameters, all seeds, and the SPRT
-result that justified adopting the net. The concrete format is specified when
-the first net is trained.
+Each trained net has a manifest: `docs/nets/<name>.manifest.txt`,
+committed whether or not the net is accepted, so that a rejected net's
+SPRT has something to point to. It is plain text in UTF-8, one
+`key: value` a line in the order below, like the manifests of
+`vyvrael-data`; a line starting with `#` is a comment. It is put
+together by hand from what the commands print: nothing in it is typed
+from memory. An accepted net's file is committed too and embedded (see
+[ROADMAP.md](ROADMAP.md), decision 5), in the commit that records its
+SPRT; no other net is committed.
+
+| Key | Value | Taken from |
+| --- | --- | --- |
+| `net` | the net's name with its superbatch, such as `vyvrael-40` | the checkpoint's directory |
+| `date` | the day training ended, `YYYY-MM-DD` | |
+| `net file bytes`, `net file sha256` | of the exported `.nnue` | the file |
+| `payload fnv1a64` | the checksum in the net file's header | `export` |
+| `hidden` | the hidden width | `export` |
+| `quantised bytes`, `quantised sha256` | of the checkpoint's `quantised.bin` | the file |
+| `engine` | the engine's version and commit that made the data | datagen's manifest, `git rev-parse` |
+| `data file`, `data bytes`, `data fnv1a64`, `data sha256` | the self-play text | datagen's manifest, the file |
+| `data positions`, `data games` | their counts | datagen's manifest |
+| `datagen` | the settings in one line: seed, nodes a move, hash, opening plies, and the limits | datagen's manifest |
+| `records file`, `records bytes`, `records fnv1a64`, `records sha256` | the trainer's records | records' manifest, the file |
+| `records shuffled`, `records seed` | the order | records' manifest |
+| `trainer` | `bullet_lib` with its commit | `Cargo.toml` |
+| `trainer backend` | `rocm`, the HIP SDK's version, the card, the toolchain (GNU, MSVC or WSL2) | the machine |
+| `train commit` | the commit of this repository that trained | `git rev-parse` |
+| `train command` | the command line as run | |
+| the lines `train` prints, from `net` to `threads` | every value of the configuration, word for word | `train` |
+| `passes over the records` | | `train` |
+| `training time` | wall-clock time, and the positions a second | the trainer's output |
+| `final loss` | the last line of the checkpoint's `log.txt` | the file |
+| `repeats` | `yes`, `no` or `not tried`: whether a second run with the same seed gave the same `quantised.bin` | a second run |
+| `sprt` | `not run`, or the summary line of `scripts/record_sprt.py` with the opponent | `docs/testing/sprt-history.md` |
+| `accepted` | `yes` or `no`, with the commit that embedded it if yes | |
+
+The SHA-256 sums are made with `sha256sum FILE` (in PowerShell,
+`Get-FileHash FILE -Algorithm SHA256`); the FNV-1a 64 sums are the ones
+the tools print. Machine names do not go into a manifest: "the Windows
+workstation", with the card's and the processor's model.
 
 ## Acceptance
 
