@@ -27,7 +27,12 @@ them.
 | 8 | Open data tooling | `milestone/8-data` | done, merged into `main` on 2026-12-01 (see "Milestone 8: open data tooling"; KI-2 fixed). The October 2026 game file was downloaded and the Lichess bot's book built from it on 2026-12-01 (see DATA.md, "Artefacts in use", and "Opening book for the Lichess bot (step 11)"); the puzzle suite still waits for the maintainer |
 | 9 | Neural evaluation (NNUE) | `milestone/9-nnue` | in progress since 2026-12-04 (see "Milestone 9: neural evaluation (NNUE)") |
 | 10 | Endgame tablebases (optional, needs approval) | `milestone/10-tablebases` | not started |
-| 11 to 16 | Further milestones: search second pass, time management, parallel search, NNUE second generation, style, the road to 1.0.0 | none yet | **proposed by the agent on 2026-12-04, not decided** (see "Proposed milestones 11 to 16"); not in the build order of `AGENTS.md` until the maintainer accepts them |
+| 11 | Search, second pass | `milestone/11-search-second-pass` | not started; accepted by the maintainer on 2026-12-04 with milestones 12 to 16 (see "Milestones 11 to 16") |
+| 12 | Time management | `milestone/12-time-management` | not started |
+| 13 | Parallel search | `milestone/13-parallel-search` | not started |
+| 14 | NNUE, second generation | `milestone/14-nnue-2` | not started |
+| 15 | Style: measuring "playing for the attack" | `milestone/15-style` | not started; its acceptance rule is decided (2026-12-04) |
+| 16 | The road to 1.0.0 | `milestone/16-road-to-1.0.0` | not started |
 
 ## Order of work
 
@@ -97,10 +102,12 @@ What follows 0.2.0 was confirmed by the maintainer on 2026-11-29:
       published numbers, and Chess960 challenges for the bot.
     - **Milestone 9:** NNUE.
 14. **Milestone 10:** tablebases, optional; the maintainer is asked first.
-15. **What follows is not decided.** Six further milestones were proposed
-    by the agent on 2026-12-04 ("Proposed milestones 11 to 16"), with an
-    order and the reason for it. Which of them are taken up, in what
-    order and under what numbers is the maintainer's to say.
+15. **Milestones 11 to 16**, in numerical order: search second pass,
+    time management, parallel search, NNUE second generation, style,
+    the road to 1.0.0. Proposed by the agent and accepted by the
+    maintainer on 2026-12-04, who left the order to the agent; see
+    "Milestones 11 to 16". Milestone 10 stays optional and asked about
+    first, so milestone 11 does not wait for it.
 
 An in-engine book reader is not scheduled: only if the maintainer asks.
 KI-14 is proposed for after steps 7 and 8, with the strength measured
@@ -476,7 +483,8 @@ annotated, `vX.Y.Z`, and made by the maintainer only.
 | 0.2.0 | after milestone 7 | The search heuristics, each accepted by SPRT. The first release with the optional `pext` build beside `avx2` and plain (see "Release artifacts"). `UCI_Elo` and the Ordo rating measured again, and release notes that say the 0.1.0 calibration was provisional. They were measured once more after queued task 2 ([results-dev-9087760.md](testing/results-dev-9087760.md)). **Released 2026-11-29**, built by the release workflow from the tag `v0.2.0` (six binaries; [results-0.2.0.md](testing/results-0.2.0.md)). |
 | 0.3.0 | after milestone 8 and the bot's book (step 12 of the order of work) | Everything since 0.2.0: the KI-10 fix (SPRT for no loss), queued task 2 (speed only, the same node counts; measured head to head against 0.2.0, 59.1% over 400 games), the small search items (each accepted by SPRT), the KI-16 fix (SPRT for no loss), pondering and milestone 8. Measured again by the maintainer before the tag: a rating against the ladder with an `avx2` build of the release branch (`results-0.3.0.md`), `UCI_Elo` calibrated for the current search (KI-8), complete games in `cutechess-cli` at 10+0.1, and the two runs of "Pondering in real games" on the release build. Prepared on `release/0.3.0` from 2026-12-02. **Released 2026-12-02**, built by the release workflow from the tag `v0.3.0` (six binaries; [results-0.3.0.md](testing/results-0.3.0.md)). |
 
-Later minor versions follow milestones 8, 9 and 10. When 1.0.0 comes, and
+Later minor versions follow milestones 8 to 15; milestone 16 prepares
+1.0.0. When 1.0.0 comes, and
 whether there are further alphas, is the maintainer's call. The Lichess bot
 starts rated games and matchmaking with 1.0.0, not before (see "Playing on
 Lichess with lichess-bot" below and [LICHESS.md](LICHESS.md)).
@@ -2159,17 +2167,20 @@ with 1.0.0: the rest of the branding
 (see above), which time controls and variants to accept, and whether to
 accept challenges from humans, other bots or both.
 
-## Proposed milestones 11 to 16
+## Milestones 11 to 16
 
-Proposed by the agent on 2026-12-04 at the maintainer's request. **None
-is decided**: the numbers are placeholders, the build order in
-[AGENTS.md](../AGENTS.md) is unchanged, and each needs the maintainer's
-yes before a branch is started. The rules that hold today hold for all
-of them: one feature per commit, a search or evaluation change only
-with its SPRT, the maintainer runs every match, and no gain is claimed
-that was not measured. No Elo figure is given below for that reason.
+Proposed by the agent on 2026-12-04 at the maintainer's request and
+**accepted by the maintainer the same day**, all six, with the order
+left to the agent and the open question of milestone 15 answered with
+yes. They are in the build order of [AGENTS.md](../AGENTS.md). What is
+written below is each milestone's scope; its chunk checklist is written
+when it starts, as for every milestone. The rules that hold today hold
+for all of them: one feature per commit, a search or evaluation change
+only with its SPRT, the maintainer runs every match, and no gain is
+claimed that was not measured. No Elo figure is given below for that
+reason.
 
-The order is a recommendation. Milestone 11 comes first because a net
+The order is the numerical one. Milestone 11 comes first because a net
 changes what a node costs, so the search's constants, chosen for the
 hand-crafted evaluation, are the cheapest gain once milestone 9 is
 merged. Milestone 13 comes after 11 and 12 because games on several
@@ -2272,11 +2283,14 @@ rule.
   judged sound), captures and checks near the enemy king, pawn storms,
   draws by repetition from a better position. Run on the ladder's
   games it also places Vyvræl beside the other engines.
-- **A decision for the maintainer first:** whether a change may be
+- **Decided by the maintainer on 2026-12-04:** a change may be
   accepted when it moves the report in the wanted direction and an
-  SPRT with non-regression bounds shows no loss. Without that rule
-  this milestone only measures.
-- Candidates, once the rule exists: a `Contempt`-like preference
+  SPRT with non-regression bounds shows no loss. It is a rule of
+  [AGENTS.md](../AGENTS.md). What is still to be written, in
+  TESTING.md and before the first such change: which figures of the
+  report count and by how much they must move, on how many games, and
+  the bounds of the SPRT. The maintainer confirms those.
+- Candidates under that rule: a `Contempt`-like preference
   against draws, training data chosen or weighted for attacking games,
   the result's weight in the training target.
 
@@ -2344,7 +2358,7 @@ Not commitments; candidates to evaluate (each needs SPRT evidence):
   example bounds for "no loss"; what is missing is the rule for when they
   apply.)
 
-Added on 2026-12-04 with "Proposed milestones 11 to 16"; smaller than a
+Added on 2026-12-04 with "Milestones 11 to 16"; smaller than a
 milestone, in no order, and none decided:
 
 - `MultiPV`: the best N root moves, each with its line, for analysis.

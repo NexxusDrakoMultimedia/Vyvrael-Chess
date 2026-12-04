@@ -110,7 +110,10 @@ Update this table in the same commit that adds or changes a command.
   it in the commit message. Exempt: options that weaken play on purpose and are
   off by default, `UCI_LimitStrength` / `UCI_Elo` and `Variety`. With them
   at their defaults play must be unchanged, shown by an unchanged bench node
-  count, and they stay at their defaults in every strength match.
+  count, and they stay at their defaults in every strength match. A style
+  change (milestone 15) may instead be accepted when the style report
+  moves in the wanted direction and an SPRT with non-regression bounds
+  shows no loss, as `docs/TESTING.md` will define before the first one.
 - Before adding a dependency, check its licence is GPL-3.0-or-later
   compatible and record it in `docs/DEPENDENCIES.md`. One dependency per
   commit. Prefer none in the engine crate.
@@ -197,6 +200,13 @@ Milestones, in order, no skipping (details in `docs/ROADMAP.md`):
    book builder, opening EPDs (the eval reader comes with the tune tool).
 9. **NNUE:** datagen, `bullet` training, quantised incremental inference.
 10. **Tablebases (optional, ask first):** Syzygy probing.
+11. **Search, second pass:** a tuner for the search's constants, further
+    pruning and extensions, a table with buckets and ageing.
+12. **Time management:** soft and hard limits moved by the search.
+13. **Parallel search:** Lazy SMP, `Threads` above 1.
+14. **NNUE, second generation:** larger and bucketed nets, retraining.
+15. **Style:** a style report from PGN files; changes under the style rule.
+16. **The road to 1.0.0:** branding, KI-14, `MultiPV`, the stable surface.
 
 Style goal: aggressive play (king attacks, initiative, piece activity), but
 never at the cost of correctness.
