@@ -42,6 +42,10 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   random order drawn from a seed, so the same lines and seed give the
   same file. A line it cannot read stops it, with the line's number, and
   a file that is there is never overwritten.
+- `vyvrael-train export` turns the quantised network the trainer saves
+  into a net file for the `EvalFile` option, with the values unchanged.
+  It reads the hidden width from the file's length, refuses a file that
+  is not such a network and never overwrites a file.
 
 ### Changed
 

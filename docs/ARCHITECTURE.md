@@ -11,7 +11,7 @@ Cargo.toml              workspace root + engine package `vyvrael`
 src/lib.rs              engine library (all engine logic lives here)
 src/main.rs             engine binary (thin wrapper over the library)
 tools/vyvrael-data/     data tooling: library and CLI on the engine crate (milestone 8)
-tools/vyvrael-train/    NNUE training (milestone 9; so far the trainer as a dependency and a test)
+tools/vyvrael-train/    NNUE training (milestone 9): library and CLI on the trainer and the engine crate; so far the export of a network
 tests/                  integration tests (public API only)
 scripts/                tool installer, match and rating scripts, SPRT recorder, their tests
 branding/               brand assets (all rights reserved, not under the GPL)
@@ -21,11 +21,13 @@ docs/                   documentation
 The engine is a library plus a thin binary so that the binary and the
 integration tests exercise one implementation, and the tool crates do the
 same: `vyvrael-data` is a library and a thin binary on the engine crate
-(since milestone 8); `vyvrael-train` is so far a binary that does
-nothing, with the trainer `bullet_lib` as its dependency (the
-workspace's only third-party one; see
-[DEPENDENCIES.md](DEPENDENCIES.md)) and a test of the training records
-against the trainer's own reader.
+(since milestone 8); `vyvrael-train` is a library and a thin binary too, on the trainer
+`bullet_lib` (the workspace's only third-party dependency; see
+[DEPENDENCIES.md](DEPENDENCIES.md)) and on the engine crate. So far it
+holds the export of the trainer's quantised network to the engine's net
+file (`export.rs`, the command `export` in `cli.rs`; see
+[NNUE.md](NNUE.md), "Export"), and tests of the training records and of
+the export against the trainer's own code.
 
 **Dependency direction:** the tool crates may depend on the engine crate. The
 engine crate must never depend on a tool crate, and aims for zero
@@ -1546,7 +1548,7 @@ plays; such uses are non-deterministic by default (`Seed` 0), with a fixed
 | Weakened-play and `Variety` tests (`search::weaken`, `search::variety`) | implemented | No | `rng::test_stream(case)`: stream `2^32 + case` of `DEFAULT_SEED`, far above the engine's own stream indices; some tests also use `Rng::default()` | The tests only need known, repeatable generators; streams derived from the default seed give each case its own sequence, the same on every run. |
 | `uci::engine` tests of the `Seed` option | implemented | No | `Rng::stream(1..=6, stream::STRENGTH)`, the seeds the tests give the option | They check that a chosen `Seed` reproduces the engine's own draws, so they must use the option's values, not the default seed. |
 | Test fixtures (golden values in `rng` and `zobrist` tests) | implemented | No | `DEFAULT_SEED` and its streams | Tests must give the same result on every run. |
-| Test nets (`eval::nnue::Network::random`, used by the tests of `eval::nnue`, of the search with a network and of the `UseNNUE` and `EvalFile` options) | implemented | No | A generator handed in by the caller; the tests give `rng::test_stream(case)`, stream `2^32 + case` of `DEFAULT_SEED` | The weights only fill a well-formed net for tests of the file format, the accumulator, the output layer, the search's accumulators and the engine's options; no such net is ever played with outside tests and speed measurements. A fixed stream lets one test pin the file's checksum as a golden value. |
+| Test nets (`eval::nnue::Network::random`, used by the tests of `eval::nnue`, of the search with a network, of the `UseNNUE` and `EvalFile` options and of `vyvrael-train`'s export) | implemented | No | A generator handed in by the caller; the tests give `rng::test_stream(case)`, stream `2^32 + case` of `DEFAULT_SEED` (the engine's tests take the cases below 100, `vyvrael-train`'s 100 and above) | The weights only fill a well-formed net for tests of the file format, the accumulator, the output layer, the search's accumulators and the engine's options; no such net is ever played with outside tests and speed measurements. A fixed stream lets one test pin the file's checksum as a golden value. |
 | The bench's stand-in network (`bench::random_net`, used by `vyvrael bench --random-net` and `tests/bench.rs`) | implemented | No | `Rng::stream(DEFAULT_SEED, stream::BENCH_NET)`, stream 3 | It exists to time a network and to compare builds by node count before a trained net exists, so it must be the same on every run and machine. It is never the engine's evaluation: only the `bench` command, asked for it by name, searches with it. |
 | Datagen openings (`vyvrael_data::datagen::opening`: eight random legal plies before each self-play game) | implemented | No | `Rng::stream(seed, 2^48 + game)`, one stream for each game; the seed is `DEFAULT_SEED` unless a run names another | The random moves only make the games differ; the engine then plays at full strength with `Variety` 0. One stream a game makes a game the same whichever thread plays it and in whatever order, so a data file can be made again exactly. |
 | Training shuffle (`vyvrael_data::records::shuffle`: the order of the records in the trainer's file) | implemented | No | `Rng::stream(seed, 2^47)`; the seed is `DEFAULT_SEED` unless `--seed` names another | The trainer reads its file from front to back, so the order decides which positions share a batch. It changes no position, score or result, and a fixed stream makes the file, and so a training run's input, the same every time. A stream of its own keeps the order apart from the games' openings even with the same seed. |

@@ -14,7 +14,8 @@ the Lichess puzzle database) and builds reproducible Polyglot opening
 books, opening EPDs and tactical EPD suites from it, and makes self-play
 training data for the neural evaluation and packs it for the trainer
 (`cargo run --release -p vyvrael-data -- help`; see [docs/DATA.md](docs/DATA.md)), and
-`vyvrael-train` is the place of NNUE training (milestone 9).
+`vyvrael-train` is the place of NNUE training (milestone 9), so far with
+the export of a trained network to a net file the engine reads.
 
 ## Status
 

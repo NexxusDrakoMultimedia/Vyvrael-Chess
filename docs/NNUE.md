@@ -19,8 +19,10 @@ move (see "Accumulators in the search"). The UCI options `EvalFile`
 off by default) exist; see [UCI.md](UCI.md). `vyvrael-data datagen`
 makes self-play training data ([DATA.md](DATA.md)); the pilot of
 1,000,000 positions is recorded there, the full run is not made
-yet; `vyvrael-data records` packs such a file for the trainer. There is no trainer code and no trained net yet, so
-nothing worth loading. The sections
+yet; `vyvrael-data records` packs such a file for the trainer, and
+`vyvrael-train export` turns the trainer's quantised network into a net
+file (see "Export"). There is no training configuration and no trained
+net yet, so nothing worth loading. The sections
 below marked "planned" are the plan of record, replaced by exact
 specifications as each part lands. The decisions behind them are in
 [ROADMAP.md](ROADMAP.md), "Milestone 9: neural evaluation (NNUE)".
@@ -207,8 +209,8 @@ The payload is `i16` values in this order:
 
 So a file is `44 + 2 * (771 * N + 1)` bytes: 197,422 bytes at `N` = 128.
 The payload is in the order `bullet` writes a net of this shape, so
-exporting one means putting the header in front of it (to be confirmed
-when the trainer is set up).
+exporting one means putting the header in front of it and dropping the
+trainer's padding; `vyvrael-train export` does both (see "Export").
 
 The loader checks, in this order, and refuses the file with the first
 reason that applies (`eval::nnue::NetError`): at least a header's length,
@@ -311,6 +313,43 @@ the Windows workstation.
   squares flipped top to bottom for Black's point of view. The export to
   our net file is checked against this by evaluating positions both
   ways.
+
+## Export
+
+`vyvrael-train export <quantised.bin> --out FILE.nnue` turns the file
+the trainer saves in a checkpoint into a net file for `EvalFile`:
+
+```
+mkdir -p nets
+cargo run --release -p vyvrael-train -- export checkpoints/NAME/quantised.bin --out nets/NAME.nnue
+```
+
+The output's directory must exist; the command does not make it (`nets/`
+is git-ignored and not in a fresh clone; in PowerShell:
+`New-Item -ItemType Directory -Force nets`).
+
+- The values are not changed: the trainer's order (feature weights by
+  feature, feature biases, output weights with the side to move's half
+  first, output bias) is the payload's order in our format, and the
+  feature index is the same, so the export adds the header and drops the
+  padding. The quantisation (`QA` 255, `QB` 64, scale 400) is the
+  header's; a net trained with other values must not be exported with
+  this command, which cannot tell.
+- The hidden width is read from the file's length: 1,542 bytes for each
+  hidden unit plus 2, rounded up to a multiple of 64 (197,440 bytes for
+  128). A file of another length is refused, and so is one whose padding
+  is not the trainer's repeating `bullet`, or whose weights could
+  overflow an accumulator (the engine's own check). A file longer than
+  the largest width's is refused from its length, without being read.
+- The output is read back and compared before the command reports
+  success (an output that does not read back is removed), and a file
+  that is there is never overwritten. It prints the
+  input and its size, the width, the output and its size, and the
+  payload's FNV-1a 64 checksum (the one in the header), for the net's
+  manifest.
+- `tests/export.rs` holds the proof that the two sides agree: the
+  engine's score on an exported net equals the trainer's documented
+  inference on the raw file, with the trainer's own feature indices.
 
 ## Reproducing a net
 

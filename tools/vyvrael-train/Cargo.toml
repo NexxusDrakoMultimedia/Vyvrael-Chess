@@ -8,15 +8,25 @@ authors.workspace = true
 repository.workspace = true
 publish = false
 
-# The trainer, bullet (MIT), pinned to one commit: the only third-party
+[lib]
+name = "vyvrael_train"
+path = "src/lib.rs"
+
+[[bin]]
+name = "vyvrael-train"
+path = "src/main.rs"
+
+# The engine crate, from this workspace, for its net file format. And the
+# trainer, bullet (MIT), pinned to one commit: the only third-party
 # dependency of the workspace, and of this crate alone. What it brings is
 # listed in docs/DEPENDENCIES.md. No GPU feature is named here, so the
 # crate builds without a GPU's SDK.
 [dependencies]
+vyvrael = { path = "../.." }
 bullet_lib = { git = "https://github.com/jw1912/bullet", rev = "d8a6bee2654fa47c2ac826a5562d72287d703016" }
 
 # For the tests only: our own records are compared with what bullet's
-# reader makes of the same lines.
+# reader makes of the same lines, and the export test takes its opening
+# positions from it.
 [dev-dependencies]
-vyvrael = { path = "../.." }
 vyvrael-data = { path = "../vyvrael-data" }

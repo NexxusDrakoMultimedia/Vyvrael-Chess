@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Nexxus Drako Multimedia
 
-//! `vyvrael-train`: NNUE training tooling for Vyvræl.
-//!
-//! It does nothing yet: training itself is milestone 9 (see
-//! `docs/ROADMAP.md`). The trainer, `bullet_lib`, is already a dependency
-//! (`docs/DEPENDENCIES.md`), and `tests/records.rs` checks the training
-//! records against its reader.
+//! `vyvrael-train`: NNUE training tooling for Vyvræl. A thin wrapper over
+//! [`vyvrael_train::cli::run`], as the engine's binary is over its library.
 
-// Linked before anything here calls it, so that every build shows the
-// trainer compiles and links on this machine and toolchain.
-use bullet_lib as _;
+use std::io::{self, Write};
+use std::process::ExitCode;
 
-fn main() {
-    eprintln!("vyvrael-train: not implemented yet; see docs/ROADMAP.md (milestone 9).");
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut out = io::stdout().lock();
+    let mut err = io::stderr().lock();
+    let status = vyvrael_train::cli::run(&args, &mut out, &mut err);
+    let flushed = out.flush();
+    match (status, flushed) {
+        (Ok(code), Ok(())) => ExitCode::from(code),
+        // Output could not be written (for example a closed pipe).
+        _ => ExitCode::FAILURE,
+    }
 }

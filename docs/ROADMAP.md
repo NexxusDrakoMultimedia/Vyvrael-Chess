@@ -1963,8 +1963,11 @@ later"), and tablebases.
   reading them back and by mirrored positions, and since `bullet_lib`
   was added against `bulletformat`'s own reader (every line of the
   pilot's file agreed on 2026-12-04).
+- [x] `feat(train)`: the export of the trainer's quantised network to
+  our net file format (`vyvrael-train export`), split from the training
+  configuration so that it could be checked without a GPU.
 - [ ] `feat(train)`: the training configuration (architecture, target,
-  schedule, seeds) and the export to our net file format.
+  schedule, seeds).
 - [ ] `docs(nnue)`: the manifest format and "Reproducing a net", with
   the exact commands.
 
