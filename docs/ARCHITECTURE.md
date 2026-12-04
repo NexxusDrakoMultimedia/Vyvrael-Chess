@@ -1449,9 +1449,11 @@ Implemented in `src/rng.rs`.
 All randomness in the engine goes through one module, `rng`. A tool crate
 that needs randomness uses this module through its dependency on the engine
 crate (or mirrors it exactly if that dependency is ever undesirable).
-`vyvrael-data` depends on the engine but uses no randomness: every
-selection it makes is deterministic. Tools may take a `--seed` argument,
-which defaults to `DEFAULT_SEED`.
+`vyvrael-data` depends on the engine and uses its `rng` module: what it
+reads and builds from open data uses no randomness, and `datagen` draws
+each game's opening from a stream of its `--seed` (see the table
+below). Tools may take a `--seed` argument, which defaults to
+`DEFAULT_SEED`.
 
 - **Algorithm:** SplitMix64 (Steele, Lea and Flood, 2014; the reference
   implementation by Sebastiano Vigna is public domain). The state is one
@@ -1514,7 +1516,7 @@ plays; such uses are non-deterministic by default (`Seed` 0), with a fixed
 | Randomised test inputs (`attacks::sliders` tests: 20,000 random occupancies and squares) | implemented | No | `Rng::default()`, the default seed | The samples only choose which cases a test compares against the scanning reference; a fixed seed makes the test reproducible. |
 | Malformed UCI input (`tests/uci_robustness.rs`) | implemented | No | `Rng::default()`, the default seed; each of the eight streams of malformed lines, then each of the four streams of damaged sessions, then the one stream for the binary, gets a generator whose state is the next draw from it; the sessions fix a non-zero `Seed`, so what the strength options draw is the same on every run | The input only exercises the protocol loop; a fixed seed makes a failure replayable from its stream number. |
 | Generated input for the parsers (`tests/parser_fuzz.rs`) | implemented | No | `Rng::default()`, the default seed; each of the five tests takes a later draw from it as its generator's state | Test input only; a fixed seed means every run tries the same text and a failure can be reproduced. |
-| Generated games for the PGN reader (`tools/vyvrael-data/tests/pgn_fuzz.rs`) | implemented | No | `Rng::default()`, the default seed, in each of its two tests: random legal games, the comments and variations written around their moves, and the damage done to them | Test input only; a fixed seed makes every run read the same games. The tool itself uses no randomness. |
+| Generated games for the PGN reader (`tools/vyvrael-data/tests/pgn_fuzz.rs`) | implemented | No | `Rng::default()`, the default seed, in each of its two tests: random legal games, the comments and variations written around their moves, and the damage done to them | Test input only; a fixed seed makes every run read the same games. The PGN reader itself uses no randomness. |
 | Seed of strength-affecting randomness (`uci::Engine`) | implemented | **Yes** | `rng::entropy_seed()` (1 to 2147483647) when the engine starts, at every `ucinewgame` while `Seed` is 0, and when `Seed` is set back to 0; or the `Seed` given. Logged with `info string` in reply to `uci`, at every `ucinewgame` and whenever `setoption` changes the seed | This seed decides weakened play and the `Variety` choice, which change how the engine plays, so by the project's rule it is not reproducible unless the user asks. Logging it keeps every run replayable. |
 | Weakened move choice (`search::weakened_move`, used when `UCI_LimitStrength` is on) | implemented | **Yes** | A generator handed in by the caller: the UCI layer's, from the seed above and `stream::STRENGTH` | The random error decides which move is played, so it changes playing strength by design. |
 | Varied opening move (`search::varied_move`, used when `Variety` is above 0, at full strength, in the first 12 full moves) | implemented | **Yes** | The same as weakened play: one draw from the UCI layer's `stream::STRENGTH` generator per `go` where it applies, giving the choice its own generator | It decides which of the checked moves is played, so it changes how the engine plays by design. With `Variety` 0 nothing is drawn. |
