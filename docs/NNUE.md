@@ -16,8 +16,10 @@ output layer that turns them into centipawns (`eval::nnue::evaluate`).
 and a search given one keeps the accumulators itself, updated move by
 move (see "Accumulators in the search"). The UCI options `EvalFile`
 (load a net file, `Network::from_file`) and `UseNNUE` (search with it,
-off by default) exist; see [UCI.md](UCI.md). There is no datagen, no
-trainer code and no trained net yet, so nothing worth loading. The sections
+off by default) exist; see [UCI.md](UCI.md). `vyvrael-data datagen`
+makes self-play training data ([DATA.md](DATA.md)), but no run is
+recorded yet. There is no trainer code and no trained net yet, so
+nothing worth loading. The sections
 below marked "planned" are the plan of record, replaced by exact
 specifications as each part lands. The decisions behind them are in
 [ROADMAP.md](ROADMAP.md), "Milestone 9: neural evaluation (NNUE)".
@@ -234,10 +236,11 @@ weights for tests and speed measurements. It plays nonsense.
   is checked and recorded in [DEPENDENCIES.md](DEPENDENCIES.md) in the
   commit that adds it.
 - **Data:** self-play positions from Vyvræl's `datagen` (position, search
-  score, game result). Each game takes its generator from
-  `Rng::stream(seed, game_index)`, with the base seed `0x31031996`
-  (overridable with `--seed`), one thread a game, so the output does not
-  depend on the thread count.
+  score, game result), made with `vyvrael-data datagen`; see
+  [DATA.md](DATA.md), "Self-play training data". Each game takes its
+  generator from `Rng::stream(seed, 2^48 + game_index)`, with the base
+  seed `0x31031996` (overridable with `--seed`), one thread a game, so
+  the output does not depend on the thread count.
 - **Hyperparameters and seeds:** recorded per net in its manifest.
 
 ## Reproducing a net

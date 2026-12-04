@@ -104,6 +104,51 @@ book gives, read with `vyvrael-data book-probe`: from the start, 1.e4
 (the different moves held while counting, 29,227,656) came within 3% of
 the default `--max-entries` of 30,000,000, hence the raised limit.
 
+## Self-play training data (`vyvrael-data datagen`)
+
+Nothing is fetched for this: the engine plays itself. No run is recorded
+yet; the pilot and the full run get entries here, each with its command,
+its manifest, its measured speed and a SHA-256 of the file.
+
+```sh
+cargo run --release -p vyvrael-data -- datagen --out data/FILE.txt --positions N [--threads N] [--seed N] [--nodes N] [--hash MB] [--resume]
+```
+
+- **A line** is `<FEN> | <score> | <result>`: the search's score in
+  centipawns and the game's result (`1.0`, `0.5`, `0.0`), both from
+  White's point of view.
+- **A game** starts with 8 random legal plies drawn from the seed
+  (`0x31031996` unless `--seed` gives another, in decimal or in
+  hexadecimal with `0x`) and the game's number; then every move is
+  searched with `--nodes` nodes (5,000) by the hand-crafted evaluation,
+  one thread a game, with a transposition table of `--hash` MiB (16)
+  emptied for each game, and `Variety` 0. An opening the first search
+  scores above 1,000 is dropped. A game ends by the rules, or is
+  adjudicated: a win when the score is above 2,500 for 4 plies running,
+  a draw from ply 80 when it is within 10 of zero for 10 plies running.
+- **Not written:** the positions of the 8 opening plies, a position in
+  check, one whose best move captures or promotes, and one scored 3,000
+  or more either way.
+- **The file** holds whole games in the order of their numbers until it
+  has `--positions` positions, so it is the same at any `--threads`
+  (default 1), and a shorter run's file is the beginning of a longer
+  one's with the same settings.
+- **The manifest** (`FILE.txt.manifest.txt`) is rewritten every 256
+  games, after the file is synced to disk, with `complete: no` until
+  the end. It holds the settings, the counts (games, dropped openings,
+  results, endings, positions, bytes) and `fnv1a64`, the FNV-1a 64
+  checksum of the file. It has no time, machine, thread count or file
+  name in it.
+- **Resuming:** `--resume` with the same settings carries on a run that
+  was interrupted, or makes a finished one longer with a larger
+  `--positions`. It checks the manifest's settings, the file's length
+  and its checksum first, cuts off what was written after the last
+  checkpoint, and refuses a smaller `--positions`. Without `--resume` a
+  file that is there is never overwritten.
+- **Where:** under `/data/`, which is not committed, like the manifest.
+  Progress (games, positions, positions a second for this run) goes to
+  standard error.
+
 ## Entry template
 
 ### *Name*
@@ -163,7 +208,6 @@ and each licence will be verified on the official page before first use.
   page as above, whose CC0 statement covers its exports; to be confirmed
   for this file before first use), for the `tune` tool (step 13, after 0.3.0; its
   reader was moved there from milestone 8).
-- Self-generated training data from Vyvræl's own `datagen` (milestone 9).
 - Syzygy tablebases, only if milestone 10 is approved.
 
 ### Test suites for `vyvrael suite` (not fetched; no licence found)

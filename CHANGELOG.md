@@ -30,6 +30,13 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   net file, and `--random-net HIDDEN` to search with a stand-in network
   of random weights, for timing a network before a trained one exists.
   Without either the bench and its count are unchanged.
+- `vyvrael-data datagen` makes training data by self-play: the engine
+  plays itself from seeded random openings at a fixed node count and
+  writes a line for each quiet position, with the search's score and the
+  game's result. The file is the same at any thread count, comes with a
+  manifest that holds its settings, counts and checksum, and an
+  interrupted or shorter run is carried on with `--resume`. A file that
+  is there is never overwritten.
 
 ### Changed
 

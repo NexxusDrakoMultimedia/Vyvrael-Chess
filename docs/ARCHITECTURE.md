@@ -1392,7 +1392,7 @@ and arguments give the same output.
   the caller in the order of their numbers: a game that finishes early
   waits for the ones before it. So what is written, and where a run
   stops, is the same at any thread count.
-- **The data file** (`datafile.rs`): `generate`
+- **The data file** (`datafile.rs`, `vyvrael-data datagen`): `generate`
   writes the lines of whole games, in the order of their numbers, until
   the file holds the positions asked for (`Run`), so a shorter run's
   file is the beginning of a longer one's. A `Tally` counts the games,

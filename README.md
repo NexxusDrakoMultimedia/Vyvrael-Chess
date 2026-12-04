@@ -11,7 +11,8 @@ piece activity, built on a foundation that is correct first.
 The engine is a single dependency-free Rust crate (`vyvrael`). Two tool
 crates live under `tools/`: `vyvrael-data` reads open data (PGN games and
 the Lichess puzzle database) and builds reproducible Polyglot opening
-books, opening EPDs and tactical EPD suites from it (`cargo run --release
+books, opening EPDs and tactical EPD suites from it, and makes self-play
+training data for the neural evaluation (`cargo run --release
 -p vyvrael-data -- help`; see [docs/DATA.md](docs/DATA.md)), and
 `vyvrael-train` is the place of NNUE training (milestone 9).
 

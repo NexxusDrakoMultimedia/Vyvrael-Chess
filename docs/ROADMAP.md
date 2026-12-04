@@ -1925,8 +1925,13 @@ later"), and tablebases.
   decision 3 says: streams 0 to 3 are the engine's own, and the
   registry forbids sharing one. "Ply 80" counts from the start
   position, the random plies included.
-- [ ] `feat(data)`: `datagen`'s output file, its manifest and resuming
-  an interrupted run. DATA.md.
+- [x] `feat(data)`: `datagen`'s output file, its manifest and resuming
+  an interrupted run. DATA.md. In two commits, the library
+  (`datafile.rs`) and then the command. The checksum in the manifest
+  is FNV-1a 64 of the file (the engine's own, no dependency); a
+  SHA-256 is taken with the system's tool when a run is recorded. A
+  file that is there is never overwritten, and a resumed run cannot
+  ask for fewer positions than the file holds.
 - [ ] The pilot of 1,000,000 positions (run with the maintainer's yes);
   its measured speed sets the full run. Recorded in DATA.md.
 - [ ] The full run of 100,000,000 positions; manifest and checksums

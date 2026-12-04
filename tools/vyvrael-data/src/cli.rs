@@ -11,6 +11,8 @@ use vyvrael::movegen::to_san;
 use crate::args::{self, FILTER_FLAGS, FILTER_SWITCH, Parsed};
 use crate::book::{BookError, BookOptions, build};
 use crate::check::check;
+use crate::datafile::{CHECKPOINT_GAMES, How, Run, generate};
+use crate::datagen::{NODES, Settings};
 use crate::manifest::{Counting, Manifest, path_for};
 use crate::openings::extract;
 use crate::polyglot::{decode_move, entries_for, read_book, write_book};
@@ -36,6 +38,9 @@ Usage:
   vyvrael-data book-probe <book.bin> [FEN]  the moves a Polyglot book gives
                                            for FEN (the start position if
                                            omitted; it may be unquoted)
+  vyvrael-data datagen --out FILE --positions N [--threads N] [--seed N]
+                   [--nodes N] [--hash MB] [--resume]
+                                           self-play positions for training
   vyvrael-data help                        show this text
 
 filter (book and openings always filter the games, with these defaults;
@@ -75,6 +80,19 @@ file and printed. The suite runs with: vyvrael suite FILE.epd --depth N
 pgn-check reads every game, plays each out (to N plies with --max-ply) and
 prints how many there were, how many were skipped, filtered out or could
 not be played out, each by reason, and how many were played out.
+
+datagen plays the engine against itself and writes one line for each
+position it keeps, `FEN | score | result`, the score in centipawns and the
+result (1.0, 0.5, 0.0) from White's point of view. A game starts with 8
+random legal plies drawn from --seed (0x31031996; decimal, or hexadecimal
+with 0x) and the game's number, then every move is searched with --nodes
+nodes (5000) and a table of --hash MiB (16) emptied for each game. Whole
+games are written in the order of their numbers until the file holds
+--positions positions, so the file is the same at any --threads (1). The
+manifest beside the file is rewritten as the run goes; a run that was
+interrupted, or one that is to be made longer, is carried on with --resume.
+A file that is there is never overwritten. Progress goes to standard
+error, the final manifest to standard output.
 
 Open data tooling for Vyvrael. Input is read from a file or, given as -,
 from standard input, so that compressed files can be piped in:
@@ -126,6 +144,7 @@ pub fn run(
         Some("book-probe") => run_probe(&args[1..], out, err),
         Some("openings") => run_openings(&args[1..], input, out, err),
         Some("puzzles") => run_puzzles(&args[1..], input, out, err),
+        Some("datagen") => run_datagen(&args[1..], out, err),
         Some(other) => {
             writeln!(err, "vyvrael-data: unknown command `{other}`")?;
             write!(err, "{USAGE}")?;
@@ -595,6 +614,113 @@ fn run_puzzles(
     Ok(EXIT_OK)
 }
 
+/// Reads a seed: a whole number up to 32 bits, in decimal or, after `0x`,
+/// in hexadecimal.
+fn parse_seed(text: &str) -> Result<u32, String> {
+    let read = match text.strip_prefix("0x") {
+        Some(digits) => u32::from_str_radix(digits, 16),
+        None => text.parse(),
+    };
+    read.map_err(|_| {
+        format!("--seed must be a whole number up to 4294967295 (0xffffffff), not {text}")
+    })
+}
+
+/// The run a `datagen` command asks for, how to make it and where.
+fn datagen_arguments(args: &[String]) -> Result<(Run, How, String), String> {
+    let with_value = [
+        "--out",
+        "--positions",
+        "--threads",
+        "--seed",
+        "--nodes",
+        "--hash",
+    ];
+    let parsed = Parsed::read(args, &with_value, &["--resume"])?;
+    let (true, Some(path), Some(_)) = (
+        parsed.positional.is_empty(),
+        parsed.value("--out"),
+        parsed.value("--positions"),
+    ) else {
+        return Err("expected --out FILE and --positions N, and no other word".to_owned());
+    };
+    let defaults = Settings::default();
+    let small = |name: &str, default: u32, max: u64| -> Result<u32, String> {
+        let number = parsed.number(name, 1, u64::from(default))?;
+        u32::try_from(number)
+            .ok()
+            .filter(|_| number <= max)
+            .ok_or_else(|| format!("{name} must be at most {max}, not {number}"))
+    };
+    let settings = Settings {
+        seed: parsed
+            .value("--seed")
+            .map_or(Ok(defaults.seed), parse_seed)?,
+        nodes: parsed.number("--nodes", 1, NODES)?,
+        hash_mb: small(
+            "--hash",
+            defaults.hash_mb,
+            u64::from(vyvrael::uci::HASH_MAX),
+        )?,
+    };
+    let run = Run {
+        settings,
+        positions: parsed.number("--positions", 1, 0)?,
+    };
+    let how = How {
+        threads: small("--threads", 1, 256)? as usize,
+        resume: parsed.switch("--resume"),
+        checkpoint_games: CHECKPOINT_GAMES,
+    };
+    Ok((run, how, path.to_owned()))
+}
+
+fn run_datagen(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
+    let (run, how, path) = match datagen_arguments(args) {
+        Ok(read) => read,
+        Err(problem) => return usage(err, "datagen", &problem),
+    };
+    let evaluator = vyvrael::eval::default_evaluator();
+    let start = std::time::Instant::now();
+    let mut first = None;
+    let mut written = Ok(());
+    let made = generate(
+        evaluator.as_ref(),
+        &run,
+        &how,
+        std::path::Path::new(&path),
+        &mut |tally| {
+            // The speed is that of this run, not of what it resumed.
+            let from = *first.get_or_insert(tally.positions);
+            let seconds = start.elapsed().as_secs_f64();
+            let rate = if seconds > 0.0 {
+                ((tally.positions - from) as f64 / seconds) as u64
+            } else {
+                0
+            };
+            let line = writeln!(
+                err,
+                "datagen: {} games, {} of {} positions, {rate} positions a second",
+                tally.games, tally.positions, run.positions
+            );
+            if written.is_ok() {
+                written = line;
+            }
+        },
+    );
+    written?;
+    match made {
+        Ok(manifest) => {
+            manifest.write(out)?;
+            Ok(EXIT_OK)
+        }
+        Err(problem) => {
+            writeln!(err, "vyvrael-data datagen: {problem}")?;
+            Ok(EXIT_FAILURE)
+        }
+    }
+}
+
 fn run_probe(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
     let Some((path, fen)) = args.split_first() else {
         return usage(
@@ -1037,5 +1163,171 @@ mod tests {
         let (status, _, err) = run_with(&["puzzles", "-", "--out", path], "PuzzleId,FEN\n");
         assert_eq!(status, EXIT_FAILURE);
         assert!(err.contains("no Moves column"), "{err}");
+    }
+
+    /// A run from the command line: the file, the manifest beside it and
+    /// on standard output, progress on standard error; no overwriting;
+    /// and a longer run carried on with `--resume`.
+    #[test]
+    fn datagen_writes_a_file_and_its_manifest() {
+        let path =
+            std::env::temp_dir().join(format!("vyvrael-data-{}-datagen.txt", std::process::id()));
+        let beside = path_for(&path);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(&beside);
+        let file = path.to_str().unwrap();
+        let common = ["--nodes", "200", "--hash", "1"];
+        let mut args = vec!["datagen", "--out", file, "--positions", "60"];
+        args.extend(common);
+        args.extend(["--threads", "2", "--seed", "0x31031996"]);
+        let (status, out, err) = run_with(&args, "");
+        assert_eq!(status, EXIT_OK, "{err}");
+        assert_eq!(out, std::fs::read_to_string(&beside).unwrap());
+        for line in [
+            "command: datagen
+",
+            "arguments: --positions 60 --seed 0x31031996 --nodes 200 --hash 1
+",
+            "nodes a move: 200
+",
+            "positions wanted: 60
+",
+            "complete: yes
+",
+        ] {
+            assert!(out.contains(line), "{line}: {out}");
+        }
+        let last = err.lines().last().unwrap();
+        assert!(last.starts_with("datagen: "), "{err}");
+        assert!(last.contains(" of 60 positions, "), "{err}");
+        let data = std::fs::read_to_string(&path).unwrap();
+        assert!(out.contains(&format!(
+            "positions written: {}
+",
+            data.lines().count()
+        )));
+        for line in data.lines() {
+            let parts: Vec<&str> = line.split(" | ").collect();
+            assert_eq!(parts.len(), 3, "{line}");
+            assert!(Position::from_fen(parts[0]).is_ok(), "{line}");
+            assert!(parts[1].parse::<i32>().is_ok(), "{line}");
+            assert!(["1.0", "0.5", "0.0"].contains(&parts[2]), "{line}");
+        }
+        // The same command again does not touch the file.
+        let (status, out, err) = run_with(&args, "");
+        assert_eq!(status, EXIT_FAILURE);
+        assert!(out.is_empty());
+        assert!(
+            err.contains("is there already; it is not overwritten"),
+            "{err}"
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), data);
+        // Carried on to more positions, the seed in decimal this time.
+        let mut more = vec!["datagen", "--resume", "--positions", "150", "--out", file];
+        more.extend(common);
+        more.extend(["--seed", "822286742"]);
+        let (status, out, err) = run_with(&more, "");
+        assert_eq!(status, EXIT_OK, "{err}");
+        assert!(out.contains(
+            "positions wanted: 150
+"
+        ));
+        let longer = std::fs::read_to_string(&path).unwrap();
+        assert!(longer.starts_with(&data) && longer.len() > data.len());
+        // With other nodes it is another run, and is refused.
+        let (status, _, err) = run_with(&more[..6], "");
+        assert_eq!(status, EXIT_FAILURE);
+        assert!(err.starts_with("vyvrael-data datagen: cannot resume: the file was made with"));
+        std::fs::remove_file(&path).unwrap();
+        std::fs::remove_file(&beside).unwrap();
+    }
+
+    #[test]
+    fn datagen_rejects_bad_input() {
+        for (args, problem) in [
+            (&["datagen"][..], "expected --out FILE and --positions N"),
+            (
+                &["datagen", "--out", "x"],
+                "expected --out FILE and --positions N",
+            ),
+            (&["datagen", "--positions", "5"], "expected --out FILE"),
+            (
+                &["datagen", "--out", "x", "--positions", "5", "extra"],
+                "expected --out FILE and --positions N, and no other word",
+            ),
+            (
+                &["datagen", "--out", "x", "--positions", "0"],
+                "--positions must be a whole number of at least 1, not 0",
+            ),
+            (
+                &[
+                    "datagen",
+                    "--out",
+                    "x",
+                    "--positions",
+                    "5",
+                    "--threads",
+                    "0",
+                ],
+                "--threads must be a whole number of at least 1, not 0",
+            ),
+            (
+                &[
+                    "datagen",
+                    "--out",
+                    "x",
+                    "--positions",
+                    "5",
+                    "--threads",
+                    "257",
+                ],
+                "--threads must be at most 256, not 257",
+            ),
+            (
+                &[
+                    "datagen",
+                    "--out",
+                    "x",
+                    "--positions",
+                    "5",
+                    "--hash",
+                    "65537",
+                ],
+                "--hash must be at most 65536, not 65537",
+            ),
+            (
+                &["datagen", "--out", "x", "--positions", "5", "--nodes", "0"],
+                "--nodes must be a whole number of at least 1, not 0",
+            ),
+            (
+                &[
+                    "datagen",
+                    "--out",
+                    "x",
+                    "--positions",
+                    "5",
+                    "--seed",
+                    "0x100000000",
+                ],
+                "--seed must be a whole number up to 4294967295 (0xffffffff), not 0x100000000",
+            ),
+            (
+                &["datagen", "--out", "x", "--positions", "5", "--seed", "-1"],
+                "--seed must be a whole number up to 4294967295 (0xffffffff), not -1",
+            ),
+            (
+                &["datagen", "--out", "x", "--positions", "5", "--depth", "3"],
+                "unknown flag --depth",
+            ),
+        ] {
+            let (status, out, err) = run_with(args, "");
+            assert_eq!(status, EXIT_USAGE, "{args:?}");
+            assert!(out.is_empty());
+            assert!(
+                err.starts_with(&format!("vyvrael-data datagen: {problem}")),
+                "{args:?}: {err}"
+            );
+        }
+        assert!(!std::path::Path::new("x").exists());
     }
 }
