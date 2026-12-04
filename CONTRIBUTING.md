@@ -65,7 +65,7 @@ an SPRT result" in `docs/TESTING.md`.
 All randomness goes through the engine's `rng` module:
 
 - one default seed, `DEFAULT_SEED = 0x31031996`, referenced by name;
-- an in-house PRNG (no `rand` crate) with golden-value tests;
+- an in-house PRNG (no `rand` crate in our own code) with golden-value tests;
 - no system entropy or time-based seeding, except for strength-affecting
   randomness when the UCI spin option `Seed` is 0 (the default), in which
   case the seed taken is logged with `info string`; any other `Seed` (1 to

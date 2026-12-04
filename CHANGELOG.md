@@ -45,6 +45,11 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ### Changed
 
+- The training tool `vyvrael-train` now depends on the trainer `bullet`
+  (MIT), pinned to one commit, and through it on 64 crates from
+  crates.io, two of them under the GPL-3.0 and the AGPL-3.0. The engine
+  and the data tool still have no third-party dependency. See
+  `docs/DEPENDENCIES.md`.
 - The tool installer's lichess-bot steps, `docs/LICHESS.md` and
   `docs/TESTING.md` now say that the bot's systemd user service starts at
   boot only with lingering on (`sudo loginctl enable-linger "$USER"`);

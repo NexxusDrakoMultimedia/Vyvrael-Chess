@@ -280,13 +280,13 @@ the Windows workstation.
   RX 9060 XT for ROCm 7.2.1 and bullet's build script is at home.
 - **Licences.** bullet is MIT. `bullet_lib` always brings two copyleft
   crates that the training does not use, `sfbinpack` (GPL-3.0) and
-  `montyformat` (AGPL-3.0); every other crate it brings is MIT,
-  Apache-2.0 or BSD. The maintainer accepted both on 2026-12-04, for
+  `montyformat` (AGPL-3.0); every other crate it brings is under a
+  permissive licence or offers one. The maintainer accepted both on 2026-12-04, for
   `tools/vyvrael-train` only. Section 13 of each licence allows the
   combination, each part staying under its own licence. The engine
-  links neither, and a net is data. Each crate is recorded in
-  [DEPENDENCIES.md](DEPENDENCIES.md) in the commit that adds
-  `bullet_lib`. bullet also brings the `rand` crates, for its weight
+  links neither, and a net is data. `bullet_lib` was added on
+  2026-12-04 with no GPU feature, and each crate is recorded in
+  [DEPENDENCIES.md](DEPENDENCIES.md). bullet also brings the `rand` crates, for its weight
   initialisation: our own code still draws nothing from them.
 - **The shuffle is ours.** `bullet-utils shuffle` and `interleave` seed
   themselves from the clock, with no option, so they are not used. The

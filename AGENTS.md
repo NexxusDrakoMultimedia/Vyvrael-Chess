@@ -31,7 +31,8 @@ Layout:
 - `tools/vyvrael-data`: open data tooling (milestone 8), a library and CLI
   on the engine crate: PGN reading (`pgn.rs`, `games.rs`), Lichess filters,
   Polyglot keys and books, opening EPDs, the puzzle suite, manifests.
-- `tools/vyvrael-train`: NNUE training (milestone 9).
+- `tools/vyvrael-train`: NNUE training (milestone 9), on the trainer
+  `bullet_lib`, the workspace's only third-party dependency.
 - `scripts/`: the tool, opening-file and ladder-engine installer, the match and rating
   scripts (`linux/`, `windows/`), the SPRT recorder, `local.env.example`, and their tests.
 - `branding/`: brand assets, all rights reserved, not under the GPL.
@@ -124,7 +125,8 @@ shared in the tool crates).
 
 - **Default seed:** `DEFAULT_SEED: u32 = 0x31031996`, defined once. Never
   scatter the literal.
-- **In-house PRNG:** no `rand` crate. Sequences must be identical across
+- **In-house PRNG:** no `rand` crate in our own code (the trainer brings
+  it into `vyvrael-train` for its own use; see `docs/DEPENDENCIES.md`). Sequences must be identical across
   platforms and dependency upgrades, with golden-value tests.
 - **No ambient entropy:** no system entropy, time-based seeding or unseeded
   RNG anywhere, except the single allowed path below.

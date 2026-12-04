@@ -11,7 +11,7 @@ Cargo.toml              workspace root + engine package `vyvrael`
 src/lib.rs              engine library (all engine logic lives here)
 src/main.rs             engine binary (thin wrapper over the library)
 tools/vyvrael-data/     data tooling: library and CLI on the engine crate (milestone 8)
-tools/vyvrael-train/    NNUE training (stub; milestone 9)
+tools/vyvrael-train/    NNUE training (milestone 9; so far the trainer as a dependency and a test)
 tests/                  integration tests (public API only)
 scripts/                tool installer, match and rating scripts, SPRT recorder, their tests
 branding/               brand assets (all rights reserved, not under the GPL)
@@ -21,7 +21,11 @@ docs/                   documentation
 The engine is a library plus a thin binary so that the binary and the
 integration tests exercise one implementation, and the tool crates do the
 same: `vyvrael-data` is a library and a thin binary on the engine crate
-(since milestone 8); `vyvrael-train` is still an empty stub.
+(since milestone 8); `vyvrael-train` is so far a binary that does
+nothing, with the trainer `bullet_lib` as its dependency (the
+workspace's only third-party one; see
+[DEPENDENCIES.md](DEPENDENCIES.md)) and a test of the training records
+against the trainer's own reader.
 
 **Dependency direction:** the tool crates may depend on the engine crate. The
 engine crate must never depend on a tool crate, and aims for zero

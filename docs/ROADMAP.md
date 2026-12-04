@@ -1949,16 +1949,20 @@ later"), and tablebases.
   `sfbinpack` (GPL-3.0) and `montyformat` (AGPL-3.0), accepted by the
   maintainer on 2026-12-04 for the training tool only. bullet's own
   shuffle is seeded from the clock, so the shuffle is ours.
-- [ ] `chore(train)`: add `bullet_lib` at a pinned commit, its licence
-  and those of what it brings recorded (one dependency per commit).
+- [x] `chore(train)`: add `bullet_lib` at a pinned commit, its licence
+  and those of what it brings recorded (one dependency per commit):
+  commit `d8a6bee`, no GPU feature yet, 64 crates from crates.io, each
+  one's licence files read (DEPENDENCIES.md). It builds on the Windows
+  workstation with the GNU toolchain. `tests/records.rs` of the
+  training tool compares our records with the trainer's own reader.
 - [x] `feat(data)`: conversion of the text data to the trainer's
   format and a seeded shuffle (`vyvrael-data records`, `records.rs`).
   The randomness table. In the data tool and not the training tool, so
   that it builds and is tested without the GPU's SDK. The records are
   checked against the documented layout by hand-worked bytes, by
-  reading them back and by mirrored positions; a check against
-  `bulletformat`'s own reader waits for the commit that adds
-  `bullet_lib`.
+  reading them back and by mirrored positions, and since `bullet_lib`
+  was added against `bulletformat`'s own reader (every line of the
+  pilot's file agreed on 2026-12-04).
 - [ ] `feat(train)`: the training configuration (architecture, target,
   schedule, seeds) and the export to our net file format.
 - [ ] `docs(nnue)`: the manifest format and "Reproducing a net", with
