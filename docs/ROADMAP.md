@@ -33,6 +33,7 @@ them.
 | 14 | NNUE, second generation | `milestone/14-nnue-2` | not started |
 | 15 | Style: measuring "playing for the attack" | `milestone/15-style` | not started; its acceptance rule is decided (2026-12-04) |
 | 16 | The road to 1.0.0 | `milestone/16-road-to-1.0.0` | not started |
+| - | Smaller features accepted on 2026-12-04 (the table in "Ideas for later") | `tooling/sprt-queue`, `tooling/bot-summary`, `tooling/fuzzing`; the rest within milestones 14 and 16 | not started |
 
 ## Order of work
 
@@ -2306,7 +2307,10 @@ usually has.
 - KI-14: strengths between the top of `UCI_Elo` and full strength, by
   the ordinary search with a depth or node cap, calibrated like the
   others.
-- `MultiPV` for analysis in a GUI (see "Ideas for later").
+- `MultiPV` for analysis in a GUI, and the other features that "Ideas
+  for later" places here: `info currmove`, `currmovenumber` and
+  `go perft`, the fitted `UCI_ShowWDL` model, a second and slower time
+  control for the rating, and builds for 64-bit ARM.
 - A soak test at three time controls on both machines, and the
   rating and the calibration measured for the release build.
 - Submission to rating lists, if the maintainer wants it.
@@ -2358,8 +2362,16 @@ Not commitments; candidates to evaluate (each needs SPRT evidence):
   example bounds for "no loss"; what is missing is the rule for when they
   apply.)
 
-Added on 2026-12-04 with "Milestones 11 to 16"; smaller than a
-milestone, in no order, and none decided:
+Taken up by "Milestones 11 to 16" (2026-12-04): the search ideas
+(milestone 11), time management (12), Lazy SMP (13), larger or bucketed
+nets (14), training data favouring attacking play (15) and the rating
+lists (16). Still open above: aggression tuning (with the `tune` tool),
+Chess960 (asked about first), an opening book for match play, and the
+rule for non-regression bounds, which milestone 15's rule needs too.
+
+Added on 2026-12-04 with "Milestones 11 to 16", smaller than a
+milestone, and **accepted by the maintainer the same day**, all ten.
+Where each is done is in the table after the list:
 
 - `MultiPV`: the best N root moves, each with its line, for analysis.
   A protocol feature: with the default of 1 the bench count stays.
@@ -2389,6 +2401,19 @@ milestone, in no order, and none decided:
 - Datagen writing the trainer's records directly, without the text
   file between, once the text format has served its purpose of being
   readable while the pipeline was new.
+
+| Feature | Where | Still needed first |
+| --- | --- | --- |
+| A queue for SPRTs | `tooling/sprt-queue`, before milestone 11, which runs the most tests | nothing |
+| A summary of the bot's games | `tooling/bot-summary`, any time after milestone 9 | a PGN export from the maintainer to build it against |
+| Coverage fuzzing of the readers | `tooling/fuzzing`, before milestone 16 | the tool's licence checked and recorded (the dependency rule), and the maintainer's yes to that tool by name |
+| Datagen writing records directly | milestone 14, with its datagen work | nothing |
+| `MultiPV` | milestone 16 | nothing |
+| `info currmove`, `currmovenumber`, `go perft` | milestone 16 | nothing |
+| The fitted `UCI_ShowWDL` model | milestone 16, with the release's calibration | games played by the maintainer |
+| A second, slower time control | milestone 16, for the rating of 1.0.0; milestone 11's scaling rule may use the same one | the time control chosen by the maintainer |
+| Builds for 64-bit ARM | milestone 16 | what the hosted runners offer and cost, checked and reported; the workflow is the maintainer's to change |
+| Chess960 challenges for the bot | after Chess960, which is still asked about first | Chess960 itself |
 
 Still not scheduled, as decided: an in-engine book reader (only if the
 maintainer asks), a `Skill Level` option (strength is limited through
