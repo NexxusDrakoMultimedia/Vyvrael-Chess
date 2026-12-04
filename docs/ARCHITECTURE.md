@@ -1399,8 +1399,10 @@ and arguments give the same output.
   the dropped openings, the results, the endings, the positions and the
   bytes, and carries the FNV-1a 64 checksum of what was written. Every
   256 games (`CHECKPOINT_GAMES`) the file is flushed and synced and the
-  manifest rewritten (to `.partial`, then renamed), with `complete: no`
-  until the end. `--resume` reads that manifest back
+  manifest rewritten (to `.partial`, synced, then renamed), with
+  `complete: no` until the end. A new file gets a manifest of no games
+  before its first game, so a run stopped at any moment can be carried
+  on. `--resume` reads that manifest back
   (`Manifest::parse`, `Run::tally_from`): the fourteen lines that make
   a run (the tool and engine versions, the command, the seed, the
   nodes, the hash and the eight limits) must be the same, the file must be at least as long as the manifest says and

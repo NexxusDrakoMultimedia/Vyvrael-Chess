@@ -369,23 +369,35 @@ fn open(run: &Run, path: &Path, resume: bool) -> Result<(File, Tally), RunError>
 }
 
 /// Writes `manifest` beside `path`, by way of a second file that takes
-/// the manifest's place only when it is whole.
-fn write_manifest(manifest: &Manifest, path: &Path) -> io::Result<()> {
+/// the manifest's place only when it is whole and on disk. A failure
+/// names the manifest, not the data file.
+fn write_manifest(manifest: &Manifest, path: &Path) -> Result<(), RunError> {
     let beside = path_for(path);
     let mut partial = beside.clone().into_os_string();
     partial.push(".partial");
-    let mut text = Vec::new();
-    manifest.write(&mut text)?;
-    std::fs::write(&partial, text)?;
-    std::fs::rename(&partial, beside)
+    let written = (|| {
+        let mut text = Vec::new();
+        manifest.write(&mut text)?;
+        let mut file = File::create(&partial)?;
+        file.write_all(&text)?;
+        // On disk before it takes the place of the one that is there:
+        // a renamed file whose bytes were lost would end the run.
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&partial, &beside)
+    })();
+    written.map_err(|problem: io::Error| RunError::File(beside, problem.to_string()))
 }
 
 /// Makes or carries on the data file at `path`: plays games with
 /// `evaluator` until the file holds the positions `run` wants, writing
 /// each game's lines in the order of the games, and returns the final
-/// manifest, which is also beside the file. At every checkpoint (every
-/// `how.checkpoint_games` games, and at the end) the lines are put on
-/// disk, then the manifest, and `progress` is told the tally.
+/// manifest, which is also beside the file. A new file gets a manifest
+/// at once, of no games, so that a run stopped at any moment can be
+/// carried on. `progress` is told the tally the run starts from; then at
+/// every checkpoint (every `how.checkpoint_games` games, and at the end)
+/// the lines are put on disk, then the manifest, and `progress` is told
+/// the tally.
 ///
 /// # Errors
 ///
@@ -405,11 +417,22 @@ pub fn generate(
 ) -> Result<Manifest, RunError> {
     assert!(how.checkpoint_games > 0, "at least one game a checkpoint");
     let (file, mut tally) = open(run, path, how.resume)?;
+    if !how.resume
+        && let Err(problem) = write_manifest(&run.manifest(&tally), path)
+    {
+        // Without a manifest the file just made could be neither
+        // resumed nor started again.
+        drop(file);
+        let _ = std::fs::remove_file(path);
+        return Err(problem);
+    }
+    progress(&tally);
     let mut out = BufWriter::new(file);
     let mut failure = None;
-    let mut checkpoint = |out: &mut BufWriter<File>, tally: &Tally| -> io::Result<()> {
-        out.flush()?;
-        out.get_ref().sync_data()?;
+    let data = |problem: io::Error| RunError::File(path.to_owned(), problem.to_string());
+    let mut checkpoint = |out: &mut BufWriter<File>, tally: &Tally| -> Result<(), RunError> {
+        out.flush().map_err(data)?;
+        out.get_ref().sync_data().map_err(data)?;
         write_manifest(&run.manifest(tally), path)?;
         progress(tally);
         Ok(())
@@ -418,7 +441,7 @@ pub fn generate(
         let first = tally.games;
         let played = play_games(evaluator, &run.settings, first, how.threads, &mut |game| {
             let bytes = tally.add(&game);
-            let mut step = out.write_all(&bytes);
+            let mut step = out.write_all(&bytes).map_err(data);
             let done = tally.positions >= run.positions;
             if step.is_ok() && !done && (tally.games - first).is_multiple_of(how.checkpoint_games) {
                 step = checkpoint(&mut out, &tally);
@@ -432,20 +455,20 @@ pub fn generate(
             }
         });
         if !played {
-            // Nothing was played: a file just made is taken away again,
-            // so that the run can be started anew.
+            // Nothing was played: a file just made is taken away again
+            // with its manifest, so that the run can be started anew.
             drop(out);
             if !how.resume {
                 let _ = std::fs::remove_file(path);
+                let _ = std::fs::remove_file(path_for(path));
             }
             return Err(RunError::NoMemory);
         }
     }
-    let ended = match failure {
-        Some(problem) => Err(problem),
-        None => checkpoint(&mut out, &tally),
-    };
-    ended.map_err(|problem| RunError::File(path.to_owned(), problem.to_string()))?;
+    match failure {
+        Some(problem) => return Err(problem),
+        None => checkpoint(&mut out, &tally)?,
+    }
     Ok(run.manifest(&tally))
 }
 
@@ -578,8 +601,10 @@ mod tests {
         assert_eq!(played + dropped, number("games"));
         let ended: u64 = ENDINGS.iter().map(|(_, name)| number(name)).sum();
         assert_eq!(ended, played);
-        // A checkpoint every two games, the last at the end; each one
-        // further on, and the manifest on disk is the one returned.
+        // The start, then a checkpoint every two games, the last at the
+        // end; each one further on, and the manifest on disk is the one
+        // returned.
+        assert_eq!(seen[0], (0, 0));
         assert!(seen.len() >= 2, "{seen:?}");
         assert!(seen.windows(2).all(|pair| pair[0].0 < pair[1].0));
         assert_eq!(
@@ -658,7 +683,8 @@ mod tests {
             &how(1, false),
             &cut.0,
             &mut |tally| {
-                if early.is_none() {
+                // The first checkpoint, not the start.
+                if early.is_none() && tally.games > 0 {
                     early = Some((cut.manifest(), tally.bytes));
                 }
             },
@@ -672,6 +698,71 @@ mod tests {
         std::fs::write(path_for(&cut.0), early).unwrap();
         assert_eq!(cut.make(&run(500), &how(4, true)).unwrap(), manifest);
         assert_eq!(cut.bytes(), whole.bytes());
+    }
+
+    /// A new file has a manifest before its first game, so a run stopped
+    /// before its first checkpoint is carried on too, from game 0.
+    #[test]
+    fn a_run_stopped_before_its_first_checkpoint_is_resumed() {
+        let whole = DataFile::new("start-whole");
+        let manifest = whole.make(&run(200), &how(1, false)).unwrap();
+
+        let data = DataFile::new("start");
+        let mut start = None;
+        generate(
+            &HandCrafted,
+            &run(200),
+            &how(1, false),
+            &data.0,
+            &mut |tally| {
+                if start.is_none() {
+                    start = Some((data.manifest(), *tally, data.bytes().len()));
+                }
+            },
+        )
+        .unwrap();
+        let (start, tally, length) = start.unwrap();
+        assert_eq!((tally, length), (Tally::default(), 0));
+        for line in [
+            "games: 0\n",
+            "positions written: 0\n",
+            "bytes written: 0\n",
+            "fnv1a64: cbf29ce484222325\n",
+            "complete: no\n",
+        ] {
+            assert!(start.contains(line), "{line}: {start}");
+        }
+        // Stopped there, with some lines in the file and half a line.
+        let mut partial = whole.bytes()[..400].to_vec();
+        partial.extend_from_slice(b"rnbqkbnr/pp");
+        std::fs::write(&data.0, partial).unwrap();
+        std::fs::write(path_for(&data.0), start).unwrap();
+        // Still not overwritten by a new run, and carried on by --resume.
+        assert_eq!(
+            data.make(&run(200), &how(1, false)),
+            Err(RunError::Exists(path_for(&data.0)))
+        );
+        assert_eq!(data.make(&run(200), &how(2, true)).unwrap(), manifest);
+        assert_eq!(data.bytes(), whole.bytes());
+    }
+
+    /// A manifest that cannot be written is named, not the data file,
+    /// and a new run leaves no data file behind.
+    #[test]
+    fn a_manifest_that_cannot_be_written_is_named() {
+        let data = DataFile::new("manifest-path");
+        let mut partial = path_for(&data.0).into_os_string();
+        partial.push(".partial");
+        let partial = PathBuf::from(partial);
+        std::fs::create_dir(&partial).unwrap();
+        let problem = data.make(&run(10), &how(1, false)).unwrap_err();
+        std::fs::remove_dir(&partial).unwrap();
+        assert!(
+            matches!(&problem, RunError::File(at, _) if *at == path_for(&data.0)),
+            "{problem}"
+        );
+        assert!(!data.0.exists());
+        assert!(data.make(&run(10), &how(1, false)).is_ok());
     }
 
     #[test]
@@ -717,6 +808,13 @@ mod tests {
                 "{problem}"
             );
         }
+        let unchanged = || {
+            assert_eq!(
+                (data.bytes(), data.manifest()),
+                (bytes.clone(), manifest.clone())
+            )
+        };
+        unchanged();
         // Fewer positions than the file was made for.
         let problem = message(data.make(&run(99), &how(1, true)).unwrap_err());
         assert_eq!(
@@ -724,6 +822,7 @@ mod tests {
             "cannot resume: the file was made for 100 positions, and a run is not made shorter \
              (this one wants 99)"
         );
+        unchanged();
         // A byte changed, and a file shorter than its manifest counts.
         let mut changed = bytes.clone();
         changed[10] ^= 1;
@@ -733,9 +832,12 @@ mod tests {
             problem.contains("are not what its manifest counts"),
             "{problem}"
         );
+        assert_eq!((data.bytes(), data.manifest()), (changed, manifest.clone()));
         std::fs::write(&data.0, &bytes[..bytes.len() - 1]).unwrap();
         let problem = message(data.make(&run(200), &how(1, true)).unwrap_err());
         assert!(problem.contains("its manifest counts"), "{problem}");
+        assert_eq!(data.bytes(), &bytes[..bytes.len() - 1]);
+        assert_eq!(data.manifest(), manifest);
         // A manifest that is not one, and one without a count.
         std::fs::write(&data.0, &bytes).unwrap();
         std::fs::write(path_for(&data.0), "no manifest here\n").unwrap();
@@ -748,7 +850,7 @@ mod tests {
             problem,
             "cannot resume: the manifest has no number for `draws`"
         );
-        // Nothing was changed by any of it, and the real manifest still
+        // Neither refusal touched the file, and the real manifest still
         // resumes.
         assert_eq!(data.bytes(), bytes);
         std::fs::write(path_for(&data.0), manifest).unwrap();
@@ -771,8 +873,10 @@ mod tests {
             problem.to_string(),
             "no memory for the transposition tables"
         );
-        // The file it made is gone, so the run can be started again.
+        // The file it made is gone with its manifest, so the run can be
+        // started again.
         assert!(!data.0.exists());
+        assert!(!path_for(&data.0).exists());
         assert!(data.make(&run(10), &how(1, false)).is_ok());
     }
 }

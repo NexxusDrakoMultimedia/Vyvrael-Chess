@@ -133,9 +133,9 @@ cargo run --release -p vyvrael-data -- datagen --out data/FILE.txt --positions N
   has `--positions` positions, so it is the same at any `--threads`
   (default 1), and a shorter run's file is the beginning of a longer
   one's with the same settings.
-- **The manifest** (`FILE.txt.manifest.txt`) is rewritten every 256
-  games, after the file is synced to disk, with `complete: no` until
-  the end. It holds the settings, the counts (games, dropped openings,
+- **The manifest** (`FILE.txt.manifest.txt`) is written before the
+  first game and rewritten every 256 games, after the file is synced to
+  disk, with `complete: no` until the end. It holds the settings, the counts (games, dropped openings,
   results, endings, positions, bytes) and `fnv1a64`, the FNV-1a 64
   checksum of the file. It has no time, machine, thread count or file
   name in it.
