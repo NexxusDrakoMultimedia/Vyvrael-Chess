@@ -42,6 +42,11 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   random order drawn from a seed, so the same lines and seed give the
   same file. A line it cannot read stops it, with the line's number, and
   a file that is there is never overwritten.
+- `vyvrael-train train` holds the training configuration of the first
+  network: it prints every value a run depends on, checks the records
+  file and refuses to overwrite a checkpoint, and `--dry-run` stops
+  there. Training itself needs a build with the `rocm` feature and AMD's
+  HIP SDK, and has not been run yet.
 - `vyvrael-train export` turns the quantised network the trainer saves
   into a net file for the `EvalFile` option, with the values unchanged.
   It reads the hidden width from the file's length, refuses a file that

@@ -8,6 +8,7 @@ use std::path::Path;
 
 use vyvrael::eval::nnue::{MAX_HIDDEN, Network};
 
+use crate::config::{CAN_TRAIN, RECORD_BYTES, TrainConfig};
 use crate::export::{ExportError, from_quantised, quantised_len};
 
 /// What `vyvrael-train help` prints.
@@ -16,7 +17,22 @@ Usage:
   vyvrael-train export <quantised.bin> --out FILE
                                 the trainer's quantised network as a net
                                 file the engine reads
+  vyvrael-train train <records.bin> --out DIR [--id NAME] [--seed N]
+                      [--superbatches N] [--threads N] [--dry-run]
+                                train a network on a records file
   vyvrael-train help            show this text
+
+train reads the 32-byte records of `vyvrael-data records`, in the file's
+order, over and over, and writes checkpoints DIR/NAME-<superbatch>, each
+with the quantised.bin that export reads. It first prints every value the
+run depends on. --id is the net's name (default vyvrael); --seed is the
+seed of the weights' initial values (default 0x31031996); --superbatches
+is the length of the run (default 40, each 100,007,936 positions);
+--threads is the threads that prepare batches (default 4). --dry-run
+prints the values, checks the files and stops. Checkpoints of the same
+name in DIR are never overwritten: the run is refused. Training needs a
+GPU build: cargo build --release -p vyvrael-train --features rocm, with
+AMD's HIP SDK installed (docs/NNUE.md).
 
 export reads the quantised.bin the trainer saves in a checkpoint (the
 network 768 -> hidden x 2 -> 1 of docs/NNUE.md, bare 16-bit values) and
@@ -61,6 +77,7 @@ pub fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io::Res
             Ok(EXIT_OK)
         }
         Some("export") => run_export(&args[1..], out, err),
+        Some("train") => run_train(&args[1..], out, err),
         Some(other) => {
             writeln!(err, "vyvrael-train: unknown command `{other}`")?;
             write!(err, "{USAGE}")?;
@@ -166,6 +183,174 @@ fn run_export(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io::
     Ok(EXIT_OK)
 }
 
+/// A whole number from a flag's value, in decimal or after `0x` in
+/// hexadecimal.
+fn parse_number(flag: &str, text: &str) -> Result<u64, String> {
+    let read = match text.strip_prefix("0x") {
+        Some(digits) => u64::from_str_radix(digits, 16),
+        None => text.parse(),
+    };
+    read.map_err(|_| format!("{flag} must be a whole number, not {text}"))
+}
+
+/// What a `train` command asks for.
+struct TrainArguments<'a> {
+    records: &'a str,
+    output: &'a str,
+    config: TrainConfig,
+    dry_run: bool,
+}
+
+fn train_arguments(args: &[String]) -> Result<TrainArguments<'_>, String> {
+    const EXPECTED: &str = "expected one records file and --out DIR";
+    let (mut records, mut output, mut dry_run) = (None, None, false);
+    let mut config = TrainConfig::first_net();
+    let mut seen: Vec<&str> = Vec::new();
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        let flag = arg.as_str();
+        match flag {
+            "--dry-run" | "--out" | "--id" | "--seed" | "--superbatches" | "--threads" => {
+                if seen.contains(&flag) {
+                    return Err(format!("{flag} is given twice"));
+                }
+                seen.push(flag);
+            }
+            _ if flag.starts_with("--") => return Err(format!("unknown flag {flag}")),
+            _ => {
+                if records.replace(flag).is_some() {
+                    return Err(EXPECTED.to_owned());
+                }
+                continue;
+            }
+        }
+        if flag == "--dry-run" {
+            dry_run = true;
+            continue;
+        }
+        let value = args
+            .next()
+            .ok_or_else(|| format!("{flag} needs a value"))?
+            .as_str();
+        match flag {
+            "--out" => output = Some(value),
+            "--id" => config.net_id = value.to_owned(),
+            "--seed" => config.seed = parse_number(flag, value)?,
+            _ => {
+                let number = usize::try_from(parse_number(flag, value)?)
+                    .map_err(|_| format!("{flag} is too large: {value}"))?;
+                if flag == "--superbatches" {
+                    config.superbatches = number;
+                } else {
+                    config.threads = number;
+                }
+            }
+        }
+    }
+    let (records, output) = records.zip(output).ok_or(EXPECTED)?;
+    config.check()?;
+    Ok(TrainArguments {
+        records,
+        output,
+        config,
+        dry_run,
+    })
+}
+
+/// The first checkpoint of the net `net_id` in the directory `output`,
+/// if there is one: an entry named `<net_id>-...`.
+fn checkpoint_there(output: &str, net_id: &str) -> io::Result<Option<String>> {
+    let entries = match std::fs::read_dir(output) {
+        Ok(entries) => entries,
+        Err(problem) if problem.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(problem) => return Err(problem),
+    };
+    let start = format!("{net_id}-");
+    let mut found: Vec<String> = Vec::new();
+    for entry in entries {
+        let name = entry?.file_name().to_string_lossy().into_owned();
+        if name.starts_with(&start) {
+            found.push(name);
+        }
+    }
+    found.sort();
+    Ok(found.into_iter().next())
+}
+
+fn run_train(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
+    let TrainArguments {
+        records,
+        output,
+        config,
+        dry_run,
+    } = match train_arguments(args) {
+        Ok(asked) => asked,
+        Err(problem) => {
+            writeln!(err, "vyvrael-train train: {problem}")?;
+            write!(err, "{USAGE}")?;
+            return Ok(EXIT_USAGE);
+        }
+    };
+    let mut fail = |problem: String| -> io::Result<u8> {
+        writeln!(err, "vyvrael-train train: {problem}")?;
+        Ok(EXIT_FAILURE)
+    };
+    let bytes = match std::fs::metadata(records) {
+        Ok(metadata) if !metadata.is_file() => {
+            return fail(format!("cannot read {records}: it is not a file"));
+        }
+        Ok(metadata) => metadata.len(),
+        Err(problem) => return fail(format!("cannot read {records}: {problem}")),
+    };
+    if bytes == 0 || bytes % RECORD_BYTES != 0 {
+        return fail(format!(
+            "{records}: {bytes} bytes is not a whole number of {RECORD_BYTES}-byte records, \
+             or is none"
+        ));
+    }
+    match checkpoint_there(output, &config.net_id) {
+        Ok(None) => {}
+        Ok(Some(name)) => {
+            return fail(format!(
+                "{output} holds {name} already; checkpoints are not overwritten \
+                 (name another --out or --id)"
+            ));
+        }
+        Err(problem) => return fail(format!("cannot read {output}: {problem}")),
+    }
+    let positions = bytes / RECORD_BYTES;
+    for (name, value) in config.describe() {
+        writeln!(out, "{name}: {value}")?;
+    }
+    writeln!(out, "records: {records}")?;
+    writeln!(out, "records bytes: {bytes}")?;
+    writeln!(out, "records positions: {positions}")?;
+    // Hundredths, in whole numbers, so the figure is the same everywhere.
+    let passes = u128::from(config.positions()) * 100 / u128::from(positions);
+    writeln!(
+        out,
+        "passes over the records: {}.{:02}",
+        passes / 100,
+        passes % 100
+    )?;
+    writeln!(out, "output: {output}")?;
+    if dry_run {
+        writeln!(out, "dry run: nothing trained")?;
+        return Ok(EXIT_OK);
+    }
+    if !CAN_TRAIN {
+        return fail(
+            "this build cannot train: it has no GPU backend. Build with \
+             `cargo build --release -p vyvrael-train --features rocm` (AMD's HIP SDK; \
+             see docs/NNUE.md)"
+                .to_owned(),
+        );
+    }
+    out.flush()?;
+    config.train(records, output);
+    Ok(EXIT_OK)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -202,10 +387,10 @@ mod tests {
         assert!(out.is_empty());
         assert!(err.starts_with("vyvrael-train "));
         assert!(err.ends_with(USAGE));
-        let (status, out, err) = run_with(&["train"]);
+        let (status, out, err) = run_with(&["tune"]);
         assert_eq!(status, EXIT_USAGE);
         assert!(out.is_empty());
-        assert!(err.starts_with("vyvrael-train: unknown command `train`\n"));
+        assert!(err.starts_with("vyvrael-train: unknown command `tune`\n"));
     }
 
     /// A quantised file exported from the command line: the net file the
@@ -335,5 +520,189 @@ mod tests {
             assert!(err.ends_with(USAGE));
         }
         assert!(!Path::new("x").exists());
+    }
+
+    #[test]
+    fn train_prints_the_run_and_checks_its_files() {
+        let records = temp("train.bin");
+        let dir = temp("train-out");
+        let _ = std::fs::remove_file(&records);
+        let _ = std::fs::remove_dir_all(&dir);
+        let (from, to) = (records.to_str().unwrap(), dir.to_str().unwrap());
+        std::fs::write(&records, vec![0; 32 * 1000]).unwrap();
+
+        let (status, out, err) = run_with(&["train", from, "--out", to, "--dry-run"]);
+        assert_eq!((status, err.as_str()), (EXIT_OK, ""));
+        let described: String = TrainConfig::first_net()
+            .describe()
+            .iter()
+            .map(|(name, value)| format!("{name}: {value}\n"))
+            .collect();
+        assert_eq!(
+            out,
+            format!(
+                "{described}records: {from}\nrecords bytes: 32000\nrecords positions: 1000\n\
+                 passes over the records: 4000317.44\noutput: {to}\n\
+                 dry run: nothing trained\n"
+            )
+        );
+        // A dry run makes nothing.
+        assert!(!dir.exists());
+
+        // The flags are the run's.
+        let (status, out, _) = run_with(&[
+            "train",
+            "--id",
+            "trial_1",
+            "--seed",
+            "0x2a",
+            "--superbatches",
+            "2",
+            "--threads",
+            "3",
+            "--dry-run",
+            "--out",
+            to,
+            from,
+        ]);
+        assert_eq!(status, EXIT_OK);
+        for line in [
+            "net: trial_1\n",
+            "seed: 0x2a\n",
+            "superbatches: 2\n",
+            "positions read: 200015872\n",
+            "threads: 3\n",
+            "passes over the records: 200015.87\n",
+        ] {
+            assert!(out.contains(line), "{line} in {out}");
+        }
+        let (_, decimal, _) = run_with(&["train", from, "--out", to, "--seed", "42", "--dry-run"]);
+        assert!(decimal.contains("seed: 0x2a\n"));
+
+        // A build without a GPU says so, after the values, and trains nothing.
+        if !CAN_TRAIN {
+            let (status, out, err) = run_with(&["train", from, "--out", to]);
+            assert_eq!(status, EXIT_FAILURE);
+            assert!(out.ends_with(&format!("output: {to}\n")), "{out}");
+            assert!(
+                err.starts_with("vyvrael-train train: this build cannot train"),
+                "{err}"
+            );
+            assert!(!dir.exists());
+        }
+
+        // Checkpoints of the same name are not overwritten; another name's are
+        // not in the way.
+        std::fs::create_dir_all(dir.join("vyvrael-10")).unwrap();
+        let (status, out, err) = run_with(&["train", from, "--out", to, "--dry-run"]);
+        assert_eq!(status, EXIT_FAILURE);
+        assert!(out.is_empty());
+        assert_eq!(
+            err,
+            format!(
+                "vyvrael-train train: {to} holds vyvrael-10 already; checkpoints are not \
+                 overwritten (name another --out or --id)\n"
+            )
+        );
+        let (status, _, _) = run_with(&["train", from, "--out", to, "--id", "other", "--dry-run"]);
+        assert_eq!(status, EXIT_OK);
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        // Records that are not whole, none, a directory, or not there.
+        for length in [0, 31, 33] {
+            std::fs::write(&records, vec![0; length]).unwrap();
+            let (status, out, err) = run_with(&["train", from, "--out", to, "--dry-run"]);
+            assert_eq!(status, EXIT_FAILURE);
+            assert!(out.is_empty());
+            assert_eq!(
+                err,
+                format!(
+                    "vyvrael-train train: {from}: {length} bytes is not a whole number of \
+                     32-byte records, or is none\n"
+                )
+            );
+        }
+        std::fs::remove_file(&records).unwrap();
+        let (status, _, err) = run_with(&["train", from, "--out", to, "--dry-run"]);
+        assert_eq!(status, EXIT_FAILURE);
+        assert!(
+            err.starts_with(&format!("vyvrael-train train: cannot read {from}: ")),
+            "{err}"
+        );
+        std::fs::create_dir(&records).unwrap();
+        let (status, _, err) = run_with(&["train", from, "--out", to, "--dry-run"]);
+        assert_eq!(status, EXIT_FAILURE);
+        assert_eq!(
+            err,
+            format!("vyvrael-train train: cannot read {from}: it is not a file\n")
+        );
+        std::fs::remove_dir(&records).unwrap();
+        assert!(!dir.exists());
+    }
+
+    #[test]
+    fn train_rejects_bad_command_lines() {
+        for (args, problem) in [
+            (&["train"][..], "expected one records file and --out DIR"),
+            (
+                &["train", "a.bin"],
+                "expected one records file and --out DIR",
+            ),
+            (
+                &["train", "--out", "d"],
+                "expected one records file and --out DIR",
+            ),
+            (
+                &["train", "a.bin", "b.bin", "--out", "d"],
+                "expected one records file and --out DIR",
+            ),
+            (&["train", "a.bin", "--out"], "--out needs a value"),
+            (
+                &["train", "a.bin", "--out", "d", "--out", "e"],
+                "--out is given twice",
+            ),
+            (
+                &["train", "a.bin", "--out", "d", "--dry-run", "--dry-run"],
+                "--dry-run is given twice",
+            ),
+            (
+                &["train", "a.bin", "--out", "d", "--fast"],
+                "unknown flag --fast",
+            ),
+            (
+                &["train", "a.bin", "--out", "d", "--seed", "x"],
+                "--seed must be a whole number, not x",
+            ),
+            (
+                &["train", "a.bin", "--out", "d", "--seed", "-1"],
+                "--seed must be a whole number, not -1",
+            ),
+            (
+                &["train", "a.bin", "--out", "d", "--superbatches", "0"],
+                "the superbatches must be at least 1",
+            ),
+            (
+                &["train", "a.bin", "--out", "d", "--threads", "0"],
+                "the threads must be at least 1",
+            ),
+            (
+                &["train", "a.bin", "--out", "d", "--threads", "256"],
+                "the threads must be at most 255",
+            ),
+            (
+                &["train", "a.bin", "--out", "d", "--id", "a-b"],
+                "the net's name `a-b` must be letters, digits, `_` and `.` (no `-`, which \
+                 separates the name from the superbatch)",
+            ),
+        ] {
+            let (status, out, err) = run_with(args);
+            assert_eq!(status, EXIT_USAGE, "{args:?}");
+            assert!(out.is_empty());
+            assert_eq!(
+                err,
+                format!("vyvrael-train train: {problem}\n{USAGE}"),
+                "{args:?}"
+            );
+        }
     }
 }

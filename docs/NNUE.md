@@ -20,9 +20,11 @@ off by default) exist; see [UCI.md](UCI.md). `vyvrael-data datagen`
 makes self-play training data ([DATA.md](DATA.md)); the pilot of
 1,000,000 positions is recorded there, the full run is not made
 yet; `vyvrael-data records` packs such a file for the trainer, and
-`vyvrael-train export` turns the trainer's quantised network into a net
-file (see "Export"). There is no training configuration and no trained
-net yet, so nothing worth loading. The sections
+`vyvrael-train train` holds the training configuration (see
+"Training"), and `vyvrael-train export` turns the trainer's quantised
+network into a net file (see "Export"). Training has not been run: it
+needs the GPU build, which is not made yet. There is no trained net, so
+nothing worth loading. The sections
 below marked "planned" are the plan of record, replaced by exact
 specifications as each part lands. The decisions behind them are in
 [ROADMAP.md](ROADMAP.md), "Milestone 9: neural evaluation (NNUE)".
@@ -244,7 +246,8 @@ weights for tests and speed measurements. It plays nonsense.
   generator from `Rng::stream(seed, 2^48 + game_index)`, with the base
   seed `0x31031996` (overridable with `--seed`), one thread a game, so
   the output does not depend on the thread count.
-- **Hyperparameters and seeds:** recorded per net in its manifest.
+- **Hyperparameters and seeds:** recorded per net in its manifest; the
+  command prints them (see "Training").
 
 ## Trainer route
 
@@ -313,6 +316,64 @@ the Windows workstation.
   squares flipped top to bottom for Black's point of view. The export to
   our net file is checked against this by evaluating positions both
   ways.
+
+## Training
+
+`vyvrael-train train <records.bin> --out DIR` trains a network on the
+records `vyvrael-data records` wrote ([DATA.md](DATA.md), "Training
+records"). The configuration is `TrainConfig` in
+`tools/vyvrael-train/src/config.rs`; the first net's is:
+
+| Value | First net | Flag |
+| --- | --- | --- |
+| Net's name | `vyvrael` | `--id` |
+| Network | 768 -> 128 x 2 -> 1, SCReLU, the side to move's half first | |
+| Quantisation | `QA` 255, `QB` 64, scale 400 (the engine's constants) | |
+| Inputs | bullet's `Chess768` | |
+| Optimiser | AdamW with bullet's defaults (decay 0.01, beta1 0.9, beta2 0.999, weights kept within 1.98) | |
+| Loss | squared error of `sigmoid(output)` against the target | |
+| Target | `0.3 * result + 0.7 * sigmoid(score / 400)` | |
+| Seed of the initial weights | `0x31031996` | `--seed` |
+| Batch | 16,384 positions | |
+| Superbatch | 6,104 batches: 100,007,936 positions, one pass over the full data | |
+| Length | 40 superbatches (4,000,317,440 positions read) | `--superbatches` |
+| Learning rate | 0.001, times 0.1 every 18 superbatches | |
+| Checkpoints | every 10 superbatches and at the end | |
+| Threads preparing batches | 4 | `--threads` |
+
+The batch, the superbatch, the length and the learning rate are those of
+bullet's own example (`examples/simple.rs`), which its author calls
+sensible for this network; only the result's share (0.3, the example has
+0.75) and the seed are ours. They are a starting point, not a tuned
+schedule: a second net with another schedule is a new SPRT.
+
+- **Order of the data.** The trainer reads the records in the file's
+  order, over and over (bullet's `DirectSequentialDataLoader`, which
+  does not shuffle and draws no random numbers). The order is the seeded
+  shuffle of `vyvrael-data records`. With weights kept within 1.98 a
+  feature weight is at most 505 after quantising, so 32 pieces cannot
+  overflow an accumulator.
+- **What it prints and checks first.** Every value above by name, the
+  records file with its size and count, how many passes over it the run
+  makes, and the output directory. The records must be a whole number of
+  32-byte records. `--dry-run` stops there and makes nothing; it works
+  in any build.
+- **Checkpoints.** `DIR/<name>-<superbatch>/` holds `quantised.bin` (what
+  `export` reads), `raw.bin`, `log.txt` (the loss) and the optimiser's
+  state. bullet overwrites what is there, so the command refuses to
+  start if `DIR` holds an entry `<name>-...` already. A name has
+  letters, digits, `_` and `.` only.
+- **The GPU build.** Training needs
+  `cargo build --release -p vyvrael-train --features rocm`, with AMD's
+  HIP SDK installed and `HIP_PATH` naming it (see "Trainer route"). A
+  build without the feature compiles the trainer on bullet's stand-in
+  for a GPU, which holds weights and cannot compute: `train` then prints
+  the values and stops with an error. That build is what the tests and
+  CI use.
+- **Not yet shown:** that the `rocm` build links on the Windows
+  workstation, how long a superbatch takes, and whether two runs with
+  the same seed give the same net bit for bit. Each is recorded here
+  when it is known.
 
 ## Export
 

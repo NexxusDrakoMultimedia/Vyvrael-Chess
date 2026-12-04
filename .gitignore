@@ -17,6 +17,7 @@
 # Large third-party artefacts: never committed (see docs/DATA.md)
 /data/
 /nets/
+/checkpoints/
 /books/
 /tablebases/
 

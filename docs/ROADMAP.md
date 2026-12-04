@@ -1966,8 +1966,10 @@ later"), and tablebases.
 - [x] `feat(train)`: the export of the trainer's quantised network to
   our net file format (`vyvrael-train export`), split from the training
   configuration so that it could be checked without a GPU.
-- [ ] `feat(train)`: the training configuration (architecture, target,
-  schedule, seeds).
+- [x] `feat(train)`: the training configuration (architecture, target,
+  schedule, seeds) and the command `vyvrael-train train`, checked as far
+  as a build without a GPU can be; the `rocm` build and a first run wait
+  for the HIP SDK.
 - [ ] `docs(nnue)`: the manifest format and "Reproducing a net", with
   the exact commands.
 
