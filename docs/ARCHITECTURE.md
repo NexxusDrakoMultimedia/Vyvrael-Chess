@@ -1392,6 +1392,24 @@ and arguments give the same output.
   the caller in the order of their numbers: a game that finishes early
   waits for the ones before it. So what is written, and where a run
   stops, is the same at any thread count.
+- **The data file** (`datafile.rs`): `generate`
+  writes the lines of whole games, in the order of their numbers, until
+  the file holds the positions asked for (`Run`), so a shorter run's
+  file is the beginning of a longer one's. A `Tally` counts the games,
+  the dropped openings, the results, the endings, the positions and the
+  bytes, and carries the FNV-1a 64 checksum of what was written. Every
+  256 games (`CHECKPOINT_GAMES`) the file is flushed and synced and the
+  manifest rewritten (to `.partial`, then renamed), with `complete: no`
+  until the end. `--resume` reads that manifest back
+  (`Manifest::parse`, `Run::tally_from`): the fourteen lines that make
+  a run (the tool and engine versions, the command, the seed, the
+  nodes, the hash and the eight limits) must be the same, the file must be at least as long as the manifest says and
+  its counted bytes must give the same checksum; anything after them
+  (written after the last checkpoint) is cut off, and play goes on from
+  the next game. A resumed run may ask for more positions, never fewer.
+  A file that is there is not overwritten without `--resume`. The
+  threads and the file's name are not in the manifest, since neither
+  changes a byte of the file.
 - **Puzzles** (`puzzles.rs`, `vyvrael-data puzzles`): reads the Lichess
   puzzle CSV, finding its columns (`PuzzleId`, `FEN`, `Moves`, `Rating`,
   `Themes`) by the header's names and reading quoted fields. Each puzzle

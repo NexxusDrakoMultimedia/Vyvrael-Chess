@@ -15,6 +15,7 @@ pub mod args;
 pub mod book;
 pub mod check;
 pub mod cli;
+pub mod datafile;
 pub mod datagen;
 pub mod filter;
 pub mod games;
