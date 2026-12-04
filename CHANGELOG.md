@@ -26,6 +26,10 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 - `vyvrael eval --net FILE` also shows what the network in a net file
   gives for the position, and so does the UCI loop's `eval` when a
   network is loaded.
+- `vyvrael bench` takes `--net FILE` to search with the network in a
+  net file, and `--random-net HIDDEN` to search with a stand-in network
+  of random weights, for timing a network before a trained one exists.
+  Without either the bench and its count are unchanged.
 
 ### Changed
 

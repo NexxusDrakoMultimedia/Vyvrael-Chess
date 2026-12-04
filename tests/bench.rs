@@ -9,8 +9,11 @@
 //! `docs/testing/bench-history.md`.
 
 use vyvrael::bench::{
-    BENCH_DEPTH, BENCH_POSITIONS, QUICK_DEPTH, QUICK_POSITIONS, bench, quick_bench,
+    BENCH_DEPTH, BENCH_POSITIONS, QUICK_DEPTH, QUICK_POSITIONS, bench, bench_positions_with,
+    quick_bench, random_net,
 };
+use vyvrael::eval::nnue::Nnue;
+use vyvrael::uci::HASH_DEFAULT;
 
 /// The count of `vyvrael bench` at the default depth, over the forty
 /// positions of queued task 2 (from 2026-11-29).
@@ -34,4 +37,23 @@ fn the_quick_bench_node_count_is_pinned() {
     assert_eq!(QUICK_DEPTH, 4);
     assert_eq!(QUICK_POSITIONS.len(), 7);
     assert_eq!(quick_bench().nodes, QUICK_NODES);
+}
+
+/// The count of the quick bench searched with the bench's stand-in network
+/// of 16 hidden units, recorded from this implementation. The network's
+/// arithmetic is in whole numbers, so the count must be the same on every
+/// machine and in every build; it changes when the search, the stand-in
+/// net or the network's arithmetic changes.
+const QUICK_NET_NODES: u64 = 158_568;
+
+#[test]
+fn the_quick_bench_with_the_stand_in_network_is_pinned() {
+    let evaluator = Nnue::new(random_net(16));
+    let count = || {
+        bench_positions_with(&evaluator, &QUICK_POSITIONS, QUICK_DEPTH, HASH_DEFAULT)
+            .unwrap()
+            .nodes
+    };
+    assert_eq!(count(), QUICK_NET_NODES);
+    assert_eq!(count(), QUICK_NET_NODES);
 }

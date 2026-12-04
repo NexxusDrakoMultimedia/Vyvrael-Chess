@@ -1227,7 +1227,10 @@ and option is listed in [UCI.md](UCI.md).
   adds the lines of `search::stats_lines`. `bench [depth [threads [hash]]]`
   runs `bench::bench_with_hash` and prints `<nodes> nodes <nps> nps`; the
   hash size is the size of the table each position gets (16 MiB if not
-  given), and the threads, of which there is one, change nothing. `suite <file>`
+  given), and the threads, of which there is one, change nothing. With
+  `--net FILE` or `--random-net HIDDEN` it runs `bench::bench_with` with
+  a network as the evaluator: the one in the net file, or the stand-in
+  `bench::random_net`. `suite <file>`
   with `--depth`, `--nodes` or `--movetime` reads an EPD file and gives it
   to `suite::run` (to `suite::run_repaired` with `--repair`). Exit status 2 means the command line was not
   understood, 1 that a file could not be read.
@@ -1241,7 +1244,13 @@ and option is listed in [UCI.md](UCI.md).
   at `BENCH_DEPTH` (9, over forty positions), and also pins the count of
   `quick_bench`: `QUICK_POSITIONS`, the seven positions of the bench
   before queued task 2, at `QUICK_DEPTH` (4). `bench_positions` runs the
-  same workload over any list of positions.
+  same workload over any list of positions, and `bench_with` and
+  `bench_positions_with` run it with an evaluator handed in, which is how
+  a network is timed. `random_net(hidden)` is the stand-in network for
+  that, of small random weights from stream `stream::BENCH_NET` of the
+  default seed: the same on every run and machine, so the node count
+  with it compares the integer arithmetic of two builds. `tests/bench.rs`
+  pins the quick bench's count with it at 16 hidden units.
 
 ## Data tooling (`vyvrael-data`)
 
@@ -1472,6 +1481,7 @@ plays; such uses are non-deterministic by default (`Seed` 0), with a fixed
 | `uci::engine` tests of the `Seed` option | implemented | No | `Rng::stream(1..=6, stream::STRENGTH)`, the seeds the tests give the option | They check that a chosen `Seed` reproduces the engine's own draws, so they must use the option's values, not the default seed. |
 | Test fixtures (golden values in `rng` and `zobrist` tests) | implemented | No | `DEFAULT_SEED` and its streams | Tests must give the same result on every run. |
 | Test nets (`eval::nnue::Network::random`, used by the tests of `eval::nnue`, of the search with a network and of the `UseNNUE` and `EvalFile` options) | implemented | No | A generator handed in by the caller; the tests give `rng::test_stream(case)`, stream `2^32 + case` of `DEFAULT_SEED` | The weights only fill a well-formed net for tests of the file format, the accumulator, the output layer, the search's accumulators and the engine's options; no such net is ever played with outside tests and speed measurements. A fixed stream lets one test pin the file's checksum as a golden value. |
+| The bench's stand-in network (`bench::random_net`, used by `vyvrael bench --random-net` and `tests/bench.rs`) | implemented | No | `Rng::stream(DEFAULT_SEED, stream::BENCH_NET)`, stream 3 | It exists to time a network and to compare builds by node count before a trained net exists, so it must be the same on every run and machine. It is never the engine's evaluation: only the `bench` command, asked for it by name, searches with it. |
 | Random games for the accumulator tests (`eval::nnue::accumulator` tests) | implemented | No | `rng::test_stream(5)` | Twenty games of random legal moves check that an accumulator carried along a game equals one made from scratch. Tests must give the same result on every run. |
 
 Stream indices of the default seed are registered in `rng::stream` so that
@@ -1482,6 +1492,7 @@ subsystems never share or shift each other's numbers:
 | 0 | `stream::ZOBRIST` | Zobrist keys |
 | 1 | `stream::MAGICS` | Magic-number search |
 | 2 | `stream::STRENGTH` | Strength-affecting randomness. Taken from the seed the UCI option `Seed` selects (system entropy, or the seed given), not necessarily the default seed. |
+| 3 | `stream::BENCH_NET` | The weights of the bench's stand-in network (`bench::random_net`) |
 
 Planned uses (each gets a real row when it lands): datagen opening
 randomisation (milestone 9, not strength-affecting; per-game derived seeds).

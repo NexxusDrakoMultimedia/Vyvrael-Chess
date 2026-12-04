@@ -10,9 +10,9 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use crate::bench::{BENCH_DEPTH, bench_with_hash};
+use crate::bench::{BENCH_DEPTH, bench_with, bench_with_hash, random_net};
 use crate::board::Position;
-use crate::eval::nnue::Network;
+use crate::eval::nnue::{MAX_HIDDEN, Network, Nnue};
 use crate::eval::{self, HandCrafted};
 use crate::perft::{divide, perft, perft_copy_make};
 use crate::search::{Limits, MAX_PLY, Report, Search, TranspositionTable, stats_lines};
@@ -28,7 +28,8 @@ Usage:
                                            count leaf nodes from a position
   vyvrael eval [--net FILE] [FEN]          show the static evaluation
   vyvrael search <depth> [--stats] [FEN]   search to a fixed depth
-  vyvrael bench [depth [threads [hash]]]   a fixed search workload: nodes and speed
+  vyvrael bench [depth [threads [hash]]] [--net FILE | --random-net HIDDEN]
+                                           a fixed search workload: nodes and speed
   vyvrael suite <file> (--depth N | --nodes N | --movetime MS) [--repair]
                                            run an EPD test suite
   vyvrael help                             show this text
@@ -57,7 +58,11 @@ given) at full strength and prints `<nodes> nodes <nps> nps`. The node count
 is the same on every run of the same build with the same arguments; the
 speed is not. <threads> (1 only) and <hash> are accepted in the form other
 engines use, `bench <depth> <threads> <hash>`: <hash> is the size of the
-transposition table in MiB (1 to 65536; 16 if not given).
+transposition table in MiB (1 to 65536; 16 if not given). With --net the
+search evaluates with the network in the net file FILE, and with
+--random-net with a stand-in network of HIDDEN hidden units (1 to 2048) and
+small random weights, the same on every run, for timing a network: the node
+count is then that network's, not the engine's own.
 
 suite searches every position of an EPD file, each to the depth, node count
 or time in milliseconds given, and says for each whether the move found is
@@ -128,26 +133,31 @@ fn position_from(
     }
 }
 
-/// Takes `--net FILE` out of `args`, wherever it stands: the other
-/// arguments in their order, and the file if the flag was given.
+/// Takes `flag` and the word after it out of `args`, wherever they stand:
+/// the other arguments in their order, and the word if the flag was given.
+/// `what` names the word in a complaint: "a file".
 ///
 /// # Errors
 ///
-/// What is wrong, if the flag has no file after it or is given twice.
-fn take_net(args: &[String]) -> Result<(Vec<&str>, Option<&str>), &'static str> {
+/// What is wrong, if the flag has no word after it or is given twice.
+fn take_flag<'a>(
+    args: &[&'a str],
+    flag: &str,
+    what: &str,
+) -> Result<(Vec<&'a str>, Option<&'a str>), String> {
     let mut rest = Vec::new();
-    let mut net = None;
-    let mut args = args.iter().map(String::as_str);
+    let mut value = None;
+    let mut args = args.iter().copied();
     while let Some(arg) = args.next() {
-        if arg != "--net" {
+        if arg != flag {
             rest.push(arg);
-        } else if net.is_some() {
-            return Err("--net is given twice");
+        } else if value.is_some() {
+            return Err(format!("{flag} is given twice"));
         } else {
-            net = Some(args.next().ok_or("--net needs a file")?);
+            value = Some(args.next().ok_or_else(|| format!("{flag} needs {what}"))?);
         }
     }
-    Ok((rest, net))
+    Ok((rest, value))
 }
 
 /// Reads the net file at `path`. On a file that is refused, reports it on
@@ -163,7 +173,8 @@ fn network_from(path: &str, command: &str, err: &mut dyn Write) -> io::Result<Op
 }
 
 fn run_eval(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
-    let (fields, net) = match take_net(args) {
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let (fields, net) = match take_flag(&args, "--net", "a file") {
         Ok(taken) => taken,
         Err(problem) => {
             writeln!(err, "eval: {problem}")?;
@@ -264,12 +275,55 @@ fn run_search(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io::
     Ok(EXIT_OK)
 }
 
+/// The network a `bench` command asks for, taken out of its arguments:
+/// the file of `--net FILE`, or the width of `--random-net HIDDEN`.
+enum BenchNet<'a> {
+    File(&'a str),
+    Random(usize),
+}
+
+/// Takes `--net FILE` or `--random-net HIDDEN` out of the arguments of a
+/// `bench` command.
+///
+/// # Errors
+///
+/// What is wrong: a flag without its word or given twice, both flags, or
+/// a width that is not a whole number from 1 to [`MAX_HIDDEN`].
+fn take_bench_net<'a>(args: &[&'a str]) -> Result<(Vec<&'a str>, Option<BenchNet<'a>>), String> {
+    let (rest, file) = take_flag(args, "--net", "a file")?;
+    let (rest, width) = take_flag(&rest, "--random-net", "a number of hidden units")?;
+    let net = match (file, width) {
+        (Some(_), Some(_)) => return Err("--net and --random-net cannot be combined".to_string()),
+        (Some(file), None) => Some(BenchNet::File(file)),
+        (None, Some(width)) => Some(BenchNet::Random(
+            width
+                .parse::<usize>()
+                .ok()
+                .filter(|hidden| (1..=MAX_HIDDEN).contains(hidden))
+                .ok_or_else(|| {
+                    format!("--random-net: expected a whole number from 1 to {MAX_HIDDEN}, got `{width}`")
+                })?,
+        )),
+        (None, None) => None,
+    };
+    Ok((rest, net))
+}
+
 fn run_bench(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let (args, net) = match take_bench_net(&args) {
+        Ok(taken) => taken,
+        Err(problem) => {
+            writeln!(err, "bench: {problem}")?;
+            write!(err, "{USAGE}")?;
+            return Ok(EXIT_USAGE);
+        }
+    };
     // Up to three numbers: the depth, then the threads and the hash size
     // in MiB, checked against the ranges of the UCI options `Threads` and
     // `Hash`. There is one search thread, so the threads change nothing.
     let ranges = [(1, MAX_PLY as u32), (1, THREADS_MAX), (1, HASH_MAX)];
-    let in_range = |(text, (low, high)): (&String, &(u32, u32))| {
+    let in_range = |(text, (low, high)): (&&str, &(u32, u32))| {
         text.parse::<u32>()
             .ok()
             .filter(|value| (*low..=*high).contains(value))
@@ -289,7 +343,19 @@ fn run_bench(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io::R
     };
     let depth = numbers.first().copied().unwrap_or(BENCH_DEPTH);
     let hash_mb = numbers.get(2).copied().unwrap_or(HASH_DEFAULT);
-    let Some(result) = bench_with_hash(depth, hash_mb) else {
+    let net = match net {
+        Some(BenchNet::File(path)) => match network_from(path, "bench", err)? {
+            Some(net) => Some(net),
+            None => return Ok(EXIT_FAILURE),
+        },
+        Some(BenchNet::Random(hidden)) => Some(random_net(hidden)),
+        None => None,
+    };
+    let result = match net {
+        Some(net) => bench_with(&Nnue::new(net), depth, hash_mb),
+        None => bench_with_hash(depth, hash_mb),
+    };
+    let Some(result) = result else {
         writeln!(err, "bench: no memory for tables of {hash_mb} MiB")?;
         return Ok(EXIT_FAILURE);
     };
@@ -865,6 +931,73 @@ total for the side to move: +0
         // Other sizes run; their counts are their own.
         for size in ["1", "2", "64"] {
             assert!(nodes(&["bench", "2", "1", size]).parse::<u64>().unwrap() > 0);
+        }
+    }
+
+    /// The bench with a network: the stand-in net gives a count of its own,
+    /// the same on every run and for the same net read from a file.
+    #[test]
+    fn bench_with_a_network_counts_that_networks_nodes() {
+        use crate::eval::nnue::testing::NetFile;
+        let nodes = |args: &[&str]| {
+            let (status, out, err) = run_args(args);
+            assert_eq!((status, err.as_str()), (EXIT_OK, ""), "{args:?}");
+            let words: Vec<&str> = out.trim_end().split(' ').collect();
+            assert_eq!((words.len(), words[1], words[3]), (4, "nodes", "nps"));
+            words[0].parse::<u64>().unwrap()
+        };
+        let plain = nodes(&["bench", "2"]);
+        let random = nodes(&["bench", "2", "--random-net", "16"]);
+        assert_ne!(random, plain);
+        assert_eq!(nodes(&["bench", "--random-net", "16", "2"]), random);
+        assert_eq!(
+            nodes(&["bench", "2", "1", "16", "--random-net", "16"]),
+            random
+        );
+        assert_ne!(nodes(&["bench", "2", "--random-net", "8"]), random);
+        let file = NetFile::new("cli-bench", &random_net(16).to_bytes());
+        let path = file.path().to_str().unwrap();
+        assert_eq!(nodes(&["bench", "2", "--net", path]), random);
+    }
+
+    #[test]
+    fn bench_rejects_a_bad_network() {
+        let (status, out, err) = run_args(&["bench", "2", "--net", "no/such/net.nnue"]);
+        assert_eq!(status, EXIT_FAILURE);
+        assert!(out.is_empty());
+        assert!(err.starts_with("bench: no/such/net.nnue: cannot read the file ("));
+        for (args, problem) in [
+            (&["bench", "--net"][..], "bench: --net needs a file\n"),
+            (
+                &["bench", "--random-net"],
+                "bench: --random-net needs a number of hidden units\n",
+            ),
+            (
+                &["bench", "--net", "a", "--random-net", "16"],
+                "bench: --net and --random-net cannot be combined\n",
+            ),
+            (
+                &["bench", "--random-net", "8", "--random-net", "16"],
+                "bench: --random-net is given twice\n",
+            ),
+            (
+                &["bench", "--random-net", "0"],
+                "bench: --random-net: expected a whole number from 1 to 2048, got `0`\n",
+            ),
+            (
+                &["bench", "--random-net", "2049"],
+                "bench: --random-net: expected a whole number from 1 to 2048, got `2049`\n",
+            ),
+            (
+                &["bench", "--random-net", "wide"],
+                "bench: --random-net: expected a whole number from 1 to 2048, got `wide`\n",
+            ),
+        ] {
+            let (status, out, err) = run_args(args);
+            assert_eq!(status, EXIT_USAGE, "{args:?}");
+            assert!(out.is_empty());
+            assert!(err.starts_with(problem), "{err}");
+            assert!(err.contains("Usage:"));
         }
     }
 

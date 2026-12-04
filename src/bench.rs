@@ -17,7 +17,9 @@
 use std::time::{Duration, Instant};
 
 use crate::board::Position;
-use crate::eval::default_evaluator;
+use crate::eval::nnue::Network;
+use crate::eval::{Evaluator, default_evaluator};
+use crate::rng::{DEFAULT_SEED, Rng, stream};
 use crate::search::{Limits, Search, TranspositionTable};
 use crate::uci::HASH_DEFAULT;
 
@@ -237,14 +239,54 @@ pub fn quick_bench() -> BenchResult {
 /// Panics if a position is not a valid FEN.
 #[must_use]
 pub fn bench_positions(positions: &[&str], depth: u32, hash_mb: u32) -> Option<BenchResult> {
-    let evaluator = default_evaluator();
+    bench_positions_with(default_evaluator().as_ref(), positions, depth, hash_mb)
+}
+
+/// [`bench_with_hash`] with `evaluator` in place of the engine's own: the
+/// bench with a network. The node count then belongs to that evaluator and
+/// is not the bench's pinned one.
+///
+/// # Panics
+///
+/// As [`bench_with_hash`].
+#[must_use]
+pub fn bench_with(evaluator: &dyn Evaluator, depth: u32, hash_mb: u32) -> Option<BenchResult> {
+    bench_positions_with(evaluator, &BENCH_POSITIONS, depth, hash_mb)
+}
+
+/// A network of `hidden` hidden units with small random weights, the same
+/// on every run and machine: stream [`stream::BENCH_NET`] of the default
+/// seed. It stands in for a trained net when a network's speed is
+/// measured, and when the integer arithmetic of two builds is compared by
+/// their node counts. It plays nonsense.
+///
+/// # Panics
+///
+/// Panics if `hidden` is 0 or above [`crate::eval::nnue::MAX_HIDDEN`].
+#[must_use]
+pub fn random_net(hidden: usize) -> Network {
+    Network::random(hidden, &mut Rng::stream(DEFAULT_SEED, stream::BENCH_NET))
+}
+
+/// [`bench_positions`] with `evaluator` in place of the engine's own.
+///
+/// # Panics
+///
+/// Panics if a position is not a valid FEN.
+#[must_use]
+pub fn bench_positions_with(
+    evaluator: &dyn Evaluator,
+    positions: &[&str],
+    depth: u32,
+    hash_mb: u32,
+) -> Option<BenchResult> {
     let mut nodes = 0;
     let mut elapsed = Duration::ZERO;
     for fen in positions {
         let pos = Position::from_fen(fen).expect("the bench positions are valid");
         // A new table for each position, as a new game has.
         let mut table = TranspositionTable::new(hash_mb)?;
-        let mut search = Search::new(evaluator.as_ref())
+        let mut search = Search::new(evaluator)
             .with_limits(Limits::depth(depth))
             .with_table(&mut table);
         let start = Instant::now();

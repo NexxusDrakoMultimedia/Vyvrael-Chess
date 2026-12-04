@@ -54,7 +54,7 @@ Layout:
 | Build engine | `cargo build --release` (binary: `target/release/vyvrael`); with PEXT slider attacks: `RUSTFLAGS="-C target-cpu=x86-64-v3" cargo build --release --features pext` (same node counts; see `docs/ARCHITECTURE.md`) |
 | Perft | `cargo run --release -- perft <depth> [--divide \| --copy-make] [FEN]` |
 | Evaluate or search a position | `cargo run --release -- eval [--net FILE] [FEN]`; `cargo run --release -- search <depth> [--stats] [FEN]` |
-| Bench (node count and speed) | `cargo run --release -- bench [depth [threads [hash]]]` |
+| Bench (node count and speed) | `cargo run --release -- bench [depth [threads [hash]]]`; with a network: `... bench [depth] --net FILE` or `--random-net HIDDEN` (a stand-in net, for timing) |
 | Profile the bench (Linux) | `cargo build --profile profiling`, then `perf record --call-graph dwarf target/profiling/vyvrael bench`; see `docs/TESTING.md`, "Profiling" |
 | Run an EPD test suite (a quick check, not a strength measure) | `cargo run --release -- suite <file> (--depth N \| --nodes N \| --movetime MS) [--repair]` |
 | Run as a UCI engine; usage | `cargo run --release` (no arguments; see `docs/UCI.md`); `cargo run --release -- help` lists the other commands |
