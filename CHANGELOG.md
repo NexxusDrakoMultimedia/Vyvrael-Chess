@@ -8,6 +8,30 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-05
+
+A neural evaluation. The engine now evaluates positions with a small
+neural network, `vyvrael-40`, trained on 100,000,043 positions from its
+own games and compiled into every build. The hand-crafted evaluation
+stays, one option away. Two tools make the training repeatable:
+`vyvrael-data` generates the self-play data and `vyvrael-train` trains
+and exports a network. Release notes:
+[docs/releases/0.4.0.md](docs/releases/0.4.0.md).
+
+- **Full-strength play has changed:** the search evaluates with the
+  network by default (`UseNNUE`). The bench counts 4,345,701 nodes, and
+  5,248,883 as before with `vyvrael bench --hand-crafted`.
+- **Measured, as a comparison of two builds and not as a rating:** the
+  network was accepted by an SPRT against 0.3.0 at 10+0.1 with 69 wins,
+  1 loss and 4 draws in 74 games
+  ([docs/testing/sprt-history.md](docs/testing/sprt-history.md), run
+  `63e0b41589cb`).
+- **New options:** `UseNNUE` (on by default) and `EvalFile`.
+- **New tools:** `vyvrael-data datagen` and `records`, and
+  `vyvrael-train train` and `export`.
+- **Fixed:** the quiescence search keeps its scores out of the range
+  kept for mates.
+
 ### Added
 
 - The first part of the neural evaluation (milestone 9): the parameters
@@ -1118,7 +1142,8 @@ shipped; they are kept as a record of what the reviews caught.
   back from every time limit for delays the engine cannot measure, such as
   the network between a Lichess game and the engine.
 
-[Unreleased]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.1.0-alpha.2...v0.1.0

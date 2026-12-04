@@ -20,9 +20,9 @@ file the engine reads.
 
 ## Status
 
-**Version 0.3.0: milestones 1 to 8 (board representation, move
+**Version 0.4.0: milestones 1 to 9 (board representation, move
 generation, hand-crafted evaluation, search core, UCI, strength testing,
-search heuristics, open data tooling), queued tasks 1 and 2 (the options
+search heuristics, open data tooling, the neural evaluation), queued tasks 1 and 2 (the options
 `Seed` and `Variety`, `bench`, and a faster search), the small search
 items, pondering (`go ponder`, `ponderhit` and the option `Ponder`) and
 the opening book for the Lichess bot are complete and merged; known
@@ -46,8 +46,8 @@ accepted by an SPRT; together they scored +218 ± 43 Elo against the
 search before them at 10+0.1, again a comparison of two builds and not
 a rating.
 
-Milestone 9 (the neural evaluation) is done and not in a release
-yet: the version is still 0.3.0. The first network, `vyvrael-40`, was
+Milestone 9 (the neural evaluation) is done, and 0.4.0 is the first
+release with it. The first network, `vyvrael-40`, was
 trained on 100,000,043 positions from the engine's own games. It is now
 compiled into the engine, and the search evaluates with it by default
 (the option `UseNNUE`); the hand-crafted evaluation stays, one option

@@ -1832,7 +1832,8 @@ the hand-crafted evaluation of 0.3.0 (see "Calibration of `UCI_Elo`
 expected, not measured, to play above the number set. It is to be calibrated again while 0.4.0 is
 prepared, the maintainer running the matches (known issue KI-8 in
 [ROADMAP.md](ROADMAP.md)). The full-strength rating measured for 0.3.0
-likewise applies to 0.3.0 only. No release has the network yet.
+likewise applies to 0.3.0 only. 0.4.0 is the first release with the
+network.
 
 ### Calibration of `UCI_Elo` (0.1.0-alpha.2, 2026-11-22)
 
