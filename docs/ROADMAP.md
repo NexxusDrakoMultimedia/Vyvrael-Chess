@@ -1932,8 +1932,10 @@ later"), and tablebases.
   SHA-256 is taken with the system's tool when a run is recorded. A
   file that is there is never overwritten, and a resumed run cannot
   ask for fewer positions than the run it carries on asked for.
-- [ ] The pilot of 1,000,000 positions (run with the maintainer's yes);
-  its measured speed sets the full run. Recorded in DATA.md.
+- [x] The pilot of 1,000,000 positions (run with the maintainer's yes);
+  its measured speed sets the full run. Recorded in DATA.md: 1,000,045
+  positions from 12,453 games in 200 seconds on 12 threads, about 5,000
+  positions a second, so the full run is about five and a half hours.
 - [ ] The full run of 100,000,000 positions; manifest and checksums
   recorded.
 

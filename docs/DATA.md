@@ -106,9 +106,10 @@ the default `--max-entries` of 30,000,000, hence the raised limit.
 
 ## Self-play training data (`vyvrael-data datagen`)
 
-Nothing is fetched for this: the engine plays itself. No run is recorded
-yet; the pilot and the full run get entries here, each with its command,
-its manifest, its measured speed and a SHA-256 of the file.
+Nothing is fetched for this: the engine plays itself. The pilot is
+recorded under "Pilot run" below; the full run gets an entry like it,
+with its command, its manifest, its measured speed and a SHA-256 of the
+file.
 
 ```sh
 cargo run --release -p vyvrael-data -- datagen --out data/FILE.txt --positions N [--threads N] [--seed N] [--nodes N] [--hash MB] [--resume]
@@ -148,6 +149,72 @@ cargo run --release -p vyvrael-data -- datagen --out data/FILE.txt --positions N
 - **Where:** under `/data/`, which is not committed, like the manifest.
   Progress (games, positions, positions a second for this run) goes to
   standard error.
+
+### Pilot run (2026-12-04)
+
+Run by the maintainer on the Windows workstation, with nothing else
+running, from the tool built at commit `4966ac9`:
+
+```sh
+vyvrael-data datagen --out data/selfplay-0x31031996.txt --positions 1000000 --threads 12
+```
+
+| Field | Value |
+| --- | --- |
+| File and size | `data/selfplay-0x31031996.txt`, 65,204,736 bytes, 1,000,045 lines |
+| SHA-256 | `9b7d814e07038774876d7a192b0d7febcf52b1c0fea027a07a041e4861a6cc9d` |
+| Time | 200 seconds, from the file's creation and last-write times |
+| Speed | about 5,000 positions a second on 12 threads (16 logical processors) |
+
+Its manifest, whole:
+
+```text
+tool: vyvrael-data 0.3.0
+engine: Vyvræl 0.3.0
+command: datagen
+arguments: --positions 1000000 --seed 0x31031996 --nodes 5000 --hash 16
+seed: 0x31031996
+nodes a move: 5000
+hash MiB: 16
+opening plies: 8
+opening limit: 1000
+score limit: 3000
+win score: 2500
+win plies: 4
+draw score: 10
+draw plies: 10
+draw from ply: 80
+positions wanted: 1000000
+games: 12453
+dropped, opening ended: 4
+dropped, opening lopsided: 115
+white wins: 5894
+draws: 2355
+black wins: 4085
+ended by checkmate: 905
+ended by stalemate: 5
+ended by repetition: 506
+ended by the fifty-move rule: 312
+ended by insufficient material: 174
+adjudicated as a win: 9074
+adjudicated as a draw: 1358
+positions written: 1000045
+bytes written: 65204736
+fnv1a64: fcab5c407e8415a5
+complete: yes
+```
+
+Read from the file afterwards: every line has its three parts; White
+is to move in 501,648 positions and Black in 498,397; the largest score
+either way is 2,997; the results are 444,933 lines of `1.0`, 231,119 of
+`0.5` and 323,993 of `0.0`. A game gives about 81 positions and a
+position about 65 bytes. Of the 12,334 games kept, White won 47.8%,
+Black 33.1% and 19.1% were drawn, so White scored 57.3%.
+
+At this speed the full run of 100,000,000 positions is an estimate of
+about five and a half hours and 6.5 GB, on the same machine and thread
+count. The pilot's file is the beginning of the full run's, so
+`--resume` with `--positions 100000000` carries it on.
 
 ## Entry template
 

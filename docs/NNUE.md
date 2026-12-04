@@ -17,8 +17,9 @@ and a search given one keeps the accumulators itself, updated move by
 move (see "Accumulators in the search"). The UCI options `EvalFile`
 (load a net file, `Network::from_file`) and `UseNNUE` (search with it,
 off by default) exist; see [UCI.md](UCI.md). `vyvrael-data datagen`
-makes self-play training data ([DATA.md](DATA.md)), but no run is
-recorded yet. There is no trainer code and no trained net yet, so
+makes self-play training data ([DATA.md](DATA.md)); the pilot of
+1,000,000 positions is recorded there, the full run is not made
+yet. There is no trainer code and no trained net yet, so
 nothing worth loading. The sections
 below marked "planned" are the plan of record, replaced by exact
 specifications as each part lands. The decisions behind them are in
