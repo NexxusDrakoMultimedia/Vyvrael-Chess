@@ -25,7 +25,7 @@ them.
 | - | Queued task 2: benchmark and speed up | `task/2-benchmark` | done, merged into `main` on 2026-11-30: the bench about 55% faster with every node count unchanged; 59.1% against 0.2.0 in 400 games at 10+0.1 ([results-dev-9087760.md](testing/results-dev-9087760.md)) |
 | - | After 0.2.0: the second half of KI-12 and the rest of KI-10 | `task/ki12-ki10` | done, merged into `main`: KI-10 fixed; the overhead change measured and dropped, KI-12 kept as an accepted limit |
 | 8 | Open data tooling | `milestone/8-data` | done, merged into `main` on 2026-12-01 (see "Milestone 8: open data tooling"; KI-2 fixed). The October 2026 game file was downloaded and the Lichess bot's book built from it on 2026-12-01 (see DATA.md, "Artefacts in use", and "Opening book for the Lichess bot (step 11)"); the puzzle suite still waits for the maintainer |
-| 9 | Neural evaluation (NNUE) | `milestone/9-nnue` | in progress since 2026-12-04 (see "Milestone 9: neural evaluation (NNUE)") |
+| 9 | Neural evaluation (NNUE) | `milestone/9-nnue` | in progress since 2026-12-04 (see "Milestone 9: neural evaluation (NNUE)"): the first net, `vyvrael-40`, accepted by SPRT against 0.3.0 on 2026-12-05 (H1, 69 - 1 - 4 in 74 games) and embedded, `UseNNUE` on by default; the docs drift pass, the review and the merge remain |
 | 10 | Endgame tablebases (optional, needs approval) | `milestone/10-tablebases` | not started |
 | 11 | Search, second pass | `milestone/11-search-second-pass` | not started; accepted by the maintainer on 2026-12-04 with milestones 12 to 16 (see "Milestones 11 to 16") |
 | 12 | Time management | `milestone/12-time-management` | not started |
@@ -216,7 +216,7 @@ row is gone. KI-17 came with the `EvalFile` option (milestone 9).
 
 | # | Issue | Effect today | Fix planned |
 | --- | --- | --- | --- |
-| KI-8 | **The evaluation is untuned, and its strength is measured for the builds named here only.** The hand-crafted evaluation is tested for correctness (symmetry, material, phase arithmetic); its values and tables are reasoned, not tuned. Milestone 6 measured 0.1.0-alpha.2 on Ladder Baseline 2 (full-strength play did not change from then until milestone 7 began: the bench counted 16,611,416 nodes throughout): between Stockfish 19-1800 and Rodent IV-2000, level with 0.1.0-alpha.1 within the noise ([results-0.1.0-alpha.2.md](testing/results-0.1.0-alpha.2.md)). The same search was measured again for the 0.1.0 release, as an `avx2` build with other openings: level with Rodent IV-2000 and 0.1.0-alpha.2, 56 points lower on the scale, which is the spread between such runs ([results-0.1.0.md](testing/results-0.1.0.md)). After milestone 7 the build of 0.2.0 was measured in Ladder Baseline 3, a round robin of 44 engines with the three earlier builds in it: 19th, level with Tantabus 1.0.2 and Stockfish 19-2400, and it won all twelve games against the earlier builds, which finished level with one another and with Rodent IV-2000 ([results-0.2.0.md](testing/results-0.2.0.md)). That rests on 172 games, four against each opponent, on another ladder's scale than the earlier two measurements. After queued task 2, which changed no node count, an `avx2` build of `9087760` scored 59.1% against that build of 0.2.0 in 400 games (+64 ± 28 Elo, the worth of the speed at 10+0.1), and rated 53 points above it in one Ordo run with Baseline 3's games ([results-dev-9087760.md](testing/results-dev-9087760.md)). | A measurement holds for its build only: any change to search or evaluation makes it out of date. `UCI_Elo` was calibrated again for the search of 0.3.0 on 2026-12-02, on Ladder Baseline 3's scale (730 to 1690, default 1100; TESTING.md, "Calibration of `UCI_Elo` (0.3.0)"), and the build of 0.3.0 was placed 17th of 45 in one Ordo run with Baseline 3's games, 236 points above 0.2.0 in the same run, after scoring 81.3% against it in 400 games ([results-0.3.0.md](testing/results-0.3.0.md)); both are provisional and hold for that search. | Tuning the terms by SPRT follows from milestone 7 on. |
+| KI-8 | **The engine with its network is not measured on the ladder, `UCI_Elo` is not calibrated for it, and the hand-crafted evaluation is untuned; strength is measured for the builds named here only.** Since milestone 9 the evaluation in use by default is the network `vyvrael-40` (`UseNNUE` on, the net embedded); every measurement below is of the hand-crafted evaluation, which `UseNNUE` off still selects. The hand-crafted evaluation is tested for correctness (symmetry, material, phase arithmetic); its values and tables are reasoned, not tuned. Milestone 6 measured 0.1.0-alpha.2 on Ladder Baseline 2 (full-strength play did not change from then until milestone 7 began: the bench counted 16,611,416 nodes throughout): between Stockfish 19-1800 and Rodent IV-2000, level with 0.1.0-alpha.1 within the noise ([results-0.1.0-alpha.2.md](testing/results-0.1.0-alpha.2.md)). The same search was measured again for the 0.1.0 release, as an `avx2` build with other openings: level with Rodent IV-2000 and 0.1.0-alpha.2, 56 points lower on the scale, which is the spread between such runs ([results-0.1.0.md](testing/results-0.1.0.md)). After milestone 7 the build of 0.2.0 was measured in Ladder Baseline 3, a round robin of 44 engines with the three earlier builds in it: 19th, level with Tantabus 1.0.2 and Stockfish 19-2400, and it won all twelve games against the earlier builds, which finished level with one another and with Rodent IV-2000 ([results-0.2.0.md](testing/results-0.2.0.md)). That rests on 172 games, four against each opponent, on another ladder's scale than the earlier two measurements. After queued task 2, which changed no node count, an `avx2` build of `9087760` scored 59.1% against that build of 0.2.0 in 400 games (+64 ± 28 Elo, the worth of the speed at 10+0.1), and rated 53 points above it in one Ordo run with Baseline 3's games ([results-dev-9087760.md](testing/results-dev-9087760.md)). | A measurement holds for its build only: any change to search or evaluation makes it out of date. `UCI_Elo` was calibrated again for the search of 0.3.0 on 2026-12-02, on Ladder Baseline 3's scale (730 to 1690, default 1100; TESTING.md, "Calibration of `UCI_Elo` (0.3.0)"), and the build of 0.3.0 was placed 17th of 45 in one Ordo run with Baseline 3's games, 236 points above 0.2.0 in the same run, after scoring 81.3% against it in 400 games ([results-0.3.0.md](testing/results-0.3.0.md)); both are provisional and hold for that search with the hand-crafted evaluation. Neither holds for the engine as it starts since the network is on by default: its full strength is not measured on the ladder, and with `UCI_LimitStrength` on it plays stronger than the `UCI_Elo` set, because the calibration was measured without the network. The network's one measurement is its SPRT against the release build of 0.3.0 at 10+0.1 (H1 at [0, 10]: 69 - 1 - 4 in 74 games, Elo 549.7 +/- 257.1, run `63e0b41589cb` in [sprt-history.md](testing/sprt-history.md)), a rough estimate with its margin, not the size of the gain and not a place on the ladder. No release has the network yet. | Tuning the terms by SPRT follows from milestone 7 on. `UCI_Elo` is calibrated again, with the network, while 0.4.0 is prepared (the maintainer runs the matches). |
 | KI-12 | **A long game without increment, at a clock of a second or less, can be lost on time.** The plan never spends the `Move Overhead` reserve, but what it cannot see (the first depth, the GUI) still comes off the clock, and without an increment nothing puts time back. | Seen once in the soak test (TESTING.md): 1 of 204 games at 1+0 seconds. None at 3+2 or 60+0 seconds, and none in games with an increment; the Lichess bot's games all have one. | None: an accepted limit (the maintainer, 2026-11-29). A plan keeps the reserve longer only by thinking less on every move; taking the overhead off first did that and cost 181.7 +/- 36.8 Elo at 0.1+0 ("Move Overhead taken off first" in TESTING.md). |
 | KI-11 | **The installer does not repair a half-made virtual environment for lichess-bot.** If the first run fails while creating it (seen on the Linux machine when Python's `venv` package was missing), the folder is left without `pip`, and later runs reuse it and fail with "No module named pip". | Installing lichess-bot fails again and again until the folder is removed by hand: delete `venv` inside the lichess-bot folder under the install prefix and run the installer again. Nothing else is lost; `config.yml` is kept elsewhere. | Not scheduled: the maintainer declined a fix for now (2026-11-21). The fix would be to check that `pip` works in an existing environment and recreate it if not. |
 | KI-13 | **A failed rating leaves Ordo's empty output files behind.** When Ordo fails (for example on games that are not connected), `rate.ps1` and `rate.sh` stop with Ordo's status, but the text and CSV files Ordo had already created stay in place, empty. | A stray pair of empty `-ratings.txt` and `.csv` files next to the PGNs after a failed rating; the next run with the same `-Out` overwrites them. Seen in the smoke test (TESTING.md). | Not scheduled: the maintainer decides. A fix would remove the two files when Ordo fails, if the script created them. |
@@ -1811,10 +1811,14 @@ on the maintainer's word on 2026-11-29, once the change was dropped.
 
 Branch `milestone/9-nnue`, started 2026-12-04 from `main` (`7545e81`).
 The baseline for every gain is 0.3.0
-([results-0.3.0.md](testing/results-0.3.0.md)); the bench counts
-5,248,883 nodes. No known issue is due in this milestone; KI-8 is
-touched (a net makes the measurements of 0.3.0 out of date, see
-decision 6). The specification of each part goes into
+([results-0.3.0.md](testing/results-0.3.0.md)); the bench counted
+5,248,883 nodes until the net was turned on, and counts 4,345,701
+with the embedded net since (5,248,883 still with
+`bench --hand-crafted`). No known issue is due in this milestone;
+KI-8 is touched (a net makes the measurements of 0.3.0 out of date,
+see decision 6). The first net, `vyvrael-40`, was accepted by SPRT
+against 0.3.0 on 2026-12-05 and is embedded, with `UseNNUE` on by
+default (see "The net" below). The specification of each part goes into
 [NNUE.md](NNUE.md) in the commit that builds it.
 
 **Scope.** A second evaluator behind the `Evaluator` interface: a
@@ -1993,13 +1997,32 @@ later"), and tablebases.
 
 **The net:**
 
-- [ ] The trained net with its manifest; `UseNNUE` on by default and
+- [x] The trained net with its manifest; `UseNNUE` on by default and
   the net embedded, in the commit that records its SPRT against 0.3.0
   (`scripts/record_sprt.py`, `docs/testing/sprt-history.md`), the
   summary line in the commit message; the bench count pinned anew.
-  KI-8 updated. Trained on 2026-12-05 as `vyvrael-40`, with its
-  manifest (`docs/nets/vyvrael-40.manifest.txt`); the SPRT is not run
-  yet, so the rest of this item is open.
+  KI-8 updated. Trained on 2026-12-04 and 2026-12-05 as `vyvrael-40`,
+  with its manifest (`docs/nets/vyvrael-40.manifest.txt`). The SPRT
+  was run by the maintainer on the Windows workstation on 2026-12-05
+  (its row is dated 2026-12-04, the run's start in UTC), the net
+  through `EvalFile` against the release build of 0.3.0: SPRT [0, 10],
+  alpha 0.05, beta 0.05, 10+0.1: 69 - 1 - 4 in 74 games, Elo 549.7
+  +/- 257.1, LLR 2.96 (-2.94, 2.94): H1 accepted. Run `63e0b41589cb`.
+  The Elo figure is a rough estimate with its margin, not the size of
+  the gain. The net file is `src/eval/nnue/vyvrael-40.nnue` (197,422
+  bytes), compiled into all three builds by
+  `src/eval/nnue/embedded.rs`; an empty `EvalFile` means the embedded
+  net. `UseNNUE` off plays as before the net, down to the node count.
+  The bench counts 4,345,701 nodes with the embedded net and still
+  5,248,883 with the new `bench --hand-crafted`; both are pinned in
+  `tests/bench.rs`. `eval`, `search` and `suite` use the embedded net
+  as well; `datagen` names the hand-crafted evaluation, so the
+  recorded run can still be reproduced. Speed with the net, measured
+  for the `avx2` build only: about 68% of the hand-crafted speed
+  (NNUE.md). Not done here: the engine with the net is not measured on
+  the ladder, `UCI_Elo` is not calibrated for it (KI-8), no release
+  has the net (the version is still 0.3.0), and the Lichess bot stays
+  on 0.3.0.
 - [ ] Docs drift pass, an independent review, the merge into `main`,
   and the report, with a proposal for when to prepare 0.4.0.
 

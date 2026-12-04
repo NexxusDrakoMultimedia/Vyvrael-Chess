@@ -50,7 +50,7 @@ dependencies, so the engine binary stays small and builds fast.
 | `epd` | implemented | `EpdRecord::parse` reads one line of an EPD file (a position and its operations, such as `bm`, `am` and `id`), for test suites. The position is checked as strictly as a FEN; `EpdRecord::parse_repaired` repairs it as `Position::from_fen_repaired` does. `EpdRecord::to_epd` (and `Display`) writes a record as a line that reads back as the same record, unless an operand holds a `"`, which EPD cannot quote and is written as it is. |
 | `suite` | implemented | `suite::run` searches every record of an EPD test suite for a depth, a node count or a time (`SuiteLimit`) and reports whether the move played is a `bm` move and not an `am` move; `suite::solve` does one line; `run_repaired` and `solve_repaired` read the positions in the repair mode and count what they repaired. A quick check of the search, not a measure of strength. |
 | `perft` | implemented | `perft`, `divide` and `perft_copy_make`: node counting for testing move generation. |
-| `eval` | implemented | Static evaluation: the `Evaluator` trait, `Score`, `relative_to`; material (`Material`, `piece_value`, `material_balance`); `game_phase`; `Tapered` scores; piece-square tables (`piece_square`, `piece_square_balance`); the `HandCrafted` evaluator with its `Breakdown`; `default_evaluator`; `report`, the evaluation and its parts as lines of text, and `network_report`, a network's score likewise. `eval::nnue` (milestone 9, in progress): the parameters of a neural network (`Network`, with `INPUTS`, `MAX_HIDDEN`, `QA`, `QB`, `SCALE`) and its file format (`Network::to_bytes`, `Network::from_bytes`, `NetError`, `MAGIC`, `FORMAT_VERSION`, `HEADER_LEN`), its input features (`feature_index`) and the hidden layer's sums for a position, computed from scratch (`Accumulator`, `MAX_PIECES`) computed from scratch or from another position's (`Accumulator::advance_from`), the quantised output layer (`nnue::evaluate`, `MAX_EVAL`) and `Nnue`, an `Evaluator` that hands the search its network (`Evaluator::network`), so that the search keeps one accumulator per ply and updates it move by move; `Network::from_file` (`LoadError`, `MAX_FILE_LEN`) reads a net file for the `EvalFile` option. The engine uses a network only when `UseNNUE` is on and a file is loaded (see [NNUE.md](NNUE.md)). |
+| `eval` | implemented | Static evaluation: the `Evaluator` trait, `Score`, `relative_to`; material (`Material`, `piece_value`, `material_balance`); `game_phase`; `Tapered` scores; piece-square tables (`piece_square`, `piece_square_balance`); the `HandCrafted` evaluator with its `Breakdown`; `default_evaluator` (in `eval/mod.rs`: the network that comes with the engine, as a shared `Arc<dyn Evaluator>`); `report`, the evaluation and its parts as lines of text, and `network_report`, a network's score likewise. `eval::nnue` (milestone 9): the parameters of a neural network (`Network`, with `INPUTS`, `MAX_HIDDEN`, `QA`, `QB`, `SCALE`) and its file format (`Network::to_bytes`, `Network::from_bytes`, `NetError`, `MAGIC`, `FORMAT_VERSION`, `HEADER_LEN`), its input features (`feature_index`) and the hidden layer's sums for a position, computed from scratch (`Accumulator`, `MAX_PIECES`) computed from scratch or from another position's (`Accumulator::advance_from`), the quantised output layer (`nnue::evaluate`, `MAX_EVAL`) and `Nnue`, an `Evaluator` that hands the search its network (`Evaluator::network`), so that the search keeps one accumulator per ply and updates it move by move; `Network::from_file` (`LoadError`, `MAX_FILE_LEN`) reads a net file for the `EvalFile` option; `nnue/embedded.rs` holds the network that comes with the engine (`EMBEDDED_NAME`, `vyvrael-40`; `EMBEDDED_BYTES`, the net file `src/eval/nnue/vyvrael-40.nnue` beside it, compiled in with `include_bytes!`; `embedded()`, that network as an `Arc<Nnue>`, read once and shared). With `UseNNUE` on (the default) the search evaluates with the network in use: the one `EvalFile` loaded, or the embedded one when `EvalFile` is empty (the default); with `UseNNUE` off it uses the hand-crafted evaluation (see [NNUE.md](NNUE.md)). |
 | `search` | implemented | Search core: score constants and mate-score arithmetic; fixed-depth negamax with alpha-beta; draw detection; the principal variation; limits and stopping; iterative deepening; quiescence search with ordered captures; weakened play for `UCI_LimitStrength` (`weakened_move`, `Weakening::for_elo`); the `Variety` choice (`varied_move`, `split_limits`, `split_deadline`); a deadline another thread can set while a search runs (`DeadlineCell`, `Search::with_deadline_cell`, `earlier_deadline`), for UCI `ponderhit`. Since milestone 7: move ordering in the main search (the table's move, captures by MVV-LVA, killer moves, losing captures last), the transposition table (`TranspositionTable`, `Bound`, `Entry`, `Search::with_table`), static exchange evaluation (`see`, `exchange_value`), null-move pruning, late move reductions, reverse futility pruning, search statistics (`SearchStats`, `stats_lines`), a mate limit (`Limits::mate`) and a restriction to some root moves (`Search::with_root_moves`). Since the small search items: the history heuristic (`history.rs`), principal variation search, aspiration windows, delta pruning in the quiescence search, internal iterative reduction and check extensions. |
 | `uci` | implemented | The UCI protocol: command parsing, output formatting, time management, options, and the engine session with the search on its own thread. |
 
@@ -416,7 +416,7 @@ pawn structure) are candidates for later, each to be accepted by SPRT.
   `evaluate(&self, pos) -> Score` returns the score **from the side to move's
   point of view**, which is what negamax needs, and `name()` identifies the
   evaluator. Search holds it as a trait object, so the hand-crafted evaluation
-  and a later neural network are interchangeable and can be played against
+  and a neural network are interchangeable and can be played against
   each other. Evaluators add up "White minus Black" and convert with
   `eval::relative_to`.
 - `Evaluator` requires `Send + Sync`, because search runs on its own thread
@@ -479,11 +479,34 @@ pawn structure) are candidates for later, each to be accepted by SPRT.
   returns `material + piece_square.blend(phase)`, converted to the side to
   move's view. `HandCrafted::breakdown` exposes the parts (material,
   piece-square pair, phase, total) for inspection. It is the engine's
-  baseline: it stays as the fallback and the yardstick once a network exists.
-  `eval::default_evaluator()` returns the hand-crafted evaluator. The
-  choice between it and a network is made in one place, `Engine::go`
-  (`src/uci/engine.rs`): the network loaded through `EvalFile` if
-  `UseNNUE` is on and there is one, `default_evaluator()` otherwise.
+  baseline: it was the engine's evaluation until the first net was
+  accepted (2026-12-05), and it stays as the yardstick and as what the
+  search uses with `UseNNUE` off, where play is as before the net, down
+  to the node count.
+- **The embedded network** (`eval/nnue/embedded.rs`): the net file
+  `src/eval/nnue/vyvrael-40.nnue` (197,422 bytes) is committed beside
+  the module and compiled into every build (plain, avx2, pext) with
+  `include_bytes!` as `EMBEDDED_BYTES`; `EMBEDDED_NAME` is
+  `vyvrael-40`. `embedded()` reads it the first time it is asked for
+  and hands out shares of the one `Arc<Nnue>` from then on. Its
+  manifest is `docs/nets/vyvrael-40.manifest.txt`; a GPU training run
+  does not repeat bit for bit, so the net is identified by its
+  checksums, and a test checks the file's length and the payload
+  checksum in its header against them ([NNUE.md](NNUE.md)).
+- **The default evaluator** (`eval/mod.rs`): `eval::default_evaluator()`
+  returns the embedded network as an `Arc<dyn Evaluator>`. `vyvrael
+  bench`, `vyvrael search` and `vyvrael suite` search with it. What
+  must not change when the network does names `HandCrafted` instead:
+  the self-play games of `vyvrael-data datagen` and the search's own
+  tests.
+- **The choice in the UCI loop** is made in one place, `Engine::go`
+  (`src/uci/engine.rs`). With `UseNNUE` on (the default) the search
+  takes a share of the network in use: the one loaded through
+  `EvalFile`, or the embedded one when `EvalFile` is empty (the
+  default). With `UseNNUE` off it uses `HandCrafted`. An empty
+  `EvalFile` drops the file's network and the embedded one is in use
+  again; a file that cannot be used is refused and the network in use
+  stays.
 - **Symmetry is the main correctness test.** An evaluation has no reference
   answer to compare with, but it must not care which colour it looks at: a
   position and its colour-swapped mirror must score the same for the side to
@@ -1070,10 +1093,16 @@ shallower depth, nor more noise at the same depth, and nothing is
 extrapolated. `ELO_MIN` and `ELO_MAX` are read from the table;
 `ELO_DEFAULT` is 1100 (three plies, 145 centipawns). The ratings are on
 the reference ladder's scale (see [UCI.md](UCI.md), "Limited
-strength"). **The calibration is provisional:** measured for the search
-of 0.3.0 (KI-8 in [ROADMAP.md](ROADMAP.md)), with a calibration build
-of that source in which three spare ratings selected the points no
-rating reaches (TESTING.md, "Calibration of `UCI_Elo` (0.3.0)").
+strength"). **The calibration is provisional and now out of date:** it
+was measured for the search of 0.3.0 with the hand-crafted evaluation
+(KI-8 in [ROADMAP.md](ROADMAP.md)), with a calibration build of that
+source in which three spare ratings selected the points no rating
+reaches (TESTING.md, "Calibration of `UCI_Elo` (0.3.0)"). Since the
+first net was accepted (2026-12-05) weakened play searches with the
+network in use when `UseNNUE` is on (the default), as the full-strength
+search does, so a rating plays above the level the table was measured
+for. The table holds only with `UseNNUE` off, and is to be made again
+while 0.4.0 is prepared.
 
 The generator is handed in by the caller, and one error is drawn from it
 per root move before any searching, so the errors are a function of the position and the
@@ -1229,37 +1258,59 @@ and option is listed in [UCI.md](UCI.md).
   does not call it at all: `main.rs` starts the UCI loop instead (see "UCI"
   above). `perft <depth> [--divide | --copy-make] [FEN]` prints node counts
   on stdout and timing on stderr. `eval [--net FILE] [FEN]` prints the hand-crafted
-  evaluation and its parts, and with a net file the network's score
-  under them (`eval::network_report`). `search <depth> [--stats] [FEN]` runs iterative deepening
+  evaluation and its parts (seven lines), and always under them the
+  score of a network (three lines, `eval::network_report`): the
+  embedded network's, or with `--net` that of the one in the net file.
+  `search <depth> [--stats] [FEN]` runs iterative deepening
+  with `eval::default_evaluator()`, the embedded network,
   to a fixed depth and prints one line per depth and the best move, with
   timing on stderr so that stdout is identical on every run; `--stats`
-  adds the lines of `search::stats_lines`. `bench [depth [threads [hash]]]`
-  runs `bench::bench_with_hash` and prints `<nodes> nodes <nps> nps`; the
+  adds the lines of `search::stats_lines`.
+  `bench [depth [threads [hash]]] [--net FILE | --random-net HIDDEN | --hand-crafted]`
+  runs `bench::bench_with_hash`, which searches with the embedded
+  network, and prints `<nodes> nodes <nps> nps`; the
   hash size is the size of the table each position gets (16 MiB if not
   given), and the threads, of which there is one, change nothing. With
   `--net FILE` or `--random-net HIDDEN` it runs `bench::bench_with` with
-  a network as the evaluator: the one in the net file, or the stand-in
-  `bench::random_net`. `suite <file>`
+  another network as the evaluator: the one in the net file, or the
+  stand-in `bench::random_net`. With `--hand-crafted` it runs
+  `bench::bench_with` with `HandCrafted`, the search of `UseNNUE` off;
+  that flag cannot be combined with the other two. `suite <file>`
   with `--depth`, `--nodes` or `--movetime` reads an EPD file and gives it
-  to `suite::run` (to `suite::run_repaired` with `--repair`). Exit status 2 means the command line was not
+  to `suite::run` (to `suite::run_repaired` with `--repair`), which
+  searches with the embedded network too. Exit status 2 means the command line was not
   understood, 1 that a file could not be read.
 
 - **Bench** (`bench.rs`): `bench(depth)` searches the fixed positions of
-  `BENCH_POSITIONS` to `depth` at full strength, each as a new search with
+  `BENCH_POSITIONS` to `depth` at full strength with
+  `eval::default_evaluator()`, the embedded network, each as a new search with
   iterative deepening, no time limit and a new transposition table of the
   default size (`bench_with_hash` takes another size), and returns the
   nodes visited and the time taken. Nothing random is involved, so the
-  node count is a function of the search alone; `tests/bench.rs` pins it
+  node count is a function of the search and the network alone;
+  `tests/bench.rs` pins it
   at `BENCH_DEPTH` (9, over forty positions), and also pins the count of
   `quick_bench`: `QUICK_POSITIONS`, the seven positions of the bench
   before queued task 2, at `QUICK_DEPTH` (4). `bench_positions` runs the
   same workload over any list of positions, and `bench_with` and
   `bench_positions_with` run it with an evaluator handed in, which is how
-  a network is timed. `random_net(hidden)` is the stand-in network for
-  that, of small random weights from stream `stream::BENCH_NET` of the
+  another network is timed and how `--hand-crafted` searches.
+  `random_net(hidden)` is the stand-in network for
+  timing, of small random weights from stream `stream::BENCH_NET` of the
   default seed: the same on every run and machine, so the node count
   with it compares the integer arithmetic of two builds. `tests/bench.rs`
-  pins the quick bench's count with it at 16 hidden units.
+  pins the quick bench's count with it at 16 hidden units (158,568).
+  - **The counts** since the first net was accepted (2026-12-05): the
+    bench counts 4,345,701 nodes with the embedded network and the
+    quick bench 16,317. With the hand-crafted evaluation they count
+    5,248,883 and 22,887, as they did before the net; `tests/bench.rs`
+    pins those too, so the search with `UseNNUE` off is still held to
+    its old node counts. The counts given under "Search" above are of
+    the hand-crafted search, as each was recorded.
+  - **Speed** with the trained net, measured 2026-12-05 on the Windows
+    workstation with the avx2 build of commit 6a0a6ae: about 3,332,438
+    nodes a second, about 68% of the hand-crafted search's (4,934,000).
+    The plain and pext builds are not measured with the trained net.
 
 ## Data tooling (`vyvrael-data`)
 
@@ -1386,7 +1437,11 @@ arguments give the same output.
 - **Self-play games** (`datagen.rs`, milestone 9): `play_game` plays
   game `n` of a seed. `opening` makes eight random legal plies from the
   start position, drawn from the game's own stream (`game_rng`); then
-  the engine plays itself, a new `Search` for each move with the game's
+  the engine plays itself with the evaluator handed in (`vyvrael-data
+  datagen` names `HandCrafted`, not `default_evaluator()`, so the data
+  is the same whatever network comes with the engine, and a test checks
+  that the first game is still the beginning of the recorded run), a
+  new `Search` for each move with the game's
   history, `Limits::nodes` (5,000) and one transposition table, emptied
   before the game. `natural_end` ends it by the rules (mate, stalemate,
   the third occurrence, a hundred plies without progress, too little
@@ -1467,7 +1522,8 @@ since an evaluator shared between threads may hold no state of a search
 layer writes to stdout; the other commands of the binary (`perft`, `eval`,
 `search`, `bench`, `suite`, `help`) are separate and never run in the same process as the loop.
 The loop's own `d` and `eval` reuse `Position::diagram` and `eval::report`
-(with `eval::network_report` when a network is loaded)
+(with `eval::network_report` for the network in use, the embedded one
+unless `EvalFile` names another, whether `UseNNUE` is on or off)
 and send them as `info string` lines.
 
 ## RNG design
@@ -1552,8 +1608,8 @@ plays; such uses are non-deterministic by default (`Seed` 0), with a fixed
 | `uci::engine` tests of the `Seed` option | implemented | No | `Rng::stream(1..=6, stream::STRENGTH)`, the seeds the tests give the option | They check that a chosen `Seed` reproduces the engine's own draws, so they must use the option's values, not the default seed. |
 | Test fixtures (golden values in `rng` and `zobrist` tests) | implemented | No | `DEFAULT_SEED` and its streams | Tests must give the same result on every run. |
 | Test nets (`eval::nnue::Network::random`, used by the tests of `eval::nnue`, of the search with a network, of the `UseNNUE` and `EvalFile` options and of `vyvrael-train`'s export) | implemented | No | A generator handed in by the caller; the tests give `rng::test_stream(case)`, stream `2^32 + case` of `DEFAULT_SEED` (the engine's tests take the cases below 100, `vyvrael-train`'s 100 and above) | The weights only fill a well-formed net for tests of the file format, the accumulator, the output layer, the search's accumulators and the engine's options; no such net is ever played with outside tests and speed measurements. A fixed stream lets one test pin the file's checksum as a golden value. |
-| The bench's stand-in network (`bench::random_net`, used by `vyvrael bench --random-net` and `tests/bench.rs`) | implemented | No | `Rng::stream(DEFAULT_SEED, stream::BENCH_NET)`, stream 3 | It exists to time a network and to compare builds by node count before a trained net exists, so it must be the same on every run and machine. It is never the engine's evaluation: only the `bench` command, asked for it by name, searches with it. |
-| Datagen openings (`vyvrael_data::datagen::opening`: eight random legal plies before each self-play game) | implemented | No | `Rng::stream(seed, 2^48 + game)`, one stream for each game; the seed is `DEFAULT_SEED` unless a run names another | The random moves only make the games differ; the engine then plays at full strength with `Variety` 0. One stream a game makes a game the same whichever thread plays it and in whatever order, so a data file can be made again exactly. |
+| The bench's stand-in network (`bench::random_net`, used by `vyvrael bench --random-net` and `tests/bench.rs`) | implemented | No | `Rng::stream(DEFAULT_SEED, stream::BENCH_NET)`, stream 3 | It exists to time a network of any width and to compare builds by node count (it was made before a trained net existed), so it must be the same on every run and machine. It is never the engine's evaluation: only the `bench` command, asked for it by name, searches with it. |
+| Datagen openings (`vyvrael_data::datagen::opening`: eight random legal plies before each self-play game) | implemented | No | `Rng::stream(seed, 2^48 + game)`, one stream for each game; the seed is `DEFAULT_SEED` unless a run names another | The random moves only make the games differ; the engine then plays at full strength with `Variety` 0 and the hand-crafted evaluation, which `vyvrael-data datagen` names (not the default evaluator), so a new network does not change the data. One stream a game makes a game the same whichever thread plays it and in whatever order, so a data file can be made again exactly. |
 | Initial weights of a trained network (`vyvrael_train::config::TrainConfig::seed`, handed to the trainer's own generator) | implemented | No | `DEFAULT_SEED` unless `vyvrael-train train --seed` names another; printed with the run's values | The trainer fills the weights from its own seeded generator (`rand_xoshiro`, its dependency, not our `rng`), so the same seed gives the same initial network: a test pins that the same seed gives the same quantised file and another seed another. It decides which net comes out of training, not how the engine plays a given net; a net is accepted by SPRT only. A whole GPU run does not repeat bit for bit (two runs of one command differed, 2026-12-04; `docs/NNUE.md`, "Training"), so a net is identified by its checksums, not by its seed. |
 | Training shuffle (`vyvrael_data::records::shuffle`: the order of the records in the trainer's file) | implemented | No | `Rng::stream(seed, 2^47)`; the seed is `DEFAULT_SEED` unless `--seed` names another | The trainer reads its file from front to back, so the order decides which positions share a batch. It changes no position, score or result, and a fixed stream makes the file, and so a training run's input, the same every time. A stream of its own keeps the order apart from the games' openings even with the same seed. |
 | Random games for the accumulator tests (`eval::nnue::accumulator` tests) | implemented | No | `rng::test_stream(5)` | Twenty games of random legal moves check that an accumulator carried along a game equals one made from scratch. Tests must give the same result on every run. |

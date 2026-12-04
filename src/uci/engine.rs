@@ -24,8 +24,8 @@ use super::{
 };
 use crate::attacks::rook_attacks;
 use crate::board::{Bitboard, Color, Move, Position, Square};
-use crate::eval::nnue::{Network, Nnue};
-use crate::eval::{self, Evaluator, default_evaluator};
+use crate::eval::nnue::{Network, Nnue, embedded};
+use crate::eval::{self, Evaluator, HandCrafted};
 use crate::movegen::find_legal_move;
 use crate::rng::{Rng, entropy_seed, stream};
 use crate::search::{
@@ -127,9 +127,10 @@ pub struct Engine {
     /// choice when `Variety` applies, is given a generator of its own,
     /// seeded from this one.
     rng: Rng,
-    /// The network `EvalFile` loaded, if any. A search takes a share of
-    /// it when it starts, with `UseNNUE` on, so a running search keeps the
-    /// network it started with.
+    /// The network `EvalFile` loaded, if any; without one the network
+    /// that comes with the engine is the one in use. A search takes a
+    /// share of the network in use when it starts, with `UseNNUE` on, so
+    /// a running search keeps the network it started with.
     network: Option<Arc<Nnue>>,
 }
 
@@ -202,16 +203,15 @@ impl Engine {
         }
     }
 
-    /// Acts on `UseNNUE` and `EvalFile` after an option was set, given
-    /// their values `before` it.
+    /// Acts on `EvalFile` after an option was set, given its value
+    /// `before` it.
     ///
     /// A new `EvalFile` is loaded at once: if it cannot be, the reason is
-    /// said, the option gets its old value back and the network loaded
-    /// before stays. An empty `EvalFile` drops the network. And whenever
-    /// one of the two options changed and `UseNNUE` is left on with no
-    /// network to use, that is said, since play is then hand-crafted.
-    fn choose_evaluation(&mut self, before: (bool, String)) {
-        let (used, file) = before;
+    /// said, the option gets its old value back and the network in use
+    /// before stays. An empty `EvalFile` drops the file's network, and
+    /// the network that comes with the engine is in use again.
+    fn choose_evaluation(&mut self, before: String) {
+        let file = before;
         let changed = self.options.eval_file != file;
         if changed && self.options.eval_file.is_empty() {
             self.network = None;
@@ -230,23 +230,15 @@ impl Engine {
                         "info string EvalFile: {path}: {problem}; the evaluation is unchanged"
                     ));
                     self.options.eval_file = file;
-                    return;
                 }
             }
         }
-        if changed || self.options.use_nnue != used {
-            self.warn_without_network();
-        }
     }
 
-    /// Says so if `UseNNUE` is on and there is no network to use.
-    fn warn_without_network(&self) {
-        if self.options.use_nnue && self.network.is_none() {
-            self.say(
-                "info string UseNNUE: no network is loaded (set EvalFile); \
-                 the hand-crafted evaluation is used",
-            );
-        }
+    /// The network in use: the one `EvalFile` loaded, or the one that
+    /// comes with the engine.
+    fn network_in_use(&self) -> Arc<Nnue> {
+        self.network.clone().unwrap_or_else(embedded)
     }
 
     /// The current values of the options.
@@ -308,7 +300,7 @@ impl Engine {
                 // running search holds the table, which is emptied before
                 // the next one starts.
                 let previous = self.options.seed;
-                let before = (self.options.use_nnue, self.options.eval_file.clone());
+                let before = self.options.eval_file.clone();
                 match Options::button(&name) {
                     Some(Button::ClearHash) => self.clear_table = true,
                     None => match self.options.set(&name, value.as_deref()) {
@@ -323,9 +315,8 @@ impl Engine {
             Command::Display => self.say_lines(&self.display()),
             Command::Eval => {
                 let mut lines = eval::report(&self.position);
-                if let Some(network) = &self.network {
-                    lines.extend(eval::network_report(network.network(), &self.position));
-                }
+                let network = self.network_in_use();
+                lines.extend(eval::network_report(network.network(), &self.position));
                 self.say_lines(&lines);
             }
             Command::Quit => {
@@ -531,10 +522,9 @@ impl Engine {
     fn go(&mut self, params: &GoParams) {
         self.end_search();
         self.fit_table();
-        // `UseNNUE` with a network loaded: the search takes a share of it.
-        // Without one the hand-crafted evaluation plays, and says so.
-        self.warn_without_network();
-        let network = self.network.clone().filter(|_| self.options.use_nnue);
+        // With `UseNNUE` on the search takes a share of the network in
+        // use; with it off the hand-crafted evaluation plays.
+        let network = self.options.use_nnue.then(|| self.network_in_use());
         let table = Arc::clone(&self.table);
         self.stop.store(false, Ordering::Relaxed);
         let mut limits = limits_for(
@@ -603,10 +593,9 @@ impl Engine {
         };
         let variety_rng = varying.then(|| Rng::from_state(self.rng.next_u64()));
         let search = move || {
-            let hand_crafted = default_evaluator();
             let evaluator: &dyn Evaluator = match &network {
                 Some(network) => network.as_ref(),
-                None => hand_crafted.as_ref(),
+                None => &HandCrafted,
             };
             let outcome = match weakened {
                 None => {
@@ -837,9 +826,23 @@ mod tests {
         }
     }
 
-    fn engine() -> (Engine, Captured) {
+    /// An engine as it starts, with the network that comes with it on.
+    fn default_engine() -> (Engine, Captured) {
         let captured = Captured::default();
         (Engine::new(Box::new(captured.clone())), captured)
+    }
+
+    /// An engine that starts with `UseNNUE` off, as every engine did
+    /// until the first net was accepted. The tests of the protocol pin
+    /// what the hand-crafted search answers (moves, scores, node counts,
+    /// how full the table gets), and those are not about the network:
+    /// they use this engine, so that a new network does not move them.
+    /// The tests of the network itself start from [`default_engine`] or
+    /// switch `UseNNUE` on.
+    fn engine() -> (Engine, Captured) {
+        let (mut engine, captured) = default_engine();
+        engine.options.use_nnue = false;
+        (engine, captured)
     }
 
     /// Feeds `lines` to a new engine, lets the search finish, and returns
@@ -941,16 +944,22 @@ mod tests {
         let network = expected_with(&Nnue::new(net));
         assert_eq!(answered(&lines), network);
         assert_ne!(network, expected_with(&HandCrafted));
-        // The other order of the two options gives the same, after saying
-        // once that there is no network yet.
+        // The other order of the two options gives the same.
         let lines = kiwipete_after(&[
             "setoption name UseNNUE value true".to_string(),
             format!("setoption name EvalFile value {path}"),
         ]);
-        assert!(lines[0].starts_with("info string UseNNUE: no network is loaded"));
-        assert!(lines[1].starts_with("info string EvalFile: loaded "));
-        assert!(lines[2].starts_with("info depth 1 "), "{lines:?}");
+        assert!(lines[0].starts_with("info string EvalFile: loaded "));
+        assert!(lines[1].starts_with("info depth 1 "), "{lines:?}");
         assert_eq!(answered(&lines), network);
+        // And so does an engine as it starts, where `UseNNUE` is on.
+        let (mut engine, captured) = default_engine();
+        engine.handle(&format!("setoption name EvalFile value {path}"));
+        for line in GO_KIWIPETE {
+            engine.handle(line);
+        }
+        engine.wait();
+        assert_eq!(answered(&captured.lines()), network);
     }
 
     /// Loading a file does not turn the network on: `UseNNUE` does.
@@ -972,16 +981,42 @@ mod tests {
         );
     }
 
+    /// Without an `EvalFile` the network is the one that comes with the
+    /// engine: nothing is said about it, and `UseNNUE` alone decides.
     #[test]
-    fn use_nnue_without_a_network_says_so_and_plays_hand_crafted() {
+    fn without_an_eval_file_the_embedded_network_plays() {
+        let with_embedded = expected_with(embedded().as_ref());
+        let hand_crafted = expected_with(&HandCrafted);
+        assert_ne!(with_embedded, hand_crafted);
+        // An engine as it starts.
+        let (mut engine, captured) = default_engine();
+        assert!(engine.options().use_nnue);
+        for line in GO_KIWIPETE {
+            engine.handle(line);
+        }
+        engine.wait();
+        let lines = captured.lines();
+        assert!(lines[0].starts_with("info depth 1 "), "{lines:?}");
+        assert_eq!(answered(&lines), with_embedded);
+        // Switched on by the option, and off again.
         let lines = kiwipete_after(&["setoption name UseNNUE value true".to_string()]);
-        let warning = "info string UseNNUE: no network is loaded (set EvalFile); \
-                       the hand-crafted evaluation is used";
-        // Once when the option is set, once at the `go`.
-        assert_eq!(lines[0], warning);
-        assert_eq!(lines[1], warning);
-        assert_eq!(lines.iter().filter(|line| *line == warning).count(), 2);
-        assert_eq!(answered(&lines), expected_with(&HandCrafted));
+        assert!(lines[0].starts_with("info depth 1 "), "{lines:?}");
+        assert_eq!(answered(&lines), with_embedded);
+        let (mut engine, captured) = default_engine();
+        engine.handle("setoption name UseNNUE value false");
+        for line in GO_KIWIPETE {
+            engine.handle(line);
+        }
+        engine.wait();
+        assert_eq!(answered(&captured.lines()), hand_crafted);
+        assert_eq!(
+            captured
+                .lines()
+                .iter()
+                .filter(|line| line.contains("UseNNUE"))
+                .count(),
+            0
+        );
     }
 
     #[test]
@@ -1014,9 +1049,11 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_eval_file_drops_the_network() {
-        let (_net, file) = net_file("engine-dropped", 0);
+    fn an_empty_eval_file_brings_the_embedded_network_back() {
+        let (net, file) = net_file("engine-dropped", 0);
         let path = file.path().to_str().unwrap();
+        let with_embedded = expected_with(embedded().as_ref());
+        assert_ne!(with_embedded, expected_with(&Nnue::new(net)));
         for empty in [
             "setoption name EvalFile value <empty>",
             "setoption name EvalFile value",
@@ -1026,11 +1063,13 @@ mod tests {
                 "setoption name UseNNUE value true".to_string(),
                 empty.to_string(),
             ]);
+            // Only the loading is said; then the search.
             assert!(
-                lines[1].starts_with("info string UseNNUE: no network is loaded"),
+                lines[0].starts_with("info string EvalFile: loaded "),
                 "{empty}"
             );
-            assert_eq!(answered(&lines), expected_with(&HandCrafted), "{empty}");
+            assert!(lines[1].starts_with("info depth 1 "), "{empty}: {lines:?}");
+            assert_eq!(answered(&lines), with_embedded, "{empty}");
         }
     }
 
@@ -1047,12 +1086,73 @@ mod tests {
         }
         engine.handle("setoption name EvalFile value <empty>");
         engine.wait();
-        let lines: Vec<String> = captured
-            .lines()
-            .into_iter()
-            .filter(|line| !line.starts_with("info string UseNNUE"))
-            .collect();
+        let lines = captured.lines();
+        // Dropping the file says nothing.
+        assert!(lines[1].starts_with("info depth 1 "), "{lines:?}");
         assert_eq!(answered(&lines), expected_with(&Nnue::new(net)));
+    }
+
+    /// A file that cannot be loaded, given to an engine as it starts:
+    /// `EvalFile` is empty again and the embedded network still plays.
+    #[test]
+    fn a_bad_eval_file_leaves_the_embedded_network_in_use() {
+        let (mut engine, captured) = default_engine();
+        engine.handle("setoption name EvalFile value no/such/file.nnue");
+        let said = captured.lines();
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(
+            said[0].starts_with("info string EvalFile: no/such/file.nnue: cannot read the file ("),
+            "{said:?}"
+        );
+        assert!(
+            said[0].ends_with("; the evaluation is unchanged"),
+            "{said:?}"
+        );
+        assert_eq!(engine.options().eval_file, "");
+        assert!(engine.options().use_nnue);
+        for line in GO_KIWIPETE {
+            engine.handle(line);
+        }
+        engine.wait();
+        assert_eq!(
+            answered(&captured.lines()[1..]),
+            expected_with(embedded().as_ref())
+        );
+    }
+
+    /// Weakened play searches with the evaluation in use, like the full
+    /// search: the network on an engine as it starts, the hand-crafted
+    /// evaluation with `UseNNUE` off. With a seed it is the same every
+    /// time with either.
+    #[test]
+    fn limited_strength_plays_with_the_evaluation_in_use() {
+        let play = |use_nnue: &str| {
+            let (mut engine, captured) = default_engine();
+            for line in [
+                &format!("setoption name UseNNUE value {use_nnue}"),
+                "setoption name Seed value 1",
+                "setoption name UCI_LimitStrength value true",
+                "position startpos",
+                "go depth 9",
+            ] {
+                engine.handle(line);
+            }
+            engine.wait();
+            stable(&captured.lines())
+        };
+        let with_network = play("true");
+        assert_eq!(with_network.len(), 3, "{with_network:?}");
+        assert!(with_network[1].starts_with("info depth 3 score cp "));
+        assert!(with_network[2].starts_with("bestmove "));
+        assert_eq!(play("true"), with_network);
+        let hand_crafted = play("false");
+        assert_eq!(
+            hand_crafted,
+            stable(&weakened(1, &["position startpos", "go depth 9"]))
+        );
+        // The same depth and the same noise on another evaluation: the
+        // score reported is not the same.
+        assert_ne!(with_network[1], hand_crafted[1]);
     }
 
     #[test]
@@ -1796,7 +1896,12 @@ mod tests {
         assert_eq!(played(&[press, go]), first);
         let (mut engine, captured) = engine();
         engine.handle(press);
-        assert_eq!(engine.options, Options::default());
+        // `engine()` starts with `UseNNUE` off; nothing else has moved.
+        let untouched = Options {
+            use_nnue: false,
+            ..Options::default()
+        };
+        assert_eq!(engine.options, untouched);
         assert!(captured.lines().is_empty());
         // During a search: the search goes on with what it knows, and the
         // next one starts from nothing.
@@ -2683,13 +2788,25 @@ mod tests {
     #[test]
     fn eval_shows_the_evaluation_of_the_current_position() {
         let after_e4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
-        let expected: Vec<String> = eval::report(&Position::from_fen(after_e4).unwrap())
+        // The hand-crafted evaluation's seven lines, then the three of
+        // the network that comes with the engine, whether `UseNNUE` is on
+        // (a new engine) or off (`session`).
+        let pos = Position::from_fen(after_e4).unwrap();
+        let mut expected = eval::report(&pos);
+        assert_eq!(expected.len(), 7);
+        expected.extend(eval::network_report(embedded().network(), &pos));
+        let expected: Vec<String> = expected
             .iter()
             .map(|line| format!("info string {line}"))
             .collect();
-        assert_eq!(expected.len(), 7);
+        assert_eq!(expected.len(), 10);
         assert_eq!(session(&["position startpos moves e2e4", "eval"]), expected);
+        let (mut engine, captured) = default_engine();
+        engine.handle("position startpos moves e2e4");
+        engine.handle("eval");
+        assert_eq!(captured.lines(), expected);
         assert!(expected.contains(&"info string total for White: +40".to_owned()));
+        assert!(expected.contains(&"info string network: 128 hidden units".to_owned()));
     }
 
     /// With a network loaded, used or not, `eval` adds the network's
@@ -2716,13 +2833,22 @@ mod tests {
             ]);
             assert_eq!(lines[1..], expected, "UseNNUE {use_nnue}");
         }
+        // Without the file, the network that comes with the engine.
+        let mut embedded_lines = eval::report(&pos);
+        embedded_lines.extend(eval::network_report(embedded().network(), &pos));
+        let embedded_lines: Vec<String> = embedded_lines
+            .iter()
+            .map(|line| format!("info string {line}"))
+            .collect();
+        assert_eq!(embedded_lines[..7], expected[..7]);
+        assert_ne!(embedded_lines[7..], expected[7..]);
         let lines = session(&[
             &format!("setoption name EvalFile value {path}"),
             "setoption name EvalFile value <empty>",
             position,
             "eval",
         ]);
-        assert_eq!(lines[1..], expected[..7]);
+        assert_eq!(lines[1..], embedded_lines);
     }
 
     /// Neither command ends a search or changes what it finds, and their
@@ -2838,8 +2964,10 @@ mod tests {
     #[test]
     fn at_the_end_of_input_the_search_is_allowed_to_finish() {
         let captured = Captured::default();
+        // With `UseNNUE` off, so that the answer is the hand-crafted
+        // search's, which `direct` makes.
         run(
-            "position startpos\ngo depth 3\n".as_bytes(),
+            "setoption name UseNNUE value false\nposition startpos\ngo depth 3\n".as_bytes(),
             Box::new(captured.clone()),
         )
         .unwrap();

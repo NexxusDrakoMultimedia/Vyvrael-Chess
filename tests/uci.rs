@@ -15,7 +15,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use vyvrael::board::Position;
-use vyvrael::eval::HandCrafted;
+use vyvrael::eval::{HandCrafted, default_evaluator};
 use vyvrael::movegen::find_legal_move;
 use vyvrael::search::{Limits, Search, TranspositionTable};
 use vyvrael::uci::HASH_DEFAULT;
@@ -115,6 +115,7 @@ fn a_whole_conversation() {
     assert!(
         hello.contains(&"option name Seed type spin default 0 min 0 max 2147483647".to_string())
     );
+    assert!(hello.contains(&"option name UseNNUE type check default true".to_string()));
 
     engine.send("isready");
     assert_eq!(engine.line(), "readyok");
@@ -140,12 +141,35 @@ fn a_whole_conversation() {
     // With an empty table of the default size, as the engine has for the
     // first search of a game.
     let mut table = TranspositionTable::new(HASH_DEFAULT).unwrap();
-    let mut direct = Search::new(&HandCrafted)
+    // With the engine's default evaluator: the network that comes with it.
+    let evaluator = default_evaluator();
+    let mut direct = Search::new(evaluator.as_ref())
         .with_limits(Limits::depth(3))
         .with_table(&mut table);
     let outcome = direct.iterate(&pos, &mut |_| {});
     assert_eq!(search.len(), 4, "{search:?}");
     assert!(search[2].contains(&format!(" nodes {} ", direct.nodes())));
+    assert_eq!(
+        search[3],
+        format!("bestmove {}", outcome.best_move.unwrap())
+    );
+
+    // With `UseNNUE` off the binary plays the hand-crafted search, which
+    // is another search of this position.
+    let mut table = TranspositionTable::new(HASH_DEFAULT).unwrap();
+    let mut hand_crafted = Search::new(&HandCrafted)
+        .with_limits(Limits::depth(3))
+        .with_table(&mut table);
+    let outcome = hand_crafted.iterate(&pos, &mut |_| {});
+    assert_ne!(hand_crafted.nodes(), direct.nodes());
+    engine.send("setoption name UseNNUE value false");
+    engine.send("ucinewgame");
+    engine.send("position startpos moves e2e4 e7e5");
+    engine.send("go depth 3");
+    let mut search = engine.lines_until("bestmove");
+    assert!(search.remove(0).starts_with("info string rng seed "));
+    assert_eq!(search.len(), 4, "{search:?}");
+    assert!(search[2].contains(&format!(" nodes {} ", hand_crafted.nodes())));
     assert_eq!(
         search[3],
         format!("bestmove {}", outcome.best_move.unwrap())

@@ -2,9 +2,13 @@
 
 One row per measured build: the node count of `vyvrael bench`, its speed,
 and the speed of perft. The node count is a fingerprint of what the search
-does and must be the same on every run of a build; a change of it is a
-search change. Speeds are for comparing builds measured the same way on the
-same machine, nothing else. See "Bench" in [TESTING.md](../TESTING.md).
+and the evaluation do and must be the same on every run of a build; a
+change of it is a search change or an evaluation change. From the row of
+2026-12-05 on it is the count with the embedded network, which `bench`
+uses by default; rows before that, and `bench --hand-crafted`, count with
+the hand-crafted evaluation. Speeds are for comparing builds measured the
+same way on the same machine, nothing else. See "Bench" in
+[TESTING.md](../TESTING.md).
 
 **From queued task 2 on** (2026-11-29), every timed row follows this
 method, so that a speed change can be told from noise. Most earlier rows
@@ -77,6 +81,7 @@ How each row before that was measured, unless its notes say otherwise:
 | 2026-12-04 | `2c5ad46` | The same, `avx2` and `pext` builds | 5,248,883 | 5,124,992 (`avx2`), 5,395,226 (`pext`) | not measured again | `avx2` slowest 4,871,371, fastest 5,542,843: 2% faster than plain. `pext` slowest 4,888,276, fastest 5,673,176: 8% faster than plain. |
 | 2026-12-04 | `2c5ad46` | `bench 6 --random-net 128`: the stand-in network of 128 hidden units, accumulators kept move by move, plain build | 9,079,199 (depth 6, the stand-in net's own count) | 1,599,745 | not measured again | The first speed of a network in the search. Depth 6 because a random evaluation gives the search little to prune by: about 5.7 s a run. Slowest 1,474,893, fastest 1,633,212: 32% of the plain build's hand-crafted speed above. The two workloads visit different trees, so this is a rough cost of the network, not an exact one. |
 | 2026-12-04 | `2c5ad46` | The same, `avx2` and `pext` builds | 9,079,199 in both, as in the plain build | 2,322,020 (`avx2`), 2,457,191 (`pext`) | not measured again | `avx2` slowest 2,190,484, fastest 2,440,399: 45% faster than plain, 45% of its own hand-crafted speed. `pext` slowest 2,215,744, fastest 2,497,778: 54% faster than plain, 6% faster than `avx2`, 46% of its own hand-crafted speed. The network gains far more from the newer instructions than the hand-crafted search does, with no code written for them: the compiler vectorises the plain loops. All three builds count the same nodes, so their integer arithmetic agrees. |
+| 2026-12-05 | (this commit) | The first trained network, `vyvrael-40` (768 -> 128 x 2 -> 1), compiled into the engine and used by default: `UseNNUE` on, and `bench` searches with the embedded network (milestone 9) | 4,345,701 | 3,332,438 (`avx2` build of `6a0a6ae`, see notes) | not measured again (move generation is unchanged) | Evaluation change, SPRT [0, 10] at 10+0.1 against the 0.3.0 release build with its hand-crafted evaluation: H1 accepted (run `63e0b41589cb`). The bench counts 4,345,701 nodes, from 5,248,883, and the quick bench 16,317, from 22,887; `bench --hand-crafted` still counts 5,248,883, as with `UseNNUE` off, and the quick bench with the hand-crafted evaluation still counts 22,887; the quick bench with the stand-in network of 16 hidden units still counts 158,568. The speed was not measured on this commit's build nor by the five-run method above: it is that of the `avx2` build of `6a0a6ae`, GNU toolchain, Windows workstation, with `bench --net nets/vyvrael-40.nnue`, the same network read from its file and the same node count. Four runs: 3,332,438, 3,341,562, 3,328,985 and an outlier of 2,721,099; the figure given is the median of the first three. The same build with the hand-crafted evaluation, three runs: 4,934,000, 4,934,783 and 4,753,867, so the network searches at about 68% of the hand-crafted speed in this build. The two counts are different trees. Not measured for the plain and `pext` builds with the trained network. |
 
 ## Perft on the reference positions
 

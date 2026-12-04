@@ -40,9 +40,10 @@ pub fn report(pos: &Position) -> Vec<String> {
 /// and from the mover's, in centipawns.
 ///
 /// It evaluates only, from the position's own accumulator; nothing is
-/// searched. The `eval` command of the binary prints these lines under
-/// those of [`report`] when it is given a net file, and the UCI loop
-/// sends them when a network is loaded.
+/// searched. The `eval` command of the binary and the UCI loop's `eval`
+/// print these lines under those of [`report`], for the network in use:
+/// the one a net file or `EvalFile` names, or the one that comes with
+/// the engine.
 #[must_use]
 pub fn network_report(net: &Network, pos: &Position) -> Vec<String> {
     let mover = pos.side_to_move();

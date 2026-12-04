@@ -10,6 +10,11 @@ where it lives locally.
   git-ignored directories `/data/`, `/nets/`, `/books/` (opening books) and
   `/tablebases/`, or outside the repository: the matches' opening file goes
   under the installer's prefix (see its entry below). Git also ignores every `*.pgn`, `*.zst` and `*.epd` file (games, archives, and position files such as opening sets and test suites), and the `*.manifest.txt` files `vyvrael-data` writes beside its outputs.
+- One network is committed: the accepted net `vyvrael-40`, made here
+  and 197,422 bytes long, at `src/eval/nnue/vyvrael-40.nnue`, from where
+  it is compiled into the engine. Its manifest is committed too, as
+  `docs/nets/vyvrael-40.manifest.txt` (see [NNUE.md](NNUE.md)). No
+  other net is committed.
 - Each artefact's licence is confirmed on its **official source page**, not a
   mirror, and the date it was checked is recorded.
 - Anything derived from data (opening files, test suites, training sets) must
@@ -110,6 +115,14 @@ Nothing is fetched for this: the engine plays itself. The pilot is
 recorded under "Pilot run" below and the full run under "Full run",
 each with its command, its manifest, its time and a SHA-256 of the
 file.
+
+The games are played with the hand-crafted evaluation, which the tool
+names itself: the network the engine has by default (the embedded
+`vyvrael-40`), or a later one, does not change the data, so a recorded
+run can be repeated. A test of the tool
+(`datagen_still_makes_the_recorded_data`) checks that the first game
+with the default settings, 52 positions with `fnv1a64`
+`2219f2e39482dd36`, is still the beginning of the recorded file.
 
 ```sh
 cargo run --release -p vyvrael-data -- datagen --out data/FILE.txt --positions N [--threads N] [--seed N] [--nodes N] [--hash MB] [--resume]

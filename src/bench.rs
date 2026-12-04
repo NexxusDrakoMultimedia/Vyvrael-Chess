@@ -10,6 +10,11 @@
 //! search does, and one that changes it has. The speed is printed beside it
 //! and is what a pure speed change should improve.
 //!
+//! The bench searches with the engine's default evaluator, the network
+//! that comes with it ([`bench`], [`quick_bench`]); [`bench_with`] takes
+//! another, such as the hand-crafted evaluation (`bench --hand-crafted`).
+//! Both of those counts are pinned in `tests/bench.rs`.
+//!
 //! Full-strength search draws no random numbers, so the bench needs no seed
 //! and has nothing to vary: it is what the engine plays with `Seed` fixed and
 //! `Variety` 0. Each position gets a search of its own, as a new game would.
@@ -242,9 +247,9 @@ pub fn bench_positions(positions: &[&str], depth: u32, hash_mb: u32) -> Option<B
     bench_positions_with(default_evaluator().as_ref(), positions, depth, hash_mb)
 }
 
-/// [`bench_with_hash`] with `evaluator` in place of the engine's own: the
-/// bench with a network. The node count then belongs to that evaluator and
-/// is not the bench's pinned one.
+/// [`bench_with_hash`] with `evaluator` in place of the engine's own:
+/// the bench with another network, or with the hand-crafted evaluation.
+/// The node count then belongs to that evaluator.
 ///
 /// # Panics
 ///

@@ -15,9 +15,10 @@ output layer that turns them into centipawns (`eval::nnue::evaluate`).
 `eval::nnue::Nnue` puts them together as an `Evaluator` named `nnue`,
 and a search given one keeps the accumulators itself, updated move by
 move (see "Accumulators in the search"). The UCI options `EvalFile`
-(load a net file, `Network::from_file`) and `UseNNUE` (search with it,
-off by default) exist; see [UCI.md](UCI.md). `vyvrael-data datagen`
-makes self-play training data ([DATA.md](DATA.md)); the pilot of
+(load a net file, `Network::from_file`) and `UseNNUE` (search with the
+network in use, on by default) exist; see [UCI.md](UCI.md).
+`vyvrael-data datagen` makes self-play training data
+([DATA.md](DATA.md)); the pilot of
 1,000,000 positions and the full run of 100,000,000 are recorded
 there; `vyvrael-data records` packs such a file for the trainer, and
 `vyvrael-train train` holds the training configuration (see
@@ -26,13 +27,71 @@ network into a net file (see "Export"). The GPU build links and a
 one-superbatch trial on the pilot's records trained, exported and
 loaded (see "Training"); the full run's records are made
 ([DATA.md](DATA.md), "Training records"). The first net, `vyvrael-40`,
-was trained on them on 2026-12-05 (see "Training" and its manifest,
-[nets/vyvrael-40.manifest.txt](nets/vyvrael-40.manifest.txt)); it is
-not accepted, not committed and not embedded: its SPRT against 0.3.0
-is not run yet, and `UseNNUE` stays off by default. The sections
-below marked "planned" are the plan of record, replaced by exact
-specifications as each part lands. The decisions behind them are in
-[ROADMAP.md](ROADMAP.md), "Milestone 9: neural evaluation (NNUE)".
+was trained on them, ending 2026-12-05 (see "Training" and its manifest,
+[nets/vyvrael-40.manifest.txt](nets/vyvrael-40.manifest.txt)). It is
+accepted: its SPRT against the hand-crafted evaluation of 0.3.0 ended
+in H1 (see "Acceptance"). Its file is committed and compiled into the
+engine in every build, and `UseNNUE` is on by default, so the engine
+searches with it unless told otherwise (see "The embedded network").
+No release has the net yet: 0.4.0 is not prepared and the version is
+still 0.3.0. The engine with the network is not yet measured on the
+opponent ladder, and `UCI_LimitStrength` / `UCI_Elo` are no longer
+calibrated (see "Acceptance"). The sections below marked "planned"
+keep their names; what they describe is implemented, as each says.
+The decisions behind them are in [ROADMAP.md](ROADMAP.md), "Milestone
+9: neural evaluation (NNUE)".
+
+## The embedded network
+
+The accepted net's file is in the repository at
+`src/eval/nnue/vyvrael-40.nnue` (197,422 bytes, the file of the
+manifest) and is compiled into the engine with `include_bytes!` by
+`src/eval/nnue/embedded.rs`, in all three builds (plain, `avx2`,
+`pext`). So the engine plays with a network without any file on disk.
+
+- **In the code.** `eval::nnue::EMBEDDED_NAME` is `vyvrael-40`,
+  `EMBEDDED_BYTES` is the file byte for byte, and
+  `eval::nnue::embedded()` gives the network as an evaluator
+  (`Arc<Nnue>`), read from the bytes the first time it is asked for and
+  shared from then on. `eval::default_evaluator()` (in
+  `src/eval/mod.rs`, an `Arc<dyn Evaluator>`) is the embedded network;
+  `vyvrael bench`, `vyvrael search` and `vyvrael suite` search with it.
+- **`UseNNUE`** (on by default). On, the search evaluates with the
+  network in use: the one `EvalFile` loaded, or, with `EvalFile` empty
+  (the default), the embedded one. Off, the hand-crafted evaluation is
+  used and play is as it was before the net, down to the node count.
+  There is always a network, so `UseNNUE` on never falls back to the
+  hand-crafted evaluation.
+- **`EvalFile`** names another net file, which then takes the embedded
+  network's place. An empty `EvalFile` (or `<empty>`) drops the file's
+  network and the embedded one is in use again. A bad file is refused
+  as before and the network in use stays. See [UCI.md](UCI.md).
+- **`eval`** (the UCI debug command and `vyvrael eval`) prints ten
+  lines whether `UseNNUE` is on or off: the seven of the hand-crafted
+  evaluation, then three for the network in use, the embedded one
+  unless `EvalFile` or `--net` names another. At the start position
+  they are `network: 128 hidden units`, `network total for White: +26`
+  and `network total for the side to move: +26`.
+- **`vyvrael bench --hand-crafted`** searches with the hand-crafted
+  evaluation, as with `UseNNUE` off; it cannot be combined with `--net`
+  or `--random-net`. The bench (depth 9, 40 positions) counts 4,345,701
+  nodes with the embedded network and 5,248,883 with `--hand-crafted`,
+  the count of 0.3.0; both are pinned in `tests/bench.rs`.
+- **Training data is still made with the hand-crafted evaluation.**
+  `vyvrael-data datagen` names `HandCrafted` itself and not the default
+  evaluator, so the recorded run can still be reproduced
+  ([DATA.md](DATA.md)); a test checks that the first game (52
+  positions) is the beginning of the recorded file.
+- **Tests** (`src/eval/nnue/embedded.rs`): the file is the manifest's
+  net (its length, the checksum in its header, a round trip through
+  the loader), six pinned scores, the network is shared, and the
+  default evaluator is the embedded network.
+- **A later net** replaces it under the same rule: its manifest in
+  `docs/nets/`, an SPRT against the version before it that shows a
+  gain, then its file in `src/eval/nnue/` in place of this one, with
+  the name and the `include_bytes!` path in `embedded.rs`, the pinned
+  scores and the bench counts changed in the commit that records the
+  SPRT. Until then a candidate is tried through `EvalFile`.
 
 ## Planned architecture
 
@@ -49,8 +108,8 @@ specifications as each part lands. The decisions behind them are in
   board; Black sees it flipped top to bottom (`square ^ 56`). So White's
   pawn on a2 is feature 8 for White and 432 for Black. A position and
   its colour-swapped mirror give each side the features the other had.
-  This is the numbering of `bullet`'s `Chess768` inputs (to be confirmed
-  when the trainer is set up).
+  This is the numbering of `bullet`'s `Chess768` inputs, which the trainer
+  uses (see "Training").
 - **Accumulator:** for each perspective, the feature biases plus the
   weight row of every feature that is on: `N` sums of type `i16`
   (`eval::nnue::Accumulator`). It is computed from scratch
@@ -71,9 +130,10 @@ specifications as each part lands. The decisions behind them are in
 - Tests: the incremental accumulator always equals a from-scratch recompute;
   network load/save round-trips. Both are in place (TESTING.md).
 - The hand-crafted evaluation stays selectable through the `UseNNUE` UCI
-  option so the two can be compared by SPRT. The network is loaded through the
-  `EvalFile` option. Both are implemented: the engine keeps the loaded
-  net behind an `Arc`, each search takes its own handle when it starts,
+  option so the two can be compared by SPRT. The embedded network is in
+  use unless the `EvalFile` option loads another (see "The embedded
+  network"). Both are implemented: the engine keeps the network in use
+  behind an `Arc`, each search takes its own handle when it starts,
   and so a net replaced or dropped during a search does not disturb it.
 
 ## Accumulators in the search
@@ -137,8 +197,20 @@ the integer arithmetic is the same in each. The two columns are not the
 same workload (depth 9 against depth 6, and a random evaluation makes
 another tree), so the last column is a rough cost, not an exact one. A
 trained net has to gain more in what it sees than it loses in depth
-from searching at a third to a half of the speed; the SPRT decides.
-The rows, with their spreads, are in
+from searching at a third to a half of the speed; the SPRT decides,
+and for the first net it did (see "Acceptance").
+
+The trained net, `vyvrael-40`, was measured on 2026-12-05 on the same
+machine with the `avx2` build of commit `6a0a6ae`, at the default
+bench depth: 4,345,701 nodes at about 3,332,438 nodes a second (the
+median of three runs; a fourth was an outlier at 2,721,099), beside
+5,248,883 nodes at about 4,934,000 with the hand-crafted evaluation.
+That is about 68% of the hand-crafted speed in this build, with the
+same caution: the two counts are different trees. The plain and
+`pext` builds are not measured with the trained net. The runs are
+under "Training".
+
+The stand-in network's rows, with their spreads, are in
 [`testing/bench-history.md`](testing/bench-history.md). Nothing here
 is tuned yet: the update is the plain one described above, and the
 output layer is the plain form of "Quantisation scheme".
@@ -434,7 +506,11 @@ schedule: a second net with another schedule is a new SPRT.
     about 68% of the hand-crafted speed in this build, above the 45%
     of the stand-in network under "Speed", whose random weights make
     another tree. The two counts are different trees here too.
-  - Not yet done: the SPRT.
+  - Its SPRT against the hand-crafted evaluation of 0.3.0 ended in
+    H1, and the net is accepted and embedded (see "Acceptance" and
+    "The embedded network"). The measurements above were made with
+    `--net`, before the net was embedded; the bench now counts
+    4,345,701 nodes with no flag and 5,248,883 with `--hand-crafted`.
 
 ## Export
 
@@ -594,3 +670,40 @@ A net is adopted only after SPRT shows a gain over the hand-crafted
 evaluation or the previous net. The result is recorded in the manifest and in
 [`testing/sprt-history.md`](testing/sprt-history.md), written by
 `scripts/record_sprt.py` (see [TESTING.md](TESTING.md)).
+
+**The first net, `vyvrael-40`, is accepted.** The maintainer ran the
+match on the Windows workstation on 2026-12-05 local time (the
+history's row is dated 2026-12-04, the run's start in UTC): the test
+build `vyvrael-dev-6a0a6ae-avx2.exe` with `EvalFile` naming the net
+and `UseNNUE` on, against the 0.3.0 release build
+`vyvrael-0.3.0-avx2-466ea76.exe` with its hand-crafted evaluation, at
+10+0.1 with `Hash` 64, 6 games at once and a cap of 10,000 rounds
+(20,000 games).
+
+> SPRT [0, 10], alpha 0.05, beta 0.05, 10+0.1: 69 - 1 - 4 in 74 games,
+> Elo 549.7 +/- 257.1, LLR 2.96 (-2.94, 2.94): H1 accepted. Run
+> 63e0b41589cb in docs/testing/sprt-history.md.
+
+The Elo figure is a rough estimate with its margin, not the size of
+the gain: a test that stops after 74 games shows that there is a gain
+and little about how large it is.
+
+The net that was tested is the net that is embedded: SHA-256
+`269fe06934bb52a99f210c5074624c7e9bc74805d4b9d808cfd3992b07f3c2ba`,
+`payload fnv1a64: 21d99f3739c0438a`. Training on the GPU does not
+repeat bit for bit (see "Training"), so these checksums, not the
+recipe, say which net it is.
+
+What the acceptance leaves open:
+
+- **`UCI_LimitStrength` / `UCI_Elo`.** The calibration (730 to 1690)
+  was measured with the hand-crafted evaluation of 0.3.0. With the
+  network on by default, limited-strength play is no longer
+  calibrated: it plays above the number it is given. It is to be
+  calibrated again while 0.4.0 is prepared; the maintainer runs the
+  matches. Known issue KI-8 in [ROADMAP.md](ROADMAP.md).
+- **The ladder.** The full-strength figure measured for 0.3.0 is
+  0.3.0's only. The engine with the network is not yet measured on
+  the opponent ladder and has no rating.
+- **Releases and the bot.** No release has the net: 0.4.0 is not
+  prepared. The Lichess bot stays on 0.3.0.

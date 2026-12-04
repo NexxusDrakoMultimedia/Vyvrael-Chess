@@ -16,12 +16,14 @@ mod tapered;
 #[cfg(test)]
 pub(crate) mod testing;
 
-pub use handcrafted::{Breakdown, HandCrafted, default_evaluator};
+pub use handcrafted::{Breakdown, HandCrafted};
 pub use material::{Material, material_balance, material_of, piece_value};
 pub use phase::{MAX_PHASE, game_phase, phase_weight};
 pub use pst::{piece_square, piece_square_balance};
 pub use report::{network_report, report};
 pub use tapered::Tapered;
+
+use std::sync::Arc;
 
 use crate::board::{Color, Position};
 
@@ -66,6 +68,17 @@ pub trait Evaluator: Send + Sync {
     fn network(&self) -> Option<&nnue::Network> {
         None
     }
+}
+
+/// The evaluator the engine uses unless told otherwise: the network that
+/// comes with it ([`nnue::embedded`]), as the UCI loop plays with
+/// `UseNNUE` on and no `EvalFile`.
+///
+/// What must not change when the network does (self-play data for
+/// training, the search's own tests) names [`HandCrafted`] instead.
+#[must_use]
+pub fn default_evaluator() -> Arc<dyn Evaluator> {
+    nnue::embedded()
 }
 
 /// Converts a score counted as "White minus Black" into the score from the

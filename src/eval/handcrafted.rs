@@ -59,15 +59,6 @@ impl Evaluator for HandCrafted {
     }
 }
 
-/// The evaluator the engine uses unless told otherwise.
-///
-/// Today that is always [`HandCrafted`]. When the neural network arrives
-/// (milestone 9) this is where the choice between the two is made.
-#[must_use]
-pub fn default_evaluator() -> Box<dyn Evaluator> {
-    Box::new(HandCrafted)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -206,13 +197,7 @@ mod tests {
     }
 
     #[test]
-    fn default_evaluator_is_the_hand_crafted_one() {
-        let evaluator = default_evaluator();
-        assert_eq!(evaluator.name(), "hand-crafted");
+    fn the_hand_crafted_evaluator_has_its_name() {
         assert_eq!(HandCrafted.name(), "hand-crafted");
-        for position in POSITIONS {
-            let pos = fen(position);
-            assert_eq!(evaluator.evaluate(&pos), HandCrafted.evaluate(&pos));
-        }
     }
 }

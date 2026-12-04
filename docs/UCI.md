@@ -8,7 +8,9 @@ protocol surface.
 
 **Implemented.** Started without arguments, the binary speaks UCI on
 standard input and output. A session looks like this (the seed, speeds and
-times differ from run to run):
+times differ from run to run; `UseNNUE` is switched off in it, so the
+search lines are those of the hand-crafted evaluation, and with the
+network, the default, the scores, node counts and moves differ):
 
 ```text
 $ vyvrael
@@ -25,11 +27,12 @@ option name Move Overhead type spin default 30 min 0 max 5000
 option name UCI_ShowWDL type check default false
 option name SearchStats type check default false
 option name Ponder type check default false
-option name UseNNUE type check default false
+option name UseNNUE type check default true
 option name EvalFile type string default <empty>
 option name Clear Hash type button
 info string rng seed 2137594356 (system entropy)
 uciok
+setoption name UseNNUE value false
 position startpos moves e2e4 e7e5
 go depth 3
 info depth 1 seldepth 3 score cp 40 nodes 32 nps 1777777 hashfull 0 time 0 pv d2d4
@@ -85,7 +88,7 @@ they are the whole line.
 | Command | Behaviour |
 | --- | --- |
 | `d` | The board (ranks 8 to 1, FEN letters, `.` for an empty square), then `fen:`, `key:` (the position's hash, 16 hexadecimal digits) and `checkers:` (the squares of the pieces giving check, or `-`). |
-| `eval` | The static evaluation with its parts: the seven lines that `vyvrael eval` prints (see "Command line and bench" in [ARCHITECTURE.md](ARCHITECTURE.md)). When a network is loaded through `EvalFile`, whether `UseNNUE` is on or not, three more lines follow, as `vyvrael eval --net` prints them: the network's hidden width and its score for White and for the side to move. Nothing is searched. |
+| `eval` | The static evaluation with its parts: the ten lines that `vyvrael eval` prints (see "Command line and bench" in [ARCHITECTURE.md](ARCHITECTURE.md)). The first seven are the hand-crafted evaluation's. The last three are for the network in use, whether `UseNNUE` is on or not: its hidden width and its score for White and for the side to move (at the start position `network: 128 hidden units`, `network total for White: +26`, `network total for the side to move: +26`). The network in use is the one loaded through `EvalFile`, or, with `EvalFile` empty, the one that comes with the engine. Nothing is searched. |
 
 ```text
 d
@@ -216,10 +219,10 @@ search.
 | `Threads` | spin | `1` (1 to 1) | implemented | Number of search threads. The search is single-threaded, so 1 is the only value: `Threads=1` from a match tool is accepted, and a larger number is refused with an `info string`. The maximum rises when a parallel search exists. |
 | `Seed` | spin | `0` (0 to 2147483647) | implemented | Seed of strength-affecting randomness. `0` takes a new seed from system entropy when the engine starts and at every `ucinewgame`; any other value is that seed. Setting it back to `0` takes a fresh entropy seed. The maximum is the largest signed 32-bit number, which Cute Chess can store; entropy seeds stay from 1 to it, so a logged seed can always be given back. It replaces `DeterministicRNG` and `RngSeed` (0.1.0-alpha.1). |
 | `Variety` | spin | `0` (0 to 100) | implemented | Centipawns. In the first 12 full moves, at full strength, play at random among the best move and the moves a second search checks to be within this many centipawns of it, weighted towards the best. Never when the best score is a mate. `0` always plays the best move. It weakens play on purpose. See "Variety" below. |
-| `EvalFile` | string | `<empty>` (no file) | implemented | Path of a net file (see [NNUE.md](NNUE.md), "Binary file format"). The file is read and checked when the option is set, and the engine answers `info string EvalFile: loaded <path> (<N> hidden units)`. A file that cannot be read, is longer than any net file (3,158,062 bytes) or is refused by the loader is reported with `info string EvalFile: <path>: <reason>; the evaluation is unchanged`, and the option, and the network loaded before it, stay as they were. An empty value or `<empty>` drops the network. Loading a file does not switch the network on: `UseNNUE` does. The path is taken as sent, spaces included, except that a run of spaces or tabs arrives as one space (known issue KI-17). No release has a trained net yet. |
-| `UseNNUE` | check | `false` | implemented | When `true`, the search evaluates with the network loaded through `EvalFile`; when `false`, with the hand-crafted evaluation, and play is unchanged down to the node count. If it is `true` and no network is loaded, the engine says `info string UseNNUE: no network is loaded (set EvalFile); the hand-crafted evaluation is used` when either option is set that way and again at every `go`, and plays with the hand-crafted evaluation. The two options can be set in either order. It stays `false` in every strength match until a net has passed SPRT. |
+| `EvalFile` | string | `<empty>` (no file) | implemented | Path of a net file (see [NNUE.md](NNUE.md), "Binary file format"). The file is read and checked when the option is set, and the engine answers `info string EvalFile: loaded <path> (<N> hidden units)`. A file that cannot be read, is longer than any net file (3,158,062 bytes) or is refused by the loader is reported with `info string EvalFile: <path>: <reason>; the evaluation is unchanged`, and the option, and the network in use before it, stay as they were. An empty value or `<empty>` drops the file's network, and the network that comes with the engine is in use again. Loading a file does not switch the network on: `UseNNUE` does (it is on by default). The path is taken as sent, spaces included, except that a run of spaces or tabs arrives as one space (known issue KI-17). With no file, the network is the one that comes with the engine from the build after 0.3.0 on: vyvrael-40, compiled into every build (see [NNUE.md](NNUE.md)). No release has it yet. |
+| `UseNNUE` | check | `true` | implemented | When `true`, the search evaluates with the network in use: the one loaded through `EvalFile`, or, with `EvalFile` empty (the default), the network that comes with the engine. When `false`, it evaluates with the hand-crafted evaluation, and play is as it was before the network, down to the node count. There is always a network, so nothing is said when the option is set. The two options can be set in either order. The option is not in 0.3.0: it came after it, in milestone 9, with the default `false`, and the default is `true` since the first net, vyvrael-40, passed its SPRT against 0.3.0 (run 63e0b41589cb in [testing/sprt-history.md](testing/sprt-history.md)). No release has the network yet. The calibration of `UCI_Elo` does not hold with it on (see `UCI_Elo`). |
 | `UCI_LimitStrength` | check | `false` | implemented, **calibrated provisionally** | Standard UCI option. When `true`, play at the rating in `UCI_Elo` instead of full strength. When `false`, play is unchanged, down to the node count. See "Limited strength" below. |
-| `UCI_Elo` | spin | `1100` (730 to 1690) | implemented, **calibrated provisionally** | Standard UCI option. Target rating used when `UCI_LimitStrength` is `true`; ignored otherwise. A rating on the scale of the reference ladder (see "Limited strength" below), not a Lichess, CCRL or FIDE rating. The range is what the weakening was measured to cover; the mapping is fitted to thirteen measured settings, of two to six plies. Nothing can be played between 1690 and full strength, about 2,220 on the same scale for 0.3.0 (known issue KI-14). Provisional: measured for the search of 0.3.0 (known issue KI-8). In 0.2.0 the range was 720 to 1670 with the default 1080, and up to 0.1.0 1110 to 1630, on another ladder's scale. |
+| `UCI_Elo` | spin | `1100` (730 to 1690) | implemented, **calibrated provisionally** | Standard UCI option. Target rating used when `UCI_LimitStrength` is `true`; ignored otherwise. A rating on the scale of the reference ladder (see "Limited strength" below), not a Lichess, CCRL or FIDE rating. The range is what the weakening was measured to cover; the mapping is fitted to thirteen measured settings, of two to six plies. Nothing can be played between 1690 and full strength, about 2,220 on the same scale for 0.3.0 (known issue KI-14); the engine with the network is not yet measured on the ladder. Provisional: measured for the search of 0.3.0 with its hand-crafted evaluation. With `UseNNUE` on, the default from the build after 0.3.0 on, it is not valid: limited-strength play is then stronger than the number says, until it is calibrated again while 0.4.0 is prepared (known issue KI-8). In 0.2.0 the range was 720 to 1670 with the default 1080, and up to 0.1.0 1110 to 1630, on another ladder's scale. |
 | `Move Overhead` | spin | `30` (0 to 5000) | implemented | Milliseconds set aside for delays the engine cannot see: taken off a `movetime`, and with a clock a cap on what one move may take. See "Move Overhead" below. |
 | `UCI_ShowWDL` | check | `false` | implemented, **a model, not a measurement** | Standard UCI option. When `true`, every `info` line of a search gives `wdl <win> <draw> <loss>` after the score: chances per thousand for the side to move. See "Win, draw and loss" below. It changes nothing about the search. |
 | `SearchStats` | check | `false` | implemented, a diagnostic | When `true`, a full-strength search sends its statistics as `info string stats ...` lines just before `bestmove`: the nodes each depth took, the effective branching factor, how often the first move tried gave the cutoff, and how often the transposition table knew a position or settled it. They are explained under "Running a search by hand" in [TESTING.md](TESTING.md), where `vyvrael search --stats` prints the same lines. It changes nothing about the search, which counts these in any case; a weakened search (`UCI_LimitStrength`) sends none, and with `Variety` the checks of a varied move are not counted. Leave it off in matches: it only fills their logs. |
@@ -261,16 +264,19 @@ breaks that in the opening:
 - It draws from the same seeded generator as limited strength, so with a
   fixed `Seed` and `go depth` a varied game is reproducible.
 
-What "within `Variety` centipawns" means depends on the evaluation: at shallow
-depths the hand-crafted evaluation rates many quiet opening moves within a
-few centipawns of each other, so a large `Variety` plays odd but legal
-openings. `Variety` weakens play on purpose, so it is exempt from the rule
+What "within `Variety` centipawns" means depends on the evaluation in use:
+the network by default, the hand-crafted evaluation with `UseNNUE` off. At
+shallow depths the hand-crafted evaluation rates many quiet opening moves
+within a few centipawns of each other, so a large `Variety` plays odd but
+legal openings; how close the network rates them has not been looked at.
+`Variety` weakens play on purpose, so it is exempt from the rule
 that changes must pass an SPRT, and it must be 0 in any match that measures
 strength.
 
 ### Win, draw and loss
 
-With `UCI_ShowWDL` on, an `info` line reads
+With `UCI_ShowWDL` on, an `info` line reads (this one is from a search
+with the hand-crafted evaluation)
 
 ```text
 info depth 3 seldepth 8 score cp 37 wdl 164 751 85 nodes 669 nps 4316129 hashfull 0 time 0 pv d2d4 d7d5 b1c3
@@ -295,9 +301,11 @@ being mated.
 The constants 200 and 100 were chosen, not fitted. Nobody has counted how
 Vyvræl's games end from each score, so the numbers are not a win rate of
 this engine against any opponent, and a GUI that shows them as
-percentages shows the model. They would also be off in scale after any
-change to what a centipawn means in the evaluation (a tuned or neural
-evaluation, for example). The option exists because GUIs and lichess-bot
+percentages shows the model. They were chosen when the hand-crafted
+evaluation was the only one, and have not been looked at again for the
+network, the default evaluation since the first net was accepted, whose
+centipawn need not mean the same; any change to what a centipawn means
+in the evaluation puts them off in scale. The option exists because GUIs and lichess-bot
 can display the numbers; it is off by default. The figures are the same
 on every platform.
 
@@ -371,8 +379,12 @@ this means for a GUI:
   (`nodes`, or time that is never used up).
 - **The rating is calibrated provisionally.** Thirteen settings of the
   weakening, of two to six plies, were measured against the reference
-  ladder with the search of 0.3.0, and `UCI_Elo` is mapped through them.
-  What the engine plays at some ratings:
+  ladder with the search of 0.3.0 and its hand-crafted evaluation, and
+  `UCI_Elo` is mapped through them. With `UseNNUE` on, the default from
+  the build after 0.3.0 on, the weakened search evaluates with the
+  network and the rating is not valid: play is stronger than the number
+  says (see the end of this item). What the engine plays at some
+  ratings, with the hand-crafted evaluation:
 
   | `UCI_Elo` | Plies | Largest misjudgement (cp) | In 0.2.0 this play was |
   | --: | --: | --: | --: |
@@ -411,7 +423,8 @@ this means for a GUI:
   plies, 143 centipawns) and of 0.1.0 (1360) did. Nothing below 730 can
   be played: the weakest setting already beats the two lowest rungs of
   the ladder in most games. Nothing between 1690 and full strength
-  (about 2,220 on the same scale for 0.3.0) can be played either: deeper
+  (about 2,220 on the same scale for 0.3.0; the engine with the network
+  is not yet measured on the ladder) can be played either: deeper
   settings take too long a move for the way the weakened search works
   (known issue KI-14 in [ROADMAP.md](ROADMAP.md)). The six-ply settings
   were measured at 10 seconds plus 0.1 a move, where they ran short of
@@ -423,7 +436,10 @@ this means for a GUI:
   refused, and the old value stays. **They changed in 0.2.0 too,**
   because the scale did (see below). The measurement and its limits are
   in [TESTING.md](TESTING.md), "Calibration of `UCI_Elo` (0.3.0)". It
-  holds for the search of 0.3.0 (known issue KI-8 in
+  holds for the search of 0.3.0 with its hand-crafted evaluation, so
+  with `UseNNUE` off. With the network on, the default from the build
+  after 0.3.0 on, limited-strength play is not calibrated; it is to be
+  calibrated again while 0.4.0 is prepared (known issue KI-8 in
   [ROADMAP.md](ROADMAP.md)).
 
 **What scale `UCI_Elo` is on.** Its numbers are ratings on the scale of the

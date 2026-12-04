@@ -57,7 +57,8 @@ pub struct Options {
     /// `UCI_LimitStrength`: whether to play below full strength.
     pub limit_strength: bool,
     /// `UCI_Elo`: the rating to play at when `UCI_LimitStrength` is on.
-    /// On the scale of the reference ladder, calibrated provisionally: see
+    /// On the scale of the reference ladder, calibrated provisionally and
+    /// with the hand-crafted evaluation only: see
     /// `search::Weakening::for_elo`.
     pub elo: u32,
     /// `Move Overhead`: milliseconds set aside for delays the engine cannot
@@ -79,8 +80,9 @@ pub struct Options {
     /// works either way, and the option changes nothing about how time is
     /// used.
     pub ponder: bool,
-    /// `UseNNUE`: whether to evaluate with the neural network. Off, or on
-    /// with no network loaded, the hand-crafted evaluation is used.
+    /// `UseNNUE`: whether to evaluate with the neural network (the one
+    /// `EvalFile` names, or the one that comes with the engine). Off, the
+    /// hand-crafted evaluation is used.
     pub use_nnue: bool,
     /// `EvalFile`: the path of the net file to load, or empty for none.
     /// The engine loads the file when the option is set and puts the old
@@ -101,7 +103,7 @@ impl Default for Options {
             show_wdl: false,
             search_stats: false,
             ponder: false,
-            use_nnue: false,
+            use_nnue: true,
             eval_file: String::new(),
         }
     }
@@ -123,7 +125,7 @@ impl Options {
             check("UCI_ShowWDL", false),
             check("SearchStats", false),
             check("Ponder", false),
-            check("UseNNUE", false),
+            check("UseNNUE", true),
             string("EvalFile", ""),
             button("Clear Hash"),
         ]
@@ -582,13 +584,15 @@ mod tests {
     fn use_nnue() {
         assert_eq!(
             Options::declarations()[10],
-            "option name UseNNUE type check default false"
+            "option name UseNNUE type check default true"
         );
         let mut options = Options::default();
-        assert!(!options.use_nnue);
-        assert_eq!(options.set("UseNNUE", Some("true")), Ok(()));
         assert!(options.use_nnue);
-        assert_eq!(options.set("usennue", Some("false")), Ok(()));
+        assert_eq!(options.set("UseNNUE", Some("false")), Ok(()));
+        assert!(!options.use_nnue);
+        assert_eq!(options.set("usennue", Some("true")), Ok(()));
+        assert!(options.use_nnue);
+        assert_eq!(options.set("UseNNUE", Some("false")), Ok(()));
         assert!(!options.use_nnue);
         for bad in [Some("1"), Some("on"), Some("True"), Some(""), None] {
             assert!(options.set("UseNNUE", bad).is_err(), "{bad:?}");

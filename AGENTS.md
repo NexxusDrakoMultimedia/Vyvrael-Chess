@@ -24,7 +24,8 @@ Layout:
   FEN with an opt-in repair mode, Zobrist hashing, make/unmake, move parsing),
   `attacks/` (attack tables per piece type), `movegen/` (move generation,
   SAN reading and writing), `perft.rs` (perft node
-  counting), `eval/` (static evaluation), `search/`, `uci/` (parsing, options,
+  counting), `eval/` (static evaluation: hand-crafted, and the network, with the
+  net `vyvrael-40` embedded from `eval/nnue/`), `search/`, `uci/` (parsing, options,
   time, engine loop), `bench.rs` (a fixed search workload), `epd.rs` and `suite.rs` (EPD records, test suites) and `cli.rs` (the
   binary's other commands: `perft`, `eval`, `search`, `bench`, `suite`, `help`).
 - `tests/`: integration tests that use only the public API.
@@ -57,8 +58,8 @@ Layout:
 | Put a release in place: for lichess-bot (Linux), or beside the ladder's engines (Windows) | `python3 scripts/install_tools.py --vyvrael <version> --dry-run` first (`python` on Windows); `--vyvrael-build plain` for the plain file |
 | Build engine | `cargo build --release` (binary: `target/release/vyvrael`); with PEXT slider attacks: `RUSTFLAGS="-C target-cpu=x86-64-v3" cargo build --release --features pext` (same node counts; see `docs/ARCHITECTURE.md`) |
 | Perft | `cargo run --release -- perft <depth> [--divide \| --copy-make] [FEN]` |
-| Evaluate or search a position | `cargo run --release -- eval [--net FILE] [FEN]`; `cargo run --release -- search <depth> [--stats] [FEN]` |
-| Bench (node count and speed) | `cargo run --release -- bench [depth [threads [hash]]]`; with a network: `... bench [depth] --net FILE` or `--random-net HIDDEN` (a stand-in net, for timing) |
+| Evaluate or search a position | `cargo run --release -- eval [--net FILE] [FEN]` (the hand-crafted evaluation, then the network: the one that comes with the engine, or with `--net` the file's); `cargo run --release -- search <depth> [--stats] [FEN]` |
+| Bench (node count and speed) | `cargo run --release -- bench [depth [threads [hash]]]`; `bench`, `search` and `suite` search with the network that comes with the engine; with another network: `... bench [depth] --net FILE` or `--random-net HIDDEN` (a stand-in net, for timing); with the hand-crafted evaluation, as with `UseNNUE` off: `... bench [depth] --hand-crafted` (not with `--net` or `--random-net`) |
 | Profile the bench (Linux) | `cargo build --profile profiling`, then `perf record --call-graph dwarf target/profiling/vyvrael bench`; see `docs/TESTING.md`, "Profiling" |
 | Run an EPD test suite (a quick check, not a strength measure) | `cargo run --release -- suite <file> (--depth N \| --nodes N \| --movetime MS) [--repair]` |
 | Run as a UCI engine; usage | `cargo run --release` (no arguments; see `docs/UCI.md`); `cargo run --release -- help` lists the other commands |

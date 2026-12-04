@@ -51,5 +51,5 @@ passes over the records: 40.00
 training time: about 3,212 seconds (53.5 minutes), about 1,245,000 positions a second, from the checkpoints' times
 final loss: 40,6103,0.009391297
 repeats: not tried
-sprt: not run
-accepted: no
+sprt: SPRT [0, 10], alpha 0.05, beta 0.05, 10+0.1: 69 - 1 - 4 in 74 games, Elo 549.7 +/- 257.1, LLR 2.96 (-2.94, 2.94): H1 accepted. Run 63e0b41589cb in docs/testing/sprt-history.md. Against Vyvrael 0.3.0 (vyvrael-0.3.0-avx2-466ea76.exe).
+accepted: yes, embedded in the commit that records this SPRT (src/eval/nnue/vyvrael-40.nnue)

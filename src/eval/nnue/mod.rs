@@ -10,11 +10,14 @@
 //! ([`Accumulator`]), the output layer that turns them into a score
 //! ([`evaluate`]), and [`Nnue`], which puts them together as an
 //! [`Evaluator`](crate::eval::Evaluator). The UCI options `UseNNUE` and
-//! `EvalFile` choose it; no network comes with the engine yet.
+//! `EvalFile` choose it. One network comes with the engine, compiled into
+//! it ([`embedded`]): the search plays with it unless `EvalFile` names
+//! another or `UseNNUE` is off.
 //!
 //! See `docs/NNUE.md` for the architecture and the file format.
 
 mod accumulator;
+mod embedded;
 mod evaluator;
 mod file;
 mod format;
@@ -24,6 +27,7 @@ mod network;
 pub(crate) mod testing;
 
 pub use accumulator::{Accumulator, MAX_PIECES, feature_index};
+pub use embedded::{EMBEDDED_BYTES, EMBEDDED_NAME, embedded};
 pub use evaluator::Nnue;
 pub use file::{LoadError, MAX_FILE_LEN};
 pub use format::{FORMAT_VERSION, HEADER_LEN, MAGIC, NetError};

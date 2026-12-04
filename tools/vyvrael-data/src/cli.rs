@@ -693,13 +693,15 @@ fn run_datagen(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io:
         Ok(read) => read,
         Err(problem) => return usage(err, "datagen", &problem),
     };
-    let evaluator = vyvrael::eval::default_evaluator();
+    // The hand-crafted evaluation, by name: the data must come out the
+    // same whatever network the engine plays with by default.
+    let evaluator = vyvrael::eval::HandCrafted;
     // The first call is the tally the run starts from: the clock and the
     // count of this run's own positions start there.
     let mut start = None;
     let mut written = Ok(());
     let made = generate(
-        evaluator.as_ref(),
+        &evaluator,
         &run,
         &how,
         std::path::Path::new(&path),
@@ -1610,6 +1612,53 @@ mod tests {
             "{err}"
         );
         assert!(!path.exists() && !std::path::Path::new("x").exists());
+    }
+
+    /// The data the first net was trained on can still be made: with the
+    /// decided settings the first game is, byte for byte, the beginning
+    /// of the recorded run (`docs/DATA.md`, "Full run"). Datagen plays
+    /// with the hand-crafted evaluation by name, so the network that
+    /// comes with the engine, or a later one, does not change the data.
+    #[test]
+    fn datagen_still_makes_the_recorded_data() {
+        let path = std::env::temp_dir().join(format!(
+            "vyvrael-data-{}-datagen-recorded.txt",
+            std::process::id()
+        ));
+        let beside = path_for(&path);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(&beside);
+        let (status, out, err) = run_with(
+            &[
+                "datagen",
+                "--out",
+                path.to_str().unwrap(),
+                "--positions",
+                "1",
+            ],
+            "",
+        );
+        let data = std::fs::read_to_string(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(&beside);
+        assert_eq!(status, EXIT_OK, "{err}");
+        for line in [
+            "arguments: --positions 1 --seed 0x31031996 --nodes 5000 --hash 16
+",
+            "games: 1
+",
+            "positions written: 52
+",
+            "fnv1a64: 2219f2e39482dd36
+",
+        ] {
+            assert!(out.contains(line), "{line}: {out}");
+        }
+        assert_eq!(
+            data.lines().next().unwrap(),
+            "rnq1kb1r/ppp1pp1p/3p3p/5P2/3P4/8/PPP2PPP/RN1QKBNR w KQkq - 0 6 | 333 | 1.0"
+        );
+        assert_eq!(data.lines().count(), 52);
     }
 
     #[test]
