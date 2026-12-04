@@ -66,7 +66,9 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   network: it prints every value a run depends on, checks the records
   file and refuses to overwrite a checkpoint, and `--dry-run` stops
   there. Training itself needs a build with the `rocm` feature and AMD's
-  HIP SDK. The first network, `vyvrael-40`, was trained with it.
+  HIP SDK. The first network, `vyvrael-40`, was trained with it. After a
+  run the command checks that the last checkpoint holds its network and
+  fails if it does not.
 - `vyvrael-train export` turns the quantised network the trainer saves
   into a net file for the `EvalFile` option, with the values unchanged.
   It reads the hidden width from the file's length, refuses a file that

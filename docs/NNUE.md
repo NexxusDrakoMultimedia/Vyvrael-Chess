@@ -448,7 +448,10 @@ schedule: a second net with another schedule is a new SPRT.
   its parents are made before training starts (bullet makes only the
   last part and would fail at the first checkpoint, hours in); a `DIR`
   under something that is not a directory is refused, in the dry run
-  too. A dry run cannot show that `DIR` can be written to.
+  too. A dry run cannot show that `DIR` can be written to. When the
+  trainer returns, the command checks that the last checkpoint holds a
+  `quantised.bin` of the length the width gives, and fails if not:
+  bullet only prints a line when it cannot write that file.
 - **The GPU build.** Training needs
   `cargo build --release -p vyvrael-train --features rocm`, with AMD's
   HIP SDK installed and `HIP_PATH` naming it (see "Trainer route"). A

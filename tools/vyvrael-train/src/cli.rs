@@ -305,6 +305,32 @@ fn output_blocked(output: &str) -> Option<String> {
     }
 }
 
+/// Checks that a run of `config` left its last network in `output`: the
+/// `quantised.bin` of the last checkpoint, of the length its width gives.
+/// The trainer only prints a line when it cannot write that file, and
+/// goes on.
+fn last_network(output: &str, config: &TrainConfig) -> Result<(), String> {
+    let file = Path::new(output)
+        .join(format!("{}-{}", config.net_id, config.superbatches))
+        .join("quantised.bin");
+    let expected = quantised_len(config.hidden) as u64;
+    match std::fs::metadata(&file) {
+        Ok(metadata) if metadata.len() == expected => Ok(()),
+        Ok(metadata) => Err(format!(
+            "the run ended, but {} is {} bytes, not the {expected} of a network of {} \
+             hidden units",
+            file.display(),
+            metadata.len(),
+            config.hidden
+        )),
+        Err(problem) => Err(format!(
+            "the run ended without its last network: {} ({problem}); see the trainer's \
+             output above",
+            file.display()
+        )),
+    }
+}
+
 fn run_train(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
     let TrainArguments {
         records,
@@ -384,7 +410,10 @@ fn run_train(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io::R
     }
     out.flush()?;
     config.train(records, output);
-    Ok(EXIT_OK)
+    match last_network(output, &config) {
+        Ok(()) => Ok(EXIT_OK),
+        Err(problem) => fail(problem),
+    }
 }
 
 #[cfg(test)]
@@ -564,6 +593,39 @@ mod tests {
 
     #[test]
     fn train_prints_the_run_and_checks_its_files() {
+    #[test]
+    fn a_run_must_leave_its_last_network() {
+        let dir = temp("last-network");
+        let _ = std::fs::remove_dir_all(&dir);
+        let config = TrainConfig::first_net();
+        let to = dir.to_str().unwrap();
+        let checkpoint = dir.join(format!("{}-{}", config.net_id, config.superbatches));
+        let file = checkpoint.join("quantised.bin");
+
+        let problem = last_network(to, &config).unwrap_err();
+        assert!(
+            problem.starts_with(&format!(
+                "the run ended without its last network: {} (",
+                file.display()
+            )),
+            "{problem}"
+        );
+        std::fs::create_dir_all(&checkpoint).unwrap();
+        std::fs::write(&file, [0; 10]).unwrap();
+        assert_eq!(
+            last_network(to, &config).unwrap_err(),
+            format!(
+                "the run ended, but {} is 10 bytes, not the {} of a network of {} hidden units",
+                file.display(),
+                quantised_len(config.hidden),
+                config.hidden
+            )
+        );
+        std::fs::write(&file, vec![0; quantised_len(config.hidden)]).unwrap();
+        assert_eq!(last_network(to, &config), Ok(()));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
         let records = temp("train.bin");
         let dir = temp("train-out");
         let _ = std::fs::remove_file(&records);

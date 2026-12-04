@@ -286,8 +286,12 @@ impl TrainConfig {
     ///
     /// # Panics
     ///
-    /// Panics if the trainer fails: no GPU, a file it cannot read or
-    /// write. The caller checks what can be checked first.
+    /// Panics if the trainer fails: no GPU, or an optimiser state or loss
+    /// log it cannot write. A `quantised.bin` or `raw.bin` it cannot
+    /// write (a full disk, a weight that does not fit 16 bits) it only
+    /// reports on standard output, and goes on: the caller checks
+    /// afterwards that the last network is there, and checks first what
+    /// can be checked first.
     pub fn train(&self, records: &str, output: &str) {
         let settings = LocalSettings {
             threads: self.threads,
