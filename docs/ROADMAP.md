@@ -27,6 +27,7 @@ them.
 | 8 | Open data tooling | `milestone/8-data` | done, merged into `main` on 2026-12-01 (see "Milestone 8: open data tooling"; KI-2 fixed). The October 2026 game file was downloaded and the Lichess bot's book built from it on 2026-12-01 (see DATA.md, "Artefacts in use", and "Opening book for the Lichess bot (step 11)"); the puzzle suite still waits for the maintainer |
 | 9 | Neural evaluation (NNUE) | `milestone/9-nnue` | in progress since 2026-12-04 (see "Milestone 9: neural evaluation (NNUE)") |
 | 10 | Endgame tablebases (optional, needs approval) | `milestone/10-tablebases` | not started |
+| 11 to 16 | Further milestones: search second pass, time management, parallel search, NNUE second generation, style, the road to 1.0.0 | none yet | **proposed by the agent on 2026-12-04, not decided** (see "Proposed milestones 11 to 16"); not in the build order of `AGENTS.md` until the maintainer accepts them |
 
 ## Order of work
 
@@ -96,6 +97,10 @@ What follows 0.2.0 was confirmed by the maintainer on 2026-11-29:
       published numbers, and Chess960 challenges for the bot.
     - **Milestone 9:** NNUE.
 14. **Milestone 10:** tablebases, optional; the maintainer is asked first.
+15. **What follows is not decided.** Six further milestones were proposed
+    by the agent on 2026-12-04 ("Proposed milestones 11 to 16"), with an
+    order and the reason for it. Which of them are taken up, in what
+    order and under what numbers is the maintainer's to say.
 
 An in-engine book reader is not scheduled: only if the maintainer asks.
 KI-14 is proposed for after steps 7 and 8, with the strength measured
@@ -2154,6 +2159,146 @@ with 1.0.0: the rest of the branding
 (see above), which time controls and variants to accept, and whether to
 accept challenges from humans, other bots or both.
 
+## Proposed milestones 11 to 16
+
+Proposed by the agent on 2026-12-04 at the maintainer's request. **None
+is decided**: the numbers are placeholders, the build order in
+[AGENTS.md](../AGENTS.md) is unchanged, and each needs the maintainer's
+yes before a branch is started. The rules that hold today hold for all
+of them: one feature per commit, a search or evaluation change only
+with its SPRT, the maintainer runs every match, and no gain is claimed
+that was not measured. No Elo figure is given below for that reason.
+
+The order is a recommendation. Milestone 11 comes first because a net
+changes what a node costs, so the search's constants, chosen for the
+hand-crafted evaluation, are the cheapest gain once milestone 9 is
+merged. Milestone 13 comes after 11 and 12 because games on several
+threads take several cores each and so cost the most to test.
+Chess960 and the `tune` tool keep their places as the maintainer's
+choices of step 13 in "Order of work"; neither is renumbered here.
+
+### 11. Search, second pass
+
+The heuristics that were left out of milestone 7 and the small search
+items, and the constants of those that are in.
+
+- A tuner for the search's constants (SPSA): the margins, reductions
+  and depths of null move, late move reductions, reverse futility
+  pruning, delta pruning and the aspiration window become options of a
+  build made with a Cargo feature (`tune`), never of a release build.
+  This is the `tune` tool of the [B] list, turned to the search first:
+  with a net the hand-crafted terms matter less than they did. Fixed
+  seeds, recorded parameters, a manifest; a tuned set is one commit
+  with one SPRT.
+- New heuristics, each its own commit and SPRT: late move pruning,
+  futility pruning, pruning by static exchange evaluation, singular
+  extensions, an "improving" flag for the margins, history in the
+  reduction formula, continuation history again (see "Ideas for
+  later"), correction history, mate distance pruning.
+- The transposition table: entries in buckets with ageing, so that an
+  old search's entries give way. Its SPRT is run at a small `Hash`
+  too, where replacement matters.
+- A rule for scaling, written into TESTING.md first: a change accepted
+  at 10+0.1 that works by depth (extensions, reductions) is confirmed
+  at a slower time control before it is merged.
+
+Done when: every item is kept or reverted with its row in
+`sprt-history.md`, the bench count is pinned anew, and the build is
+measured against the one before the milestone.
+
+### 12. Time management
+
+Today a move's time is planned before the search and not changed by
+what the search finds.
+
+- A soft and a hard limit: the soft one ends deepening, the hard one
+  stops a search in progress.
+- The soft limit moved by the search: less time when the best move has
+  been the same for several depths or takes most of the nodes, more
+  when the score has just fallen.
+- Tested by SPRT at two time controls, one with and one without an
+  increment, with the time losses counted in both: KI-12 must not get
+  worse, and stays an accepted limit unless the maintainer reopens it.
+- Not a change to a fixed-depth or fixed-node search: the bench count
+  stays.
+
+### 13. Parallel search
+
+`Threads` has had a minimum and a maximum of 1 since milestone 5.
+
+- Lazy SMP: every thread searches the same position and they share the
+  transposition table. Each helper has its own killers, history and
+  accumulator stack.
+- The shared table without `unsafe`: an entry as two atomic 64-bit
+  words, the key stored combined with the data so that an entry torn
+  by two writers is detected and ignored. Measured against the table
+  as it is on one thread first; the bench count on one thread must not
+  move.
+- `Threads` from 1 to a maximum the maintainer sets; `nodes` and `nps`
+  summed over the threads; `bench <depth> <threads>` already takes the
+  count.
+- Accepted by an SPRT of the build on several threads against itself
+  on one, and by a table of speed against threads on both machines.
+  Play on several threads is not reproducible, as TESTING.md says.
+- The Lichess bot's `Threads` on the Linux machine is the
+  maintainer's choice afterwards (LICHESS.md).
+
+### 14. NNUE, second generation
+
+The steps decision 4 of milestone 9 left for later, each with its own
+SPRT against the net before it.
+
+- 256 hidden units, then output buckets by material.
+- Retraining on data made by the net itself, as a loop that is written
+  down: datagen, records, training, SPRT, manifest.
+- Datagen: openings from the opening EPDs of milestone 8 beside the
+  random plies; games adjudicated by tablebases if milestone 10 is
+  done.
+- Hand-written AVX2 code for the accumulator and the output layer in
+  the `avx2` and `pext` builds, only if `bench` shows a gain over the
+  auto-vectorised code, with every `unsafe` commented and the plain
+  build kept as the reference in the tests.
+- King buckets or horizontal mirroring last, as the largest change to
+  the file format (a new format version in NNUE.md).
+
+### 15. Style: measuring "playing for the attack"
+
+The tagline states a style goal, and nothing measures it. A change of
+style that neither gains nor loses Elo has no way in under today's
+rule.
+
+- A style report in `vyvrael-data`, from PGN files alone: decisive
+  games, game length, sacrifices (material given up that the search
+  judged sound), captures and checks near the enemy king, pawn storms,
+  draws by repetition from a better position. Run on the ladder's
+  games it also places Vyvræl beside the other engines.
+- **A decision for the maintainer first:** whether a change may be
+  accepted when it moves the report in the wanted direction and an
+  SPRT with non-regression bounds shows no loss. Without that rule
+  this milestone only measures.
+- Candidates, once the rule exists: a `Contempt`-like preference
+  against draws, training data chosen or weighted for attacking games,
+  the result's weight in the training target.
+
+### 16. The road to 1.0.0
+
+What 1.0.0 needs is the maintainer's call ("Releases"); this collects
+what the roadmap already ties to it and what a first stable release
+usually has.
+
+- The branding finished and the maintainer's open choices made
+  ("Branding, required before rated play", "Playing on Lichess with
+  lichess-bot").
+- KI-14: strengths between the top of `UCI_Elo` and full strength, by
+  the ordinary search with a depth or node cap, calibrated like the
+  others.
+- `MultiPV` for analysis in a GUI (see "Ideas for later").
+- A soak test at three time controls on both machines, and the
+  rating and the calibration measured for the release build.
+- Submission to rating lists, if the maintainer wants it.
+- A statement of what is stable from 1.0.0 on: the UCI options' names,
+  the net file format's version, the command-line tools' arguments.
+
 ## Ideas for later
 
 Not commitments; candidates to evaluate (each needs SPRT evidence):
@@ -2198,3 +2343,39 @@ Not commitments; candidates to evaluate (each needs SPRT evidence):
   the bounds for a gain, written up in `docs/TESTING.md`. (It already gives
   example bounds for "no loss"; what is missing is the rule for when they
   apply.)
+
+Added on 2026-12-04 with "Proposed milestones 11 to 16"; smaller than a
+milestone, in no order, and none decided:
+
+- `MultiPV`: the best N root moves, each with its line, for analysis.
+  A protocol feature: with the default of 1 the bench count stays.
+- `info currmove` and `currmovenumber` at the root in long searches,
+  and `go perft <depth>` in UCI mode beside the `perft` command.
+- The win, draw and loss figures of `UCI_ShowWDL` fitted to the
+  engine's own games at the release's time control, with the fit and
+  its data recorded like a calibration.
+- A summary of the Lichess bot's games from the PGN the maintainer
+  exports (results by time control and opponent, time losses, book
+  exits), as a `vyvrael-data` command for
+  [lichess-history.md](lichess-history.md). It reads a file only: the
+  rule against touching Lichess stands.
+- Chess960 challenges for the bot, once Chess960 exists.
+- Fuzzing by coverage of the FEN, PGN, EPD and net file readers. The
+  usual tool needs a nightly toolchain and a dependency, so it would
+  live outside the workspace and is asked about first.
+- Builds for 64-bit ARM (Linux, perhaps macOS), with NEON code only
+  if milestone 14's SIMD work is done. What the hosted runners offer,
+  and at what cost, is to be checked before it is proposed in earnest.
+- A queue for SPRTs, so that several tests run one after another
+  overnight from one command instead of one start each. The maintainer
+  still starts it; it is a script over `match.ps1` and `match.sh`, not
+  a test framework.
+- A second, slower time control for confirming a release's rating,
+  beside 10+0.1.
+- Datagen writing the trainer's records directly, without the text
+  file between, once the text format has served its purpose of being
+  readable while the pipeline was new.
+
+Still not scheduled, as decided: an in-engine book reader (only if the
+maintainer asks), a `Skill Level` option (strength is limited through
+`UCI_LimitStrength` and `UCI_Elo` only) and an AVX-512 build.
