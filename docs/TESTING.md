@@ -385,7 +385,13 @@ the bench's count).
   evaluation gives the search nothing to prune by. The stand-in is for
   two things only: timing a network before a trained one exists, and
   checking that every build counts the same nodes, which they must,
-  since the network's arithmetic is in whole numbers.
+  since the network's arithmetic is in whole numbers. Measured on
+  2026-12-04 at `2c5ad46`: `bench 6 --random-net 128` counts 9,079,199
+  nodes in the plain, `avx2` and `pext` builds alike, at 1.60, 2.32 and
+  2.46 million nodes a second on the Windows workstation, about a third
+  to a half of the hand-crafted speed (see "Speed" in
+  [NNUE.md](NNUE.md) and
+  [`testing/bench-history.md`](testing/bench-history.md)).
 - **OpenBench** runs `./binary bench` with no arguments and reads the last
   `<n> nodes` and `<n> nps` it finds in the output (its "Requirements for
   Public Engines" page and `Client/bench.py`, read on 2026-11-27). The

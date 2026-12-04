@@ -1909,8 +1909,11 @@ later"), and tablebases.
 - [x] `feat(cli)`: `eval` reports the network's score when a net is
   given (`eval --net FILE`), and so does the UCI loop's `eval` when one
   is loaded.
-- [ ] `test`: the bench of all three builds with the test net on,
+- [x] `test`: the bench of all three builds with the test net on,
   node counts equal across builds; speeds recorded in TESTING.md.
+  `bench` took `--net` and `--random-net` for it; the speeds are in
+  NNUE.md ("Speed") and `testing/bench-history.md`, with a pointer in
+  TESTING.md.
 
 **Data:**
 

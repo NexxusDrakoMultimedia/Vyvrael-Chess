@@ -107,6 +107,30 @@ The update is the plain one: a copy, then one pass over the hidden layer
 per changed feature. Fusing the passes and skipping updates for nodes
 that are never evaluated are matters for the speed measurements.
 
+## Speed
+
+Measured on 2026-12-04 at `2c5ad46` on the Windows workstation with the
+bench's stand-in network of 128 hidden units (`vyvrael bench 6
+--random-net 128`, five runs, the median), beside the bench with the
+hand-crafted evaluation in the same builds:
+
+| Build | Hand-crafted (nodes/s) | Network (nodes/s) | Network against hand-crafted |
+| --- | --: | --: | --: |
+| plain | 5,000,457 | 1,599,745 | 32% |
+| `avx2` | 5,124,992 | 2,322,020 | 45% |
+| `pext` | 5,395,226 | 2,457,191 | 46% |
+
+All three builds count the same 9,079,199 nodes with the network, so
+the integer arithmetic is the same in each. The two columns are not the
+same workload (depth 9 against depth 6, and a random evaluation makes
+another tree), so the last column is a rough cost, not an exact one. A
+trained net has to gain more in what it sees than it loses in depth
+from searching at a third to a half of the speed; the SPRT decides.
+The rows, with their spreads, are in
+[`testing/bench-history.md`](testing/bench-history.md). Nothing here
+is tuned yet: the update is the plain one described above, and the
+output layer is the plain form of "Quantisation scheme".
+
 ## Quantisation scheme
 
 The constants are fixed in `eval::nnue` and written into every net file,
