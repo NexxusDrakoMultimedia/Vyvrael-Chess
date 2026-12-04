@@ -251,9 +251,10 @@ weights for tests and speed measurements. It plays nonsense.
 
 ## Trainer route
 
-Read from the official pages on 2026-12-04; nothing is installed, added
-or built yet, so everything here about building is still to be shown on
-the Windows workstation.
+Read from the official pages on 2026-12-04. `bullet_lib` is added and
+builds with no GPU feature; the `rocm` build has not been made, so
+everything here about the GPU build is still to be shown on the Windows
+workstation.
 
 - **The card is on AMD's list.** The HIP SDK for Windows 7.2.0 lists the
   Radeon RX 9060 XT as supported for the runtime and the SDK, with the
@@ -269,7 +270,7 @@ the Windows workstation.
   Its build script links `amdhip64`, `hipblas`, `hiprtc` and `rocblas`
   from `HIP_PATH/lib`, so the installer's "HIP Libraries" and "HIP
   Runtime Compiler" parts are needed.
-- **The candidate commit** is `d8a6bee2654fa47c2ac826a5562d72287d703016`
+- **The pinned commit** is `d8a6bee2654fa47c2ac826a5562d72287d703016`
   (2026-11-27); bullet needs Rust 1.87 or newer, and the toolchain here
   is 1.100.0.
 - **No CPU trainer.** At that commit bullet has the features `cuda`,
@@ -361,8 +362,12 @@ schedule: a second net with another schedule is a new SPRT.
 - **Checkpoints.** `DIR/<name>-<superbatch>/` holds `quantised.bin` (what
   `export` reads), `raw.bin`, `log.txt` (the loss) and the optimiser's
   state. bullet overwrites what is there, so the command refuses to
-  start if `DIR` holds an entry `<name>-...` already. A name has
-  letters, digits, `_` and `.` only.
+  start if `DIR` holds an entry `<name>-...` already, in either case
+  of letter. A name has letters, digits, `_` and `.` only. `DIR` and
+  its parents are made before training starts (bullet makes only the
+  last part and would fail at the first checkpoint, hours in); a `DIR`
+  under something that is not a directory is refused, in the dry run
+  too. A dry run cannot show that `DIR` can be written to.
 - **The GPU build.** Training needs
   `cargo build --release -p vyvrael-train --features rocm`, with AMD's
   HIP SDK installed and `HIP_PATH` naming it (see "Trainer route"). A

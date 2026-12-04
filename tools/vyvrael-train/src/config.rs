@@ -132,6 +132,18 @@ impl TrainConfig {
                 return Err(format!("{name} must be at least 1"));
             }
         }
+        // The trainer refuses a run whose positions do not fit a count.
+        let fits = self
+            .batch_size
+            .checked_mul(self.batches_per_superbatch)
+            .and_then(|positions| positions.checked_mul(self.superbatches))
+            .is_some_and(|positions| u64::try_from(positions).is_ok());
+        if !fits || self.superbatches == usize::MAX {
+            return Err(format!(
+                "the superbatches {} are too many: the positions read do not fit",
+                self.superbatches
+            ));
+        }
         if self.threads > usize::from(u8::MAX) {
             return Err(format!("the threads must be at most {}", u8::MAX));
         }
@@ -373,6 +385,9 @@ mod tests {
         assert!(with(|c| c.batch_size = 0).is_err());
         assert!(with(|c| c.batches_per_superbatch = 0).is_err());
         assert!(with(|c| c.superbatches = 0).is_err());
+        assert!(with(|c| c.superbatches = usize::MAX).is_err());
+        assert!(with(|c| c.superbatches = usize::MAX / 100_007_936 + 1).is_err());
+        assert_eq!(with(|c| c.superbatches = usize::MAX / 100_007_936), Ok(()));
         assert!(with(|c| c.lr_step = 0).is_err());
         assert!(with(|c| c.save_rate = 0).is_err());
         assert!(with(|c| c.threads = 0).is_err());

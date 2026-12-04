@@ -30,7 +30,8 @@ seed of the weights' initial values (default 0x31031996); --superbatches
 is the length of the run (default 40, each 100,007,936 positions);
 --threads is the threads that prepare batches (default 4). --dry-run
 prints the values, checks the files and stops. Checkpoints of the same
-name in DIR are never overwritten: the run is refused. Training needs a
+name in DIR are never overwritten: the run is refused. DIR and its
+parents are made if they are not there. Training needs a
 GPU build: cargo build --release -p vyvrael-train --features rocm, with
 AMD's HIP SDK installed (docs/NNUE.md).
 
@@ -92,7 +93,10 @@ fn export_arguments(args: &[String]) -> Result<(&str, &str), String> {
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         if arg == "--out" {
-            let value = args.next().ok_or("--out needs a value")?;
+            let value = args
+                .next()
+                .filter(|value| !value.starts_with("--"))
+                .ok_or("--out needs a value")?;
             if output.replace(value.as_str()).is_some() {
                 return Err("--out is given twice".to_owned());
             }
@@ -230,6 +234,7 @@ fn train_arguments(args: &[String]) -> Result<TrainArguments<'_>, String> {
         }
         let value = args
             .next()
+            .filter(|value| !value.starts_with("--"))
             .ok_or_else(|| format!("{flag} needs a value"))?
             .as_str();
         match flag {
@@ -258,7 +263,8 @@ fn train_arguments(args: &[String]) -> Result<TrainArguments<'_>, String> {
 }
 
 /// The first checkpoint of the net `net_id` in the directory `output`,
-/// if there is one: an entry named `<net_id>-...`.
+/// if there is one: an entry named `<net_id>-...`, in either case of
+/// letter, as a file system that ignores case would find it.
 fn checkpoint_there(output: &str, net_id: &str) -> io::Result<Option<String>> {
     let entries = match std::fs::read_dir(output) {
         Ok(entries) => entries,
@@ -269,12 +275,34 @@ fn checkpoint_there(output: &str, net_id: &str) -> io::Result<Option<String>> {
     let mut found: Vec<String> = Vec::new();
     for entry in entries {
         let name = entry?.file_name().to_string_lossy().into_owned();
-        if name.starts_with(&start) {
+        let same = name
+            .as_bytes()
+            .get(..start.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(start.as_bytes()));
+        if same {
             found.push(name);
         }
     }
     found.sort();
     Ok(found.into_iter().next())
+}
+
+/// What stands in the way of making the directory `output`, if anything
+/// that can be seen without making it: the nearest part of its path that
+/// is there is not a directory.
+fn output_blocked(output: &str) -> Option<String> {
+    let mut path = Path::new(output);
+    loop {
+        match std::fs::metadata(path) {
+            Ok(metadata) if metadata.is_dir() => return None,
+            Ok(_) => return Some(format!("{} is not a directory", path.display())),
+            Err(_) => match path.parent() {
+                // A path with no parent left is relative to this directory.
+                Some(parent) if !parent.as_os_str().is_empty() => path = parent,
+                _ => return None,
+            },
+        }
+    }
 }
 
 fn run_train(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
@@ -318,6 +346,9 @@ fn run_train(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io::R
         }
         Err(problem) => return fail(format!("cannot read {output}: {problem}")),
     }
+    if let Some(problem) = output_blocked(output) {
+        return fail(format!("cannot make {output}: {problem}"));
+    }
     let positions = bytes / RECORD_BYTES;
     for (name, value) in config.describe() {
         writeln!(out, "{name}: {value}")?;
@@ -345,6 +376,11 @@ fn run_train(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io::R
              see docs/NNUE.md)"
                 .to_owned(),
         );
+    }
+    // The trainer makes only the last part of the path and does not say
+    // when it cannot, until the first checkpoint, hours in.
+    if let Err(problem) = std::fs::create_dir_all(output) {
+        return fail(format!("cannot make {output}: {problem}"));
     }
     out.flush()?;
     config.train(records, output);
@@ -502,6 +538,10 @@ mod tests {
             ),
             (&["export", "a.bin", "--out"], "--out needs a value"),
             (
+                &["export", "a.bin", "--out", "--other"],
+                "--out needs a value",
+            ),
+            (
                 &["export", "a.bin", "--out", "x", "--out", "y"],
                 "--out is given twice",
             ),
@@ -606,7 +646,32 @@ mod tests {
         );
         let (status, _, _) = run_with(&["train", from, "--out", to, "--id", "other", "--dry-run"]);
         assert_eq!(status, EXIT_OK);
+        // Nor in another case of letter, which Windows takes for the same name.
+        let (status, _, err) =
+            run_with(&["train", from, "--out", to, "--id", "VYVRAEL", "--dry-run"]);
+        assert_eq!(status, EXIT_FAILURE);
+        assert!(err.contains("holds vyvrael-10 already"), "{err}");
         std::fs::remove_dir_all(&dir).unwrap();
+
+        // An output that could not be made is refused before anything else:
+        // a part of its path is a file. One whose parents are missing is fine.
+        let under = records.join("a").join("b");
+        let (status, out, err) =
+            run_with(&["train", from, "--out", under.to_str().unwrap(), "--dry-run"]);
+        assert_eq!(status, EXIT_FAILURE);
+        assert!(out.is_empty());
+        assert_eq!(
+            err,
+            format!(
+                "vyvrael-train train: cannot make {}: {from} is not a directory\n",
+                under.display()
+            )
+        );
+        let deep = dir.join("a").join("b");
+        let (status, _, _) =
+            run_with(&["train", from, "--out", deep.to_str().unwrap(), "--dry-run"]);
+        assert_eq!(status, EXIT_OK);
+        assert!(!dir.exists());
 
         // Records that are not whole, none, a directory, or not there.
         for length in [0, 31, 33] {
@@ -657,6 +722,25 @@ mod tests {
                 "expected one records file and --out DIR",
             ),
             (&["train", "a.bin", "--out"], "--out needs a value"),
+            (
+                &["train", "a.bin", "--out", "--dry-run"],
+                "--out needs a value",
+            ),
+            (
+                &["train", "a.bin", "--out", "d", "--seed", "--dry-run"],
+                "--seed needs a value",
+            ),
+            (
+                &[
+                    "train",
+                    "a.bin",
+                    "--out",
+                    "d",
+                    "--superbatches",
+                    "200000000000",
+                ],
+                "the superbatches 200000000000 are too many: the positions read do not fit",
+            ),
             (
                 &["train", "a.bin", "--out", "d", "--out", "e"],
                 "--out is given twice",
