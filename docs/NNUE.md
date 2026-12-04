@@ -422,7 +422,19 @@ schedule: a second net with another schedule is a new SPRT.
     -1,066 with White's queen missing; +100 for king and pawn against
     king (the hand-crafted evaluation gives +62); +670 for king and
     rook against king (+497).
-  - Not yet done: `bench --net` for its speed, and the SPRT.
+  - Its speed, on 2026-12-05 with the `avx2` build of commit `6a0a6ae`
+    (`vyvrael-dev-6a0a6ae-avx2.exe`, SHA-256
+    `241e6a3a2608319dc331cbe19330ff835168fc0d3345e62822dad2cb6c002a69`)
+    at the default bench depth: `bench --net nets/vyvrael-40.nnue`
+    counts 4,345,701 nodes at 3,332,438, 3,341,562, 3,328,985 and
+    2,721,099 nodes a second in four runs (median of the first three
+    3,332,438; the fourth is an outlier and kept here); the same build
+    without the net counts 5,248,883 nodes, as 0.3.0 does, at
+    4,934,000, 4,934,783 and 4,753,867. So the trained net searches at
+    about 68% of the hand-crafted speed in this build, above the 45%
+    of the stand-in network under "Speed", whose random weights make
+    another tree. The two counts are different trees here too.
+  - Not yet done: the SPRT.
 
 ## Export
 
