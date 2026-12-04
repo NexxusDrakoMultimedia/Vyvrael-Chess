@@ -18,14 +18,14 @@ move (see "Accumulators in the search"). The UCI options `EvalFile`
 (load a net file, `Network::from_file`) and `UseNNUE` (search with it,
 off by default) exist; see [UCI.md](UCI.md). `vyvrael-data datagen`
 makes self-play training data ([DATA.md](DATA.md)); the pilot of
-1,000,000 positions is recorded there, the full run is not made
-yet; `vyvrael-data records` packs such a file for the trainer, and
+1,000,000 positions and the full run of 100,000,000 are recorded
+there; `vyvrael-data records` packs such a file for the trainer, and
 `vyvrael-train train` holds the training configuration (see
 "Training"), and `vyvrael-train export` turns the trainer's quantised
 network into a net file (see "Export"). The GPU build links and a
 one-superbatch trial on the pilot's records trained, exported and
-loaded (see "Training"); the full data and the first net are not made
-yet. There is no trained net, so
+loaded (see "Training"); the full run's records and the first net are
+not made yet. There is no trained net, so
 nothing worth loading. The sections
 below marked "planned" are the plan of record, replaced by exact
 specifications as each part lands. The decisions behind them are in

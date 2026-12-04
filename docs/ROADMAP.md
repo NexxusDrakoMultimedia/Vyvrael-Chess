@@ -1950,8 +1950,9 @@ later"), and tablebases.
   its measured speed sets the full run. Recorded in DATA.md: 1,000,045
   positions from 12,453 games in 200 seconds on 12 threads, about 5,000
   positions a second, so the full run is about five and a half hours.
-- [ ] The full run of 100,000,000 positions; manifest and checksums
-  recorded.
+- [x] The full run of 100,000,000 positions; manifest and checksums
+  recorded. Run by the maintainer on 2026-12-04: 100,000,043 positions
+  from 1,243,855 games, 6,521,658,504 bytes (DATA.md, "Full run").
 
 **Training:**
 
