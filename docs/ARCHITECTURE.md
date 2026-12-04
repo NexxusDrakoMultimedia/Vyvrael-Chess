@@ -1259,8 +1259,9 @@ binary on the engine crate. It reads game collections and builds what
 the engine and its tools use from them; nothing it writes is committed.
 Reading and building use no randomness: every selection is
 deterministic. The self-play games of milestone 9 (`datagen.rs`) draw
-their openings from streams of a fixed seed. Either way the same input
-and arguments give the same output.
+their openings from streams of a fixed seed, and the trainer's records
+(`records.rs`) their order from another. Either way the same input and
+arguments give the same output.
 
 - **Command line** (`cli.rs`): `cli::run(args, input, out, err)` returns
   the exit status, 0, 1 for a command that could not be carried out and
@@ -1412,6 +1413,24 @@ and arguments give the same output.
   A file that is there is not overwritten without `--resume`. The
   threads and the file's name are not in the manifest, since neither
   changes a byte of the file.
+- **Training records** (`records.rs`, `vyvrael-data records`): `convert`
+  reads the data file's lines and `record` packs each into the 32 bytes
+  the trainer reads (the layout of `bulletformat`'s `ChessBoard`; the
+  table is in the module's documentation and in
+  [DATA.md](DATA.md)). A record is from the point of view of the side
+  to move: for Black to move the board is mirrored, the colours are
+  swapped, the score is negated and the result turned round. A line is
+  read strictly (three parts, a FEN the engine reads, a score within
+  32,767 of zero, a result of `1.0`, `0.5` or `0.0`), and one line that
+  is not a record stops the conversion with its number. `shuffle` then
+  puts the records in a Fisher-Yates order drawn from the seed, since
+  the trainer reads its file from front to back and its own shuffle
+  tool is seeded from the clock. All the records are held in memory (32
+  bytes each, 3.2 GB for 100,000,000). The command never overwrites a
+  file and writes a manifest with the input, its bytes, the seed, the
+  count and the FNV-1a 64 checksum of the output. It lives in this
+  crate, not in `vyvrael-train`, so that data can be prepared and
+  tested without the GPU's SDK.
 - **Puzzles** (`puzzles.rs`, `vyvrael-data puzzles`): reads the Lichess
   puzzle CSV, finding its columns (`PuzzleId`, `FEN`, `Moves`, `Rating`,
   `Themes`) by the header's names and reading quoted fields. Each puzzle
@@ -1450,9 +1469,9 @@ All randomness in the engine goes through one module, `rng`. A tool crate
 that needs randomness uses this module through its dependency on the engine
 crate (or mirrors it exactly if that dependency is ever undesirable).
 `vyvrael-data` depends on the engine and uses its `rng` module: what it
-reads and builds from open data uses no randomness, and `datagen` draws
-each game's opening from a stream of its `--seed` (see the table
-below). Tools may take a `--seed` argument, which defaults to
+reads and builds from open data uses no randomness, `datagen` draws
+each game's opening from a stream of its `--seed` and `records` the
+order of its records from another (see the table below). Tools may take a `--seed` argument, which defaults to
 `DEFAULT_SEED`.
 
 - **Algorithm:** SplitMix64 (Steele, Lea and Flood, 2014; the reference
@@ -1526,6 +1545,7 @@ plays; such uses are non-deterministic by default (`Seed` 0), with a fixed
 | Test nets (`eval::nnue::Network::random`, used by the tests of `eval::nnue`, of the search with a network and of the `UseNNUE` and `EvalFile` options) | implemented | No | A generator handed in by the caller; the tests give `rng::test_stream(case)`, stream `2^32 + case` of `DEFAULT_SEED` | The weights only fill a well-formed net for tests of the file format, the accumulator, the output layer, the search's accumulators and the engine's options; no such net is ever played with outside tests and speed measurements. A fixed stream lets one test pin the file's checksum as a golden value. |
 | The bench's stand-in network (`bench::random_net`, used by `vyvrael bench --random-net` and `tests/bench.rs`) | implemented | No | `Rng::stream(DEFAULT_SEED, stream::BENCH_NET)`, stream 3 | It exists to time a network and to compare builds by node count before a trained net exists, so it must be the same on every run and machine. It is never the engine's evaluation: only the `bench` command, asked for it by name, searches with it. |
 | Datagen openings (`vyvrael_data::datagen::opening`: eight random legal plies before each self-play game) | implemented | No | `Rng::stream(seed, 2^48 + game)`, one stream for each game; the seed is `DEFAULT_SEED` unless a run names another | The random moves only make the games differ; the engine then plays at full strength with `Variety` 0. One stream a game makes a game the same whichever thread plays it and in whatever order, so a data file can be made again exactly. |
+| Training shuffle (`vyvrael_data::records::shuffle`: the order of the records in the trainer's file) | implemented | No | `Rng::stream(seed, 2^47)`; the seed is `DEFAULT_SEED` unless `--seed` names another | The trainer reads its file from front to back, so the order decides which positions share a batch. It changes no position, score or result, and a fixed stream makes the file, and so a training run's input, the same every time. A stream of its own keeps the order apart from the games' openings even with the same seed. |
 | Random games for the accumulator tests (`eval::nnue::accumulator` tests) | implemented | No | `rng::test_stream(5)` | Twenty games of random legal moves check that an accumulator carried along a game equals one made from scratch. Tests must give the same result on every run. |
 
 Stream indices of the default seed are registered in `rng::stream` so that
@@ -1541,10 +1561,11 @@ subsystems never share or shift each other's numbers:
 Self-play games take stream `2^48 + n` of the seed for game `n`
 (`vyvrael_data::datagen::GAME_STREAMS`), above the engine's indices here
 and its test fixtures' (from `2^32`), so a game shares its numbers with
-nothing.
+nothing. The order of the training records takes stream `2^47`
+(`vyvrael_data::records::SHUFFLE_STREAM`), between the two.
 
-Planned uses (each gets a real row when it lands): the training shuffle
-and weight initialisation (milestone 9, not strength-affecting).
+Planned uses (each gets a real row when it lands): weight
+initialisation (milestone 9, not strength-affecting).
 
 ## Design decisions
 

@@ -5,8 +5,9 @@
 //! building what the engine and its tools use from them, and (milestone 9)
 //! self-play games for training data. It depends on the engine crate, never
 //! the other way round. Reading and building use no randomness; the
-//! self-play games draw their openings from streams of a fixed seed. Either
-//! way the same input and arguments give the same output.
+//! self-play games draw their openings from streams of a fixed seed, and
+//! the trainer's records their order from another. Either way the same
+//! input and arguments give the same output.
 //!
 //! See `docs/ROADMAP.md`, "Milestone 8: open data tooling", and
 //! `docs/DATA.md`.
@@ -25,3 +26,4 @@ pub mod pgn;
 pub mod polyglot;
 pub mod puzzles;
 pub mod random64;
+pub mod records;
