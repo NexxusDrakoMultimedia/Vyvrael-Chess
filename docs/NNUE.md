@@ -388,7 +388,7 @@ schedule: a second net with another schedule is a new SPRT.
     seconds; no fallback was needed.
   - At run time the SDK's `bin` directory must be on `PATH`, for its
     DLLs; the installer sets `HIP_PATH` and not `PATH`. In PowerShell:
-    `$env:PATH = "$env:HIP_PATHin;$env:PATH"`.
+    `$env:PATH = "$env:HIP_PATH\bin;$env:PATH"`.
   - One superbatch on the pilot's 1,000,045 records (100 passes over
     them, so not a net worth playing) took 87 seconds, about 1,210,000
     positions a second, so the first net's 40 superbatches are about an
