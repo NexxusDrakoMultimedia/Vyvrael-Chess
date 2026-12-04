@@ -1257,8 +1257,10 @@ and option is listed in [UCI.md](UCI.md).
 The tool crate of milestone 8, a library (`vyvrael_data`) and a thin
 binary on the engine crate. It reads game collections and builds what
 the engine and its tools use from them; nothing it writes is committed.
-It uses no randomness: every selection it makes is deterministic, so the
-same input and arguments give the same output.
+Reading and building use no randomness: every selection is
+deterministic. The self-play games of milestone 9 (`datagen.rs`) draw
+their openings from streams of a fixed seed. Either way the same input
+and arguments give the same output.
 
 - **Command line** (`cli.rs`): `cli::run(args, input, out, err)` returns
   the exit status, 0, 1 for a command that could not be carried out and
@@ -1371,6 +1373,20 @@ same input and arguments give the same output.
   counted as too short. More than `--max-positions` (30,000,000) different
   positions is a failure, as `book`'s `--max-entries` is, not a silent
   cut.
+- **Self-play games** (`datagen.rs`, milestone 9): `play_game` plays
+  game `n` of a seed. `opening` makes eight random legal plies from the
+  start position, drawn from the game's own stream (`game_rng`); then
+  the engine plays itself, a new `Search` for each move with the game's
+  history, `Limits::nodes` (5,000) and one transposition table, emptied
+  before the game. `natural_end` ends it by the rules (mate, stalemate,
+  the third occurrence, a hundred plies without progress, too little
+  material) and `Adjudicator` by the scores (a win above 2,500 for four
+  plies running, a draw within 10 of zero for ten plies running from
+  ply 80). An opening the first search scores above 1,000 is dropped.
+  `is_written` is the filter: no position in check, none whose best
+  move captures or promotes, none scored 3,000 or more. `Game::lines`
+  gives `<FEN> | <score> | <result>`, both from White's point of view.
+  A game depends on the seed, its number and the `Settings` only.
 - **Puzzles** (`puzzles.rs`, `vyvrael-data puzzles`): reads the Lichess
   puzzle CSV, finding its columns (`PuzzleId`, `FEN`, `Moves`, `Rating`,
   `Themes`) by the header's names and reading quoted fields. Each puzzle
@@ -1482,6 +1498,7 @@ plays; such uses are non-deterministic by default (`Seed` 0), with a fixed
 | Test fixtures (golden values in `rng` and `zobrist` tests) | implemented | No | `DEFAULT_SEED` and its streams | Tests must give the same result on every run. |
 | Test nets (`eval::nnue::Network::random`, used by the tests of `eval::nnue`, of the search with a network and of the `UseNNUE` and `EvalFile` options) | implemented | No | A generator handed in by the caller; the tests give `rng::test_stream(case)`, stream `2^32 + case` of `DEFAULT_SEED` | The weights only fill a well-formed net for tests of the file format, the accumulator, the output layer, the search's accumulators and the engine's options; no such net is ever played with outside tests and speed measurements. A fixed stream lets one test pin the file's checksum as a golden value. |
 | The bench's stand-in network (`bench::random_net`, used by `vyvrael bench --random-net` and `tests/bench.rs`) | implemented | No | `Rng::stream(DEFAULT_SEED, stream::BENCH_NET)`, stream 3 | It exists to time a network and to compare builds by node count before a trained net exists, so it must be the same on every run and machine. It is never the engine's evaluation: only the `bench` command, asked for it by name, searches with it. |
+| Datagen openings (`vyvrael_data::datagen::opening`: eight random legal plies before each self-play game) | implemented | No | `Rng::stream(seed, 2^48 + game)`, one stream for each game; the seed is `DEFAULT_SEED` unless a run names another | The random moves only make the games differ; the engine then plays at full strength with `Variety` 0. One stream a game makes a game the same whichever thread plays it and in whatever order, so a data file can be made again exactly. |
 | Random games for the accumulator tests (`eval::nnue::accumulator` tests) | implemented | No | `rng::test_stream(5)` | Twenty games of random legal moves check that an accumulator carried along a game equals one made from scratch. Tests must give the same result on every run. |
 
 Stream indices of the default seed are registered in `rng::stream` so that
@@ -1494,8 +1511,13 @@ subsystems never share or shift each other's numbers:
 | 2 | `stream::STRENGTH` | Strength-affecting randomness. Taken from the seed the UCI option `Seed` selects (system entropy, or the seed given), not necessarily the default seed. |
 | 3 | `stream::BENCH_NET` | The weights of the bench's stand-in network (`bench::random_net`) |
 
-Planned uses (each gets a real row when it lands): datagen opening
-randomisation (milestone 9, not strength-affecting; per-game derived seeds).
+Self-play games take stream `2^48 + n` of the seed for game `n`
+(`vyvrael_data::datagen::GAME_STREAMS`), above the engine's indices here
+and its test fixtures' (from `2^32`), so a game shares its numbers with
+nothing.
+
+Planned uses (each gets a real row when it lands): the training shuffle
+and weight initialisation (milestone 9, not strength-affecting).
 
 ## Design decisions
 
