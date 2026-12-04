@@ -1,6 +1,6 @@
 # NNUE
 
-This document will describe Vyvræl's neural evaluation: architecture, input
+This document describes Vyvræl's neural evaluation: architecture, input
 features, quantisation, file format, training recipe and how to reproduce a
 net. It is updated in the same commit as any network-related change.
 
@@ -329,19 +329,18 @@ weights for tests and speed measurements. It plays nonsense.
 
 ## Trainer route
 
-Read from the official pages on 2026-12-04. `bullet_lib` is added and
-builds with no GPU feature; the `rocm` build has not been made, so
-everything here about the GPU build is still to be shown on the Windows
-workstation.
+Read from the official pages on 2026-12-04, before the first GPU build.
+`bullet_lib` is added and builds with no GPU feature; the `rocm` build
+has since been made on the Windows workstation with HIP SDK 7.2 and
+trained the first net (see "Training"). What follows is the route as it
+was worked out, with what the build showed noted where it differs.
 
 - **The card is on AMD's list.** The HIP SDK for Windows 7.2.0 lists the
   Radeon RX 9060 XT as supported for the runtime and the SDK, with the
   LLVM target `gfx1200`, on Windows 11 only
   (<https://rocm.docs.amd.com/projects/install-on-windows/en/latest/reference/system-requirements.html>).
   So the route is bullet's `rocm` feature. Those pages are marked as
-  legacy documentation; which SDK release is current, its size and its
-  licence text are read from AMD's download page before it is fetched,
-  with the maintainer's yes.
+  legacy documentation; the SDK installed is 7.2 (see "Training").
 - **What bullet needs** (its `docs/2-getting-started.md`): the HIP SDK
   installed, `HIP_PATH` set to its folder (the one holding `bin`, `lib`
   and `include`) and probably `GCN_ARCH_NAME`, as `hipinfo` reports it.
@@ -548,7 +547,7 @@ is git-ignored and not in a fresh clone; in PowerShell:
   input and its size, the width, the output and its size, and the
   payload's FNV-1a 64 checksum (the one in the header), for the net's
   manifest.
-- `tests/export.rs` holds the proof that the two sides agree: the
+- `tools/vyvrael-train/tests/export.rs` holds the proof that the two sides agree: the
   engine's score on an exported net equals the trainer's documented
   inference on the raw file, with the trainer's own feature indices.
 

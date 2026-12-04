@@ -9,6 +9,9 @@ and ratings" in [TESTING.md](../TESTING.md)).
 Rows are appended by `scripts/record_sprt.py` from a run's notes and log,
 never typed: `python scripts/record_sprt.py <run>.notes.txt --change
 "<what was tested>"` (see "Recording an SPRT result" in TESTING.md).
+One exception: in the row of run `63e0b41589cb` the user name in the
+`EvalFile` path is replaced by `<user>`; nothing else in the row was
+changed by hand.
 
 How to read a row:
 

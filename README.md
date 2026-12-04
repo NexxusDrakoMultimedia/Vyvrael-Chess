@@ -46,7 +46,7 @@ accepted by an SPRT; together they scored +218 ± 43 Elo against the
 search before them at 10+0.1, again a comparison of two builds and not
 a rating.
 
-Milestone 9 (the neural evaluation) is in progress and not in a release
+Milestone 9 (the neural evaluation) is done and not in a release
 yet: the version is still 0.3.0. The first network, `vyvrael-40`, was
 trained on 100,000,043 positions from the engine's own games. It is now
 compiled into the engine, and the search evaluates with it by default

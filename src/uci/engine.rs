@@ -206,7 +206,8 @@ impl Engine {
     /// Acts on `EvalFile` after an option was set, given its value
     /// `before` it.
     ///
-    /// A new `EvalFile` is loaded at once: if it cannot be, the reason is
+    /// An `EvalFile` other than the one `before` is loaded at once (the
+    /// same value again reads nothing): if it cannot be, the reason is
     /// said, the option gets its old value back and the network in use
     /// before stays. An empty `EvalFile` drops the file's network, and
     /// the network that comes with the engine is in use again.
@@ -2809,8 +2810,9 @@ mod tests {
         assert!(expected.contains(&"info string network: 128 hidden units".to_owned()));
     }
 
-    /// With a network loaded, used or not, `eval` adds the network's
-    /// three lines; without one it sends the seven it always did.
+    /// With a file's network loaded, used or not, `eval` adds that
+    /// network's three lines; without a file, those of the network that
+    /// comes with the engine.
     #[test]
     fn eval_adds_the_loaded_networks_score() {
         let (net, file) = net_file("engine-eval", 0);

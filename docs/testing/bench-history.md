@@ -5,8 +5,9 @@ and the speed of perft. The node count is a fingerprint of what the search
 and the evaluation do and must be the same on every run of a build; a
 change of it is a search change or an evaluation change. From the row of
 2026-12-05 on it is the count with the embedded network, which `bench`
-uses by default; rows before that, and `bench --hand-crafted`, count with
-the hand-crafted evaluation. Speeds are for comparing builds measured the
+uses by default; rows before that count with the hand-crafted evaluation, as
+`bench --hand-crafted` still does, except the two rows of 2026-12-04 for
+`bench 6 --random-net 128`, which give the stand-in network's own count. Speeds are for comparing builds measured the
 same way on the same machine, nothing else. See "Bench" in
 [TESTING.md](../TESTING.md).
 

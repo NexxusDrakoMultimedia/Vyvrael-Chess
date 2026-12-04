@@ -16,7 +16,7 @@
 /match-output/
 *.match.log
 
-# Large third-party artefacts: never committed (see docs/DATA.md)
+# Large artefacts, third-party or made here: never committed (see docs/DATA.md)
 /data/
 /nets/
 /checkpoints/

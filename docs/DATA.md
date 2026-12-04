@@ -9,7 +9,7 @@ where it lives locally.
 - Large third-party artefacts are **never committed**. They live in the
   git-ignored directories `/data/`, `/nets/`, `/books/` (opening books) and
   `/tablebases/`, or outside the repository: the matches' opening file goes
-  under the installer's prefix (see its entry below). Git also ignores every `*.pgn`, `*.zst` and `*.epd` file (games, archives, and position files such as opening sets and test suites), and the `*.manifest.txt` files `vyvrael-data` writes beside its outputs.
+  under the installer's prefix (see its entry below). Git also ignores every `*.pgn`, `*.zst` and `*.epd` file (games, archives, and position files such as opening sets and test suites), and the `*.manifest.txt` files `vyvrael-data` writes beside its outputs. It also ignores `/checkpoints/`, where `vyvrael-train` writes its checkpoints: made here, large, never committed (see [NNUE.md](NNUE.md)).
 - One network is committed: the accepted net `vyvrael-40`, made here
   and 197,422 bytes long, at `src/eval/nnue/vyvrael-40.nnue`, from where
   it is compiled into the engine. Its manifest is committed too, as
@@ -35,7 +35,7 @@ where it lives locally.
 | Checksum | SHA-256 of the unpacked `.epd`, as recorded for Ladder Baseline 2: `7a7f6470615a69c6cf23d565417701d38732876f480af90d67b42abade35644a` (see [ladder-Baseline-2.md](testing/ladder-Baseline-2.md)). SHA-256 of the zip at the pinned commit (42,877,788 bytes, one member, the `.epd` of 174,889,110 bytes): `4e298f11e8acfa106babe02968f2e61582145e7874c59284690b20b9650e0e07`; its `.epd` has the SHA-256 above, so it is the file of the baselines. Git's own identifier of the zip in that repository is `e439636101786177ece850d3607356891c1cc2cd` (a blob id, not a SHA-256), the same at the pinned commit |
 | Local path | Outside the repository; its location is the setting `OPENINGS` in `scripts/local.env`. The installer puts it at `<prefix>/openings/UHO_Lichess_4852_v1.epd` and prints that line. It is never committed |
 | Processing | None. The match scripts pass it to `cutechess-cli` as `-openings file=... format=epd order=random`, and add `-srand <seed>` when given a seed (`--seed` in `match.sh`, `-Seed` in `match.ps1`), which fixes that random order |
-| Used for | The openings of every match, as one of the match scripts' fixed settings (see [TESTING.md](TESTING.md)): Ladder Baselines 1 and 2, the results of 0.1.0-alpha.1, 0.1.0-alpha.2 and 0.1.0, and the calibration of `UCI_Elo` and its check |
+| Used for | The openings of every match, as one of the match scripts' fixed settings (see [TESTING.md](TESTING.md)): Ladder Baselines 1, 2 and 3, the results of 0.1.0-alpha.1, 0.1.0-alpha.2, 0.1.0, 0.2.0 and 0.3.0, and the calibrations of `UCI_Elo` |
 
 ### Lichess standard rated games, October 2026
 

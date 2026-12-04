@@ -84,9 +84,11 @@ pub struct Options {
     /// `EvalFile` names, or the one that comes with the engine). Off, the
     /// hand-crafted evaluation is used.
     pub use_nnue: bool,
-    /// `EvalFile`: the path of the net file to load, or empty for none.
-    /// The engine loads the file when the option is set and puts the old
-    /// value back if it cannot.
+    /// `EvalFile`: the path of the net file to load, or empty for no file:
+    /// the network that comes with the engine is then the one in use.
+    /// The engine loads the file when the option is set to a new value
+    /// and puts the old value back if it cannot; setting the value it
+    /// already has reads nothing.
     pub eval_file: String,
 }
 

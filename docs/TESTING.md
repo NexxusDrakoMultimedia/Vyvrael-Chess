@@ -151,11 +151,15 @@ for the network in use, whether `UseNNUE` is on or off.
 
 A fixed-depth search uses no clock and no randomness, so everything it
 reports is determined by the code. `tests/search_pins.rs` records the score,
-node count and principal variation for seven positions.
+node count and principal variation for seven positions, searched with the
+hand-crafted evaluation (as with `UseNNUE` off), so a new network does not
+move them; the network's search is pinned by the bench counts in
+`tests/bench.rs` and by the embedded net's recorded scores in
+`src/eval/nnue/embedded.rs`.
 
 These numbers were **recorded from this implementation**; they are not an
 independent reference the way perft counts are. What they give is change
-detection: an edit to move generation order, to the evaluation or to the
+detection: an edit to move generation order, to the hand-crafted evaluation or to the
 search that alters behaviour at fixed depth fails this test, including edits
 that were not meant to alter anything.
 
@@ -570,7 +574,7 @@ with `python3 -m unittest discover -s scripts/tests`.
 | `tests/parser_fuzz.rs` | The four parsers behind the UCI loop, and the FEN repair mode, called directly with generated text from the default seed, no engine in the way. Commands (30,000 lines of noise, damaged real commands and numbers in the wrong place): no panic, the same reading twice, only white space is empty, an unknown line is echoed whole, and all three of unknown, malformed and understood come up. FENs (30,000, damaged by up to three bytes or pure noise): what is accepted is consistent, writes itself as a FEN that reads back as the same position, and every legal move can be played; thousands are accepted and more than ten thousand refused. Move text (6,000 per position on seven positions): the answer is a legal move of the position or none. Option values (30,000, set one after another): a refusal changes nothing and is one line, and every value stays in its declared range. The FEN repair mode (30,000: noise, damage, and one in ten with random castling rights and en passant squares on a real board): what strict parsing accepts it gives back unchanged with no repairs; what only it accepts was refused for a castling right or an en passant square, is consistent, reads back the same through strict parsing and needs no second repair; what it refuses strict parsing refuses too; more than a thousand are repaired. |
 | `tools/vyvrael-data/tests/pgn_fuzz.rs` | The PGN reader fed games generated from the default seed. 2,000 random legal games of up to 119 plies, written as Lichess writes them (tags with escaped quotes, numbered SAN moves from `to_san`, clock comments, annotation glyphs, variations over two lines, moves numbered again for Black), read back in order as exactly the moves played. 400 files of five such games, each damaged by up to eleven bytes changed, removed or inserted: the reader never panics, always reaches the end, and more than a thousand games still read whole while more than 400 are refused (1,311 and 703 at the default seed). |
 | `tests/bench.rs` | The node count of `vyvrael bench` at its default depth, pinned (4,345,701 at depth 9 over forty positions, with the network that comes with the engine), and that of the quick bench (16,317 at depth 4 over the seven positions of the bench before queued task 2); see "Bench". The same two with the hand-crafted evaluation are pinned beside them (`the_hand_crafted_node_counts_are_pinned`: 5,248,883 and 22,887, the counts of both benches until 2026-12-05 and still what the search does with `UseNNUE` off). The quick bench searched with the stand-in network of 16 hidden units is pinned too (158,568 nodes, twice in a row): the count every machine and build must give. |
-| `tests/search_pins.rs` | The score, total node count and principal variation of fixed-depth searches on seven positions (the six perft positions and one queen-against-pawns ending), and that searching twice gives the same result. See "Pinned search results" above. |
+| `tests/search_pins.rs` | The score, total node count and principal variation of fixed-depth searches with the hand-crafted evaluation on seven positions (the six perft positions and one queen-against-pawns ending), and that searching twice gives the same result. See "Pinned search results" above. |
 | `tests/consistency.rs` | Walks the legal move tree of nine positions (the perft reference positions and two with en passant at the root) three or four plies deep, more than 300,000 positions. At every node: `is_consistent()` (views agree, stored hash equals a recompute, the kept en passant file equals what the hashing rule gives); the FEN parses back to an identical position; the side to move cannot capture the king; legal moves are a subset of pseudo-legal moves; each move's notation parses back to the same move; a capture is reported exactly when the move is a capture; the en passant square changes the hash exactly when an en passant capture is legal; unmaking restores the previous position exactly. |
 | `tests/board_games.rs` | Two complete games played from the start position in UCI notation: the Opera Game (Morphy, Paris 1858; 33 plies, queenside castling) and a constructed 20-ply game covering en passant, capturing promotions to queen and knight, a rook captured on its home square and kingside castling by both sides. After every ply the position must be consistent, its hash must equal a from-scratch recompute, and its FEN must parse back to an identical position. Seven checkpoint FENs, including both final positions, are compared exactly. Then every move is unmade and each earlier position must be restored exactly. |
 
@@ -1824,8 +1828,8 @@ and the calibration's):
 (2026-12-05). The numbers of `UCI_Elo` (730 to 1690) were measured with
 the hand-crafted evaluation of 0.3.0 (see "Calibration of `UCI_Elo`
 (0.3.0, 2026-12-02)"). The engine now evaluates with the network unless
-`UseNNUE` is off, so limited-strength play is not calibrated: it plays
-above the number set. It is to be calibrated again while 0.4.0 is
+`UseNNUE` is off, so limited-strength play is not calibrated: it is
+expected, not measured, to play above the number set. It is to be calibrated again while 0.4.0 is
 prepared, the maintainer running the matches (known issue KI-8 in
 [ROADMAP.md](ROADMAP.md)). The full-strength rating measured for 0.3.0
 likewise applies to 0.3.0 only. No release has the network yet.

@@ -85,7 +85,8 @@ pgn-check reads every game, plays each out (to N plies with --max-ply) and
 prints how many there were, how many were skipped, filtered out or could
 not be played out, each by reason, and how many were played out.
 
-datagen plays the engine against itself and writes one line for each
+datagen plays the engine against itself, with the hand-crafted evaluation
+whatever network the engine comes with, and writes one line for each
 position it keeps, `FEN | score | result`, the score in centipawns and the
 result (1.0, 0.5, 0.0) from White's point of view. A game starts with 8
 random legal plies drawn from --seed (0x31031996; decimal, or hexadecimal

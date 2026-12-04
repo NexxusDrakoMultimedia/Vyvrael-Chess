@@ -37,7 +37,8 @@ pub mod stream {
     /// `Seed` says so.
     pub const STRENGTH: u64 = 2;
     /// The weights of the bench's stand-in network (`bench::random_net`),
-    /// which exists to time a network before a trained one does.
+    /// which exists to time a network of any width and to compare the
+    /// integer arithmetic of two builds by their node counts.
     pub const BENCH_NET: u64 = 3;
 }
 

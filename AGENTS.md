@@ -31,7 +31,9 @@ Layout:
 - `tests/`: integration tests that use only the public API.
 - `tools/vyvrael-data`: open data tooling (milestone 8), a library and CLI
   on the engine crate: PGN reading (`pgn.rs`, `games.rs`), Lichess filters,
-  Polyglot keys and books, opening EPDs, the puzzle suite, manifests.
+  Polyglot keys and books, opening EPDs, the puzzle suite, manifests; since
+  milestone 9 also self-play training data (`datagen.rs`, `datafile.rs`)
+  and the trainer's records (`records.rs`).
 - `tools/vyvrael-train`: NNUE training (milestone 9), a library and CLI
   on the trainer `bullet_lib`, the workspace's only third-party
   dependency, and on the engine crate: the training configuration
@@ -43,7 +45,8 @@ Layout:
 - `docs/`: architecture, UCI, testing, roadmap, releasing, dependencies,
   data, NNUE, Lichess and the bot's build history. `docs/prompts/` holds the
   default agent prompts (run through `.claude/skills/`), `docs/testing/` the
-  measured results and `docs/releases/` the release notes.
+  measured results, `docs/nets/` the manifests of the trained networks and
+  `docs/releases/` the release notes.
 
 ## Commands
 
