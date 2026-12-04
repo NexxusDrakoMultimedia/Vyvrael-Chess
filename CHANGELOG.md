@@ -37,6 +37,11 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   manifest that holds its settings, counts and checksum, and an
   interrupted or shorter run is carried on with `--resume`. A file that
   is there is never overwritten.
+- `vyvrael-data records` turns that file into the 32-byte records the
+  trainer reads, each from the point of view of the side to move, in a
+  random order drawn from a seed, so the same lines and seed give the
+  same file. A line it cannot read stops it, with the line's number, and
+  a file that is there is never overwritten.
 
 ### Changed
 

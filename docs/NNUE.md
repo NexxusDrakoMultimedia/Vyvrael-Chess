@@ -19,7 +19,7 @@ move (see "Accumulators in the search"). The UCI options `EvalFile`
 off by default) exist; see [UCI.md](UCI.md). `vyvrael-data datagen`
 makes self-play training data ([DATA.md](DATA.md)); the pilot of
 1,000,000 positions is recorded there, the full run is not made
-yet. There is no trainer code and no trained net yet, so
+yet; `vyvrael-data records` packs such a file for the trainer. There is no trainer code and no trained net yet, so
 nothing worth loading. The sections
 below marked "planned" are the plan of record, replaced by exact
 specifications as each part lands. The decisions behind them are in
@@ -292,8 +292,9 @@ the Windows workstation.
   themselves from the clock, with no option, so they are not used. The
   text lines are converted to bullet's 32-byte records
   (`bulletformat::ChessBoard`, relative to the side to move) and
-  shuffled by our own tool from a seed. bullet reads the file in order,
-  without shuffling.
+  shuffled by our own tool from a seed: `vyvrael-data records`
+  ([DATA.md](DATA.md), "Training records"). bullet reads the file in
+  order, without shuffling.
 - **Settings read from bullet's `examples/simple.rs`:** `Chess768`
   inputs, both perspectives through one hidden layer, SCReLU, the side
   to move's half first, `QA` 255, `QB` 64, scale 400, AdamW. The target

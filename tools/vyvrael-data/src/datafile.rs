@@ -34,7 +34,7 @@ use crate::manifest::{Manifest, path_for};
 pub const CHECKPOINT_GAMES: u64 = 256;
 
 /// The offset basis of FNV-1a, 64 bits: the fingerprint of no bytes.
-const FNV_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+pub const FNV_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
 
 /// FNV-1a, 64 bits, carried on from `hash` over `bytes`.
 #[must_use]

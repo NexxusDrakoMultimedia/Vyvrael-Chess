@@ -1951,8 +1951,14 @@ later"), and tablebases.
   shuffle is seeded from the clock, so the shuffle is ours.
 - [ ] `chore(train)`: add `bullet_lib` at a pinned commit, its licence
   and those of what it brings recorded (one dependency per commit).
-- [ ] `feat(train)`: conversion of the text data to the trainer's
-  format and a seeded shuffle. The randomness table.
+- [x] `feat(data)`: conversion of the text data to the trainer's
+  format and a seeded shuffle (`vyvrael-data records`, `records.rs`).
+  The randomness table. In the data tool and not the training tool, so
+  that it builds and is tested without the GPU's SDK. The records are
+  checked against the documented layout by hand-worked bytes, by
+  reading them back and by mirrored positions; a check against
+  `bulletformat`'s own reader waits for the commit that adds
+  `bullet_lib`.
 - [ ] `feat(train)`: the training configuration (architecture, target,
   schedule, seeds) and the export to our net file format.
 - [ ] `docs(nnue)`: the manifest format and "Reproducing a net", with

@@ -216,6 +216,55 @@ about five and a half hours and 6.5 GB, on the same machine and thread
 count. The pilot's file is the beginning of the full run's, so
 `--resume` with `--positions 100000000` carries it on.
 
+## Training records (`vyvrael-data records`)
+
+Made from the self-play file above, nothing fetched: each line packed
+into the 32 bytes the trainer reads, in a seeded random order.
+
+```sh
+cargo run --release -p vyvrael-data -- records data/FILE.txt --out data/FILE.bin [--seed N] [--no-shuffle]
+```
+
+- **A record** is one position from the point of view of the side to
+  move, the layout of `bulletformat`'s `ChessBoard` (MIT), numbers
+  little-endian. For Black to move the board is mirrored top to bottom
+  (every square index XOR 56), the colours are swapped, the score is
+  negated and the result turned round.
+
+  | Bytes | Field |
+  | --- | --- |
+  | 0 to 7 | the occupied squares, one bit a square (a1 = bit 0, h8 = bit 63) |
+  | 8 to 23 | the pieces in the order of their squares, four bits each, the first of a pair in the low half of its byte: the kind (pawn 0, knight 1, bishop 2, rook 3, queen 4, king 5), plus 8 for a piece of the side not to move; unused halves are 0 |
+  | 24, 25 | the score in centipawns, signed |
+  | 26 | the result: 2 a win, 1 a draw, 0 a loss |
+  | 27 | the square of the king of the side to move |
+  | 28 | the square of the other king, XOR 56 |
+  | 29 to 31 | zero |
+
+- **Strict reading:** a line must be `<FEN> | <score> | <result>` with
+  a FEN the engine reads, a score within 32,767 of zero and a result of
+  `1.0`, `0.5` or `0.0`. One line that is not stops the command with
+  the line's number; no line is skipped, and no file is left.
+- **The order** is a Fisher-Yates shuffle drawn from stream `2^47` of
+  `--seed` (`0x31031996` unless given, in decimal or in hexadecimal
+  with `0x`), so the same lines and seed give the same file.
+  `--no-shuffle` keeps the order read. The trainer reads the file from
+  front to back without shuffling, which is why it is shuffled here.
+- **Memory:** every record is held at once, 32 bytes each: 3.2 GB for
+  100,000,000 positions.
+- **The manifest** (`FILE.bin.manifest.txt`, also printed) holds the
+  input and its bytes, whether and from which seed the records were
+  shuffled, their count, the output and its bytes, and `fnv1a64`, the
+  FNV-1a 64 checksum of the output.
+- **No overwriting:** if the output or its manifest is there, the
+  command stops before reading anything.
+
+The pilot's file, converted on 2026-12-04 with the default seed as a
+trial of the command (about one second): `data/selfplay-0x31031996.bin`,
+1,000,045 records, 32,001,440 bytes, `fnv1a64: 0043285a742bd2e9`,
+SHA-256 `590b518d08d63ac5f57956957d0cf68afe4d10f73d0631996c3bfde0f8915664`. Converted with `--no-shuffle` as well, it held
+the same records in another order.
+
 ## Entry template
 
 ### *Name*

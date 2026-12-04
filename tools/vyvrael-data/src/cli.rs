@@ -11,12 +11,13 @@ use vyvrael::movegen::to_san;
 use crate::args::{self, FILTER_FLAGS, FILTER_SWITCH, Parsed};
 use crate::book::{BookError, BookOptions, build};
 use crate::check::check;
-use crate::datafile::{CHECKPOINT_GAMES, How, Run, generate};
+use crate::datafile::{CHECKPOINT_GAMES, FNV_BASIS, How, Run, fnv1a, generate};
 use crate::datagen::{NODES, Settings};
 use crate::manifest::{Counting, Manifest, path_for};
 use crate::openings::extract;
 use crate::polyglot::{decode_move, entries_for, read_book, write_book};
 use crate::puzzles::{self, PuzzleFilter};
+use crate::records::{self, RECORD_BYTES};
 
 /// What `vyvrael-data help` prints.
 pub const USAGE: &str = "\
@@ -41,6 +42,9 @@ Usage:
   vyvrael-data datagen --out FILE --positions N [--threads N] [--seed N]
                    [--nodes N] [--hash MB] [--resume]
                                            self-play positions for training
+  vyvrael-data records <txt|-> --out FILE.bin [--seed N] [--no-shuffle]
+                                           datagen's lines as the trainer's
+                                           records, in a seeded random order
   vyvrael-data help                        show this text
 
 filter (book and openings always filter the games, with these defaults;
@@ -94,6 +98,14 @@ interrupted, or one that is to be made longer, is carried on with --resume.
 A file that is there is never overwritten. Progress goes to standard
 error, the final manifest to standard output.
 
+records reads datagen's lines and writes each as a 32-byte record for the
+trainer, from the point of view of the side to move, in a random order
+drawn from --seed (0x31031996), or with --no-shuffle in the order read. One
+line that is not `FEN | score | result` stops it, with the line's number;
+no line is skipped. All the records are held in memory, 32 bytes each. A
+file that is there is never overwritten. A manifest is written beside the
+file and printed.
+
 Open data tooling for Vyvrael. Input is read from a file or, given as -,
 from standard input, so that compressed files can be piped in:
   zstd -dc FILE.pgn.zst | vyvrael-data <command> - ...
@@ -145,6 +157,7 @@ pub fn run(
         Some("openings") => run_openings(&args[1..], input, out, err),
         Some("puzzles") => run_puzzles(&args[1..], input, out, err),
         Some("datagen") => run_datagen(&args[1..], out, err),
+        Some("records") => run_records(&args[1..], input, out, err),
         Some(other) => {
             writeln!(err, "vyvrael-data: unknown command `{other}`")?;
             write!(err, "{USAGE}")?;
@@ -725,6 +738,140 @@ fn run_datagen(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io:
     }
 }
 
+fn run_records(
+    args: &[String],
+    input: &mut dyn BufRead,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> io::Result<u8> {
+    let parsed = match Parsed::read(args, &["--out", "--seed"], &["--no-shuffle"]) {
+        Ok(parsed) => parsed,
+        Err(problem) => return usage(err, "records", &problem),
+    };
+    let ([path], Some(out_path)) = (parsed.positional.as_slice(), parsed.value("--out")) else {
+        return usage(
+            err,
+            "records",
+            "expected one file of datagen's lines (or -) and --out FILE.bin",
+        );
+    };
+    let shuffled = !parsed.switch("--no-shuffle");
+    let seed = match parsed.value("--seed").map(parse_seed).transpose() {
+        Ok(Some(_)) if !shuffled => {
+            return usage(err, "records", "--seed has no use with --no-shuffle");
+        }
+        Ok(seed) => seed.unwrap_or(vyvrael::rng::DEFAULT_SEED),
+        Err(problem) => return usage(err, "records", &problem),
+    };
+    let out_file = std::path::Path::new(out_path);
+    let beside = path_for(out_file);
+    // Refused before anything is read: neither file is ever overwritten.
+    if let Some(there) = [out_file, beside.as_path()]
+        .into_iter()
+        .find(|file| file.exists())
+    {
+        writeln!(
+            err,
+            "vyvrael-data records: {} is there already; it is not overwritten",
+            there.display()
+        )?;
+        return Ok(EXIT_FAILURE);
+    }
+    let mut reader = match args::open(path, input) {
+        Ok(reader) => Counting::new(reader),
+        Err(problem) => {
+            writeln!(err, "vyvrael-data records: cannot read {path}: {problem}")?;
+            return Ok(EXIT_FAILURE);
+        }
+    };
+    let mut packed = match records::convert(&mut reader) {
+        Ok(packed) => packed,
+        Err(problem) => {
+            writeln!(err, "vyvrael-data records: {path}: {problem}")?;
+            return Ok(EXIT_FAILURE);
+        }
+    };
+    if packed.is_empty() {
+        writeln!(err, "vyvrael-data records: {path} has no line")?;
+        return Ok(EXIT_FAILURE);
+    }
+    if shuffled {
+        records::shuffle(&mut packed, seed);
+    }
+    let mut manifest = Manifest::new("records", args);
+    manifest.set("input", path);
+    manifest.set("input bytes", reader.count());
+    manifest.set("shuffled", if shuffled { "yes" } else { "no" });
+    manifest.set(
+        "seed",
+        if shuffled {
+            format!("{seed:#010x}")
+        } else {
+            "none".to_owned()
+        },
+    );
+    manifest.set("records written", packed.len());
+    manifest.set("output", out_path);
+    manifest.set("output bytes", packed.len() * RECORD_BYTES);
+    let fingerprint = packed
+        .iter()
+        .fold(FNV_BASIS, |hash, record| fnv1a(hash, record));
+    manifest.set("fnv1a64", format!("{fingerprint:016x}"));
+    if let Err((file, problem)) = write_records(out_file, &beside, &packed, &manifest) {
+        writeln!(
+            err,
+            "vyvrael-data records: cannot write {}: {problem}",
+            file.display()
+        )?;
+        return Ok(EXIT_FAILURE);
+    }
+    manifest.write(out)?;
+    Ok(EXIT_OK)
+}
+
+/// Writes `packed` to the new file `out_file` and `manifest` to the new
+/// file `beside`. Neither is written over a file that is there, and when
+/// either cannot be written no file this call made is left behind.
+///
+/// # Errors
+///
+/// The file that could not be written, and why.
+fn write_records(
+    out_file: &std::path::Path,
+    beside: &std::path::Path,
+    packed: &[records::Record],
+    manifest: &Manifest,
+) -> Result<(), (std::path::PathBuf, io::Error)> {
+    let new = |path: &std::path::Path| {
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+    };
+    // A file that was there (it appeared since the command's own check) is
+    // not this call's to remove; one this call made is.
+    let failed = |path: &std::path::Path, made: &[&std::path::Path], problem: io::Error| {
+        for file in made {
+            let _ = std::fs::remove_file(file);
+        }
+        (path.to_owned(), problem)
+    };
+    let file = new(out_file).map_err(|problem| failed(out_file, &[], problem))?;
+    (|| {
+        let mut file = io::BufWriter::with_capacity(1 << 20, file);
+        for record in packed {
+            file.write_all(record)?;
+        }
+        file.into_inner()?.sync_all()
+    })()
+    .map_err(|problem| failed(out_file, &[out_file], problem))?;
+    let mut file = new(beside).map_err(|problem| failed(beside, &[out_file], problem))?;
+    manifest
+        .write(&mut file)
+        .and_then(|()| file.sync_all())
+        .map_err(|problem| failed(beside, &[out_file, beside], problem))
+}
+
 fn run_probe(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
     let Some((path, fen)) = args.split_first() else {
         return usage(
@@ -1244,6 +1391,225 @@ mod tests {
         assert!(err.starts_with("vyvrael-data datagen: cannot resume: the file was made with"));
         std::fs::remove_file(&path).unwrap();
         std::fs::remove_file(&beside).unwrap();
+    }
+
+    /// Datagen's lines made into records from the command line: the file,
+    /// its manifest, the seeded order, the order read, and no overwriting.
+    #[test]
+    fn records_writes_a_file_and_its_manifest() {
+        let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+        let lines: Vec<String> = (0..50)
+            .map(|number| format!("{start} | {number} | 0.5"))
+            .collect();
+        let text = lines.join("\n") + "\n";
+        let path =
+            std::env::temp_dir().join(format!("vyvrael-data-{}-records.bin", std::process::id()));
+        let beside = path_for(&path);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(&beside);
+        let file = path.to_str().unwrap();
+        let scores = |bytes: &[u8]| -> Vec<i16> {
+            assert_eq!(bytes.len() % RECORD_BYTES, 0);
+            bytes
+                .chunks(RECORD_BYTES)
+                .map(|record| i16::from_le_bytes([record[24], record[25]]))
+                .collect()
+        };
+
+        let (status, out, err) = run_with(&["records", "-", "--out", file], &text);
+        assert_eq!(status, EXIT_OK, "{err}");
+        assert!(err.is_empty());
+        assert_eq!(out, std::fs::read_to_string(&beside).unwrap());
+        let bytes = std::fs::read(&path).unwrap();
+        let mut expected: Vec<records::Record> = lines
+            .iter()
+            .map(|line| records::parse_line(line).unwrap())
+            .collect();
+        records::shuffle(&mut expected, vyvrael::rng::DEFAULT_SEED);
+        assert_eq!(bytes, expected.concat());
+        assert_ne!(scores(&bytes), (0..50).collect::<Vec<i16>>());
+        let fingerprint = fnv1a(FNV_BASIS, &bytes);
+        for line in [
+            "command: records\n".to_owned(),
+            format!("arguments: - --out {file}\n"),
+            "input: -\n".to_owned(),
+            format!("input bytes: {}\n", text.len()),
+            "shuffled: yes\n".to_owned(),
+            "seed: 0x31031996\n".to_owned(),
+            "records written: 50\n".to_owned(),
+            format!("output: {file}\n"),
+            "output bytes: 1600\n".to_owned(),
+            format!("fnv1a64: {fingerprint:016x}\n"),
+        ] {
+            assert!(out.contains(&line), "{line}: {out}");
+        }
+
+        // The same command again touches neither file, nor does one for
+        // which only the manifest is there.
+        let (status, out, err) = run_with(&["records", "-", "--out", file, "--no-shuffle"], &text);
+        assert_eq!(status, EXIT_FAILURE);
+        assert!(out.is_empty());
+        assert_eq!(
+            err,
+            format!("vyvrael-data records: {file} is there already; it is not overwritten\n")
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        std::fs::remove_file(&path).unwrap();
+        let (status, _, err) = run_with(&["records", "-", "--out", file], &text);
+        assert_eq!(status, EXIT_FAILURE);
+        assert!(err.contains(".manifest.txt is there already"), "{err}");
+        assert!(!path.exists());
+        std::fs::remove_file(&beside).unwrap();
+
+        // Another seed is another order; decimal and hexadecimal agree.
+        let (status, _, err) = run_with(&["records", "-", "--out", file, "--seed", "0x10"], &text);
+        assert_eq!(status, EXIT_OK, "{err}");
+        let other = std::fs::read(&path).unwrap();
+        assert_ne!(other, bytes);
+        std::fs::remove_file(&path).unwrap();
+        std::fs::remove_file(&beside).unwrap();
+        let (status, out, _) = run_with(&["records", "-", "--out", file, "--seed", "16"], &text);
+        assert_eq!(status, EXIT_OK);
+        assert!(out.contains("seed: 0x00000010\n"), "{out}");
+        assert_eq!(std::fs::read(&path).unwrap(), other);
+        std::fs::remove_file(&path).unwrap();
+        std::fs::remove_file(&beside).unwrap();
+
+        // Without the shuffle the records are in the order read, from a
+        // file this time.
+        let input = std::env::temp_dir().join(format!(
+            "vyvrael-data-{}-records-input.txt",
+            std::process::id()
+        ));
+        std::fs::write(&input, &text).unwrap();
+        let name = input.to_str().unwrap();
+        let (status, out, err) = run_with(&["records", name, "--no-shuffle", "--out", file], "");
+        assert_eq!(status, EXIT_OK, "{err}");
+        assert!(out.contains("shuffled: no\nseed: none\n"), "{out}");
+        assert!(out.contains(&format!("input: {name}\n")), "{out}");
+        assert_eq!(
+            scores(&std::fs::read(&path).unwrap()),
+            (0..50).collect::<Vec<i16>>()
+        );
+        std::fs::remove_file(&path).unwrap();
+        std::fs::remove_file(&beside).unwrap();
+        std::fs::remove_file(&input).unwrap();
+    }
+
+    /// Neither file is written over one that is there, and a manifest
+    /// that cannot be written takes the records file with it, so that the
+    /// command can be run again.
+    #[test]
+    fn records_leaves_no_file_without_its_manifest() {
+        let dir = std::env::temp_dir();
+        let name = |end: &str| dir.join(format!("vyvrael-data-{}-{end}", std::process::id()));
+        let (out_file, beside) = (name("write.bin"), name("write.bin.manifest.txt"));
+        let _ = std::fs::remove_file(&out_file);
+        let _ = std::fs::remove_file(&beside);
+        let packed = [[7u8; RECORD_BYTES], [9u8; RECORD_BYTES]];
+        let manifest = Manifest::new("records", &[]);
+        let mut text = Vec::new();
+        manifest.write(&mut text).unwrap();
+
+        // A manifest in a folder that is not there cannot be made.
+        let nowhere = name("no-such-folder").join("m.txt");
+        let (file, _) = write_records(&out_file, &nowhere, &packed, &manifest).unwrap_err();
+        assert_eq!(file, nowhere);
+        assert!(!out_file.exists());
+
+        // A manifest that is there is kept, and the records file is gone.
+        std::fs::write(&beside, "someone else's").unwrap();
+        let (file, problem) = write_records(&out_file, &beside, &packed, &manifest).unwrap_err();
+        assert_eq!(file, beside);
+        assert_eq!(problem.kind(), io::ErrorKind::AlreadyExists);
+        assert!(!out_file.exists());
+        assert_eq!(std::fs::read_to_string(&beside).unwrap(), "someone else's");
+        std::fs::remove_file(&beside).unwrap();
+
+        // A records file that is there is kept, and no manifest is made.
+        std::fs::write(&out_file, "kept").unwrap();
+        let (file, problem) = write_records(&out_file, &beside, &packed, &manifest).unwrap_err();
+        assert_eq!(file, out_file);
+        assert_eq!(problem.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read_to_string(&out_file).unwrap(), "kept");
+        assert!(!beside.exists());
+        std::fs::remove_file(&out_file).unwrap();
+
+        // With neither there, both are written.
+        write_records(&out_file, &beside, &packed, &manifest).unwrap();
+        assert_eq!(std::fs::read(&out_file).unwrap(), packed.concat());
+        assert_eq!(std::fs::read(&beside).unwrap(), text);
+        std::fs::remove_file(&out_file).unwrap();
+        std::fs::remove_file(&beside).unwrap();
+    }
+
+    #[test]
+    fn records_rejects_bad_input() {
+        for (args, problem) in [
+            (
+                &["records"][..],
+                "expected one file of datagen's lines (or -) and --out FILE.bin",
+            ),
+            (
+                &["records", "-"],
+                "expected one file of datagen's lines (or -) and --out FILE.bin",
+            ),
+            (
+                &["records", "--out", "x"],
+                "expected one file of datagen's lines (or -) and --out FILE.bin",
+            ),
+            (
+                &["records", "-", "-", "--out", "x"],
+                "expected one file of datagen's lines (or -) and --out FILE.bin",
+            ),
+            (
+                &["records", "-", "--out", "x", "--seed", "0x100000000"],
+                "--seed must be a whole number up to 4294967295 (0xffffffff), not 0x100000000",
+            ),
+            (
+                &["records", "-", "--out", "x", "--seed", "5", "--no-shuffle"],
+                "--seed has no use with --no-shuffle",
+            ),
+            (
+                &["records", "-", "--out", "x", "--threads", "2"],
+                "unknown flag --threads",
+            ),
+        ] {
+            let (status, out, err) = run_with(args, "");
+            assert_eq!(status, EXIT_USAGE, "{args:?}");
+            assert!(out.is_empty());
+            assert!(
+                err.starts_with(&format!("vyvrael-data records: {problem}")),
+                "{args:?}: {err}"
+            );
+        }
+        // What cannot be carried out leaves no file behind.
+        let path = std::env::temp_dir().join(format!(
+            "vyvrael-data-{}-records-refused.bin",
+            std::process::id()
+        ));
+        let file = path.to_str().unwrap();
+        let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+        for (stdin, problem) in [
+            (String::new(), "vyvrael-data records: - has no line\n"),
+            (
+                format!("{start} | 1 | 0.5\n{start} | 1 | 0.7\n"),
+                "vyvrael-data records: -: line 2: the result is not 1.0, 0.5 or 0.0\n",
+            ),
+        ] {
+            let (status, out, err) = run_with(&["records", "-", "--out", file], &stdin);
+            assert_eq!(status, EXIT_FAILURE);
+            assert!(out.is_empty());
+            assert_eq!(err, problem);
+            assert!(!path.exists() && !path_for(&path).exists());
+        }
+        let (status, _, err) = run_with(&["records", "no-such-file.txt", "--out", file], "");
+        assert_eq!(status, EXIT_FAILURE);
+        assert!(
+            err.starts_with("vyvrael-data records: cannot read no-such-file.txt: "),
+            "{err}"
+        );
+        assert!(!path.exists() && !std::path::Path::new("x").exists());
     }
 
     #[test]
