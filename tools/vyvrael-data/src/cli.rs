@@ -681,8 +681,9 @@ fn run_datagen(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io:
         Err(problem) => return usage(err, "datagen", &problem),
     };
     let evaluator = vyvrael::eval::default_evaluator();
-    let start = std::time::Instant::now();
-    let mut first = None;
+    // The first call is the tally the run starts from: the clock and the
+    // count of this run's own positions start there.
+    let mut start = None;
     let mut written = Ok(());
     let made = generate(
         evaluator.as_ref(),
@@ -690,9 +691,12 @@ fn run_datagen(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io:
         &how,
         std::path::Path::new(&path),
         &mut |tally| {
+            let Some((from, clock)) = start else {
+                start = Some((tally.positions, std::time::Instant::now()));
+                return;
+            };
             // The speed is that of this run, not of what it resumed.
-            let from = *first.get_or_insert(tally.positions);
-            let seconds = start.elapsed().as_secs_f64();
+            let seconds = clock.elapsed().as_secs_f64();
             let rate = if seconds > 0.0 {
                 ((tally.positions - from) as f64 / seconds) as u64
             } else {
