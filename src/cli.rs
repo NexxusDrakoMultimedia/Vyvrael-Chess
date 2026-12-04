@@ -7,11 +7,13 @@
 //! in-memory buffers.
 
 use std::io::{self, Write};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
-use crate::bench::{BENCH_DEPTH, bench_with_hash};
+use crate::bench::{BENCH_DEPTH, bench_with, bench_with_hash, random_net};
 use crate::board::Position;
-use crate::eval::{self, HandCrafted};
+use crate::eval::nnue::{MAX_HIDDEN, Network, Nnue, embedded};
+use crate::eval::{self, HandCrafted, default_evaluator};
 use crate::perft::{divide, perft, perft_copy_make};
 use crate::search::{Limits, MAX_PLY, Report, Search, TranspositionTable, stats_lines};
 use crate::suite::{self, SuiteLimit};
@@ -24,9 +26,11 @@ Usage:
   vyvrael                                  speak UCI on standard input and output
   vyvrael perft <depth> [--divide | --copy-make] [FEN]
                                            count leaf nodes from a position
-  vyvrael eval [FEN]                       show the static evaluation
+  vyvrael eval [--net FILE] [FEN]          show the static evaluation
   vyvrael search <depth> [--stats] [FEN]   search to a fixed depth
-  vyvrael bench [depth [threads [hash]]]   a fixed search workload: nodes and speed
+  vyvrael bench [depth [threads [hash]]]
+                [--net FILE | --random-net HIDDEN | --hand-crafted]
+                                           a fixed search workload: nodes and speed
   vyvrael suite <file> (--depth N | --nodes N | --movetime MS) [--repair]
                                            run an EPD test suite
   vyvrael help                             show this text
@@ -39,22 +43,30 @@ of making and unmaking it, to compare the speed of the two designs. The two
 flags cannot be combined.
 
 eval prints the hand-crafted evaluation of FEN (the start position if
-omitted) in centipawns, with its parts. It does not search.
+omitted) in centipawns, with its parts, and then what the network gives for
+the position: the network that comes with the engine, or with --net the one
+in the net file FILE. It does not search.
 
 search runs the search to <depth> plies from FEN (the start position if
-omitted) and prints one line per completed depth, then the best move. Scores
-are in centipawns for the side to move, or shown as mate in N moves. With
---stats it then prints the nodes each depth took, the effective branching
-factor, how often the first move tried gave the cutoff, the share of the
-nodes in quiescence search and how often the transposition table knew a
-position or settled it.
+omitted) with the network that comes with the engine and prints one line per
+completed depth, then the best move. Scores are in centipawns for the side
+to move, or shown as mate in N moves. With --stats it then prints the nodes
+each depth took, the effective branching factor, how often the first move
+tried gave the cutoff, the share of the nodes in quiescence search and how
+often the transposition table knew a position or settled it.
 
 bench searches a fixed set of positions to a fixed depth (9 unless <depth> is
-given) at full strength and prints `<nodes> nodes <nps> nps`. The node count
+given) at full strength, with the network that comes with the engine, and
+prints `<nodes> nodes <nps> nps`. The node count
 is the same on every run of the same build with the same arguments; the
 speed is not. <threads> (1 only) and <hash> are accepted in the form other
 engines use, `bench <depth> <threads> <hash>`: <hash> is the size of the
-transposition table in MiB (1 to 65536; 16 if not given).
+transposition table in MiB (1 to 65536; 16 if not given). With --net the
+search evaluates with the network in the net file FILE, and with
+--random-net with a stand-in network of HIDDEN hidden units (1 to 2048) and
+small random weights, the same on every run, for timing a network: the node
+count is then that network's, not the engine's own. With --hand-crafted the
+search evaluates with the hand-crafted evaluation, as with UseNNUE off.
 
 suite searches every position of an EPD file, each to the depth, node count
 or time in milliseconds given, and says for each whether the move found is
@@ -125,12 +137,69 @@ fn position_from(
     }
 }
 
+/// Takes `flag` and the word after it out of `args`, wherever they stand:
+/// the other arguments in their order, and the word if the flag was given.
+/// `what` names the word in a complaint: "a file".
+///
+/// # Errors
+///
+/// What is wrong, if the flag has no word after it or is given twice.
+fn take_flag<'a>(
+    args: &[&'a str],
+    flag: &str,
+    what: &str,
+) -> Result<(Vec<&'a str>, Option<&'a str>), String> {
+    let mut rest = Vec::new();
+    let mut value = None;
+    let mut args = args.iter().copied();
+    while let Some(arg) = args.next() {
+        if arg != flag {
+            rest.push(arg);
+        } else if value.is_some() {
+            return Err(format!("{flag} is given twice"));
+        } else {
+            value = Some(args.next().ok_or_else(|| format!("{flag} needs {what}"))?);
+        }
+    }
+    Ok((rest, value))
+}
+
+/// Reads the net file at `path`. On a file that is refused, reports it on
+/// `err` under `command`'s name and returns `None`.
+fn network_from(path: &str, command: &str, err: &mut dyn Write) -> io::Result<Option<Network>> {
+    match Network::from_file(Path::new(path)) {
+        Ok(net) => Ok(Some(net)),
+        Err(problem) => {
+            writeln!(err, "{command}: {path}: {problem}")?;
+            Ok(None)
+        }
+    }
+}
+
 fn run_eval(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
-    let fields: Vec<&str> = args.iter().map(String::as_str).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let (fields, net) = match take_flag(&args, "--net", "a file") {
+        Ok(taken) => taken,
+        Err(problem) => {
+            writeln!(err, "eval: {problem}")?;
+            write!(err, "{USAGE}")?;
+            return Ok(EXIT_USAGE);
+        }
+    };
     let Some(pos) = position_from(&fields, "eval", err)? else {
         return Ok(EXIT_USAGE);
     };
-    for line in eval::report(&pos) {
+    let mut lines = eval::report(&pos);
+    match net {
+        Some(path) => {
+            let Some(net) = network_from(path, "eval", err)? else {
+                return Ok(EXIT_FAILURE);
+            };
+            lines.extend(eval::network_report(&net, &pos));
+        }
+        None => lines.extend(eval::network_report(embedded().network(), &pos)),
+    }
+    for line in lines {
         writeln!(out, "{line}")?;
     }
     Ok(EXIT_OK)
@@ -177,7 +246,8 @@ fn run_search(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io::
         writeln!(err, "search: no memory for the transposition table")?;
         return Ok(EXIT_FAILURE);
     };
-    let mut searcher = Search::new(&HandCrafted)
+    let evaluator = default_evaluator();
+    let mut searcher = Search::new(evaluator.as_ref())
         .with_limits(Limits::depth(depth))
         .with_table(&mut table);
     let outcome = searcher.iterate(&pos, &mut |report| {
@@ -213,12 +283,69 @@ fn run_search(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io::
     Ok(EXIT_OK)
 }
 
+/// The evaluation a `bench` command asks for in place of the network
+/// that comes with the engine, taken out of its arguments: the file of
+/// `--net FILE`, the width of `--random-net HIDDEN`, or `--hand-crafted`.
+enum BenchNet<'a> {
+    File(&'a str),
+    Random(usize),
+    HandCrafted,
+}
+
+/// Takes `--net FILE`, `--random-net HIDDEN` or `--hand-crafted` out of
+/// the arguments of a `bench` command.
+///
+/// # Errors
+///
+/// What is wrong: a flag without its word or given twice, two of the
+/// flags, or a width that is not a whole number from 1 to [`MAX_HIDDEN`].
+fn take_bench_net<'a>(args: &[&'a str]) -> Result<(Vec<&'a str>, Option<BenchNet<'a>>), String> {
+    let (rest, file) = take_flag(args, "--net", "a file")?;
+    let (rest, width) = take_flag(&rest, "--random-net", "a number of hidden units")?;
+    let flags = rest.iter().filter(|arg| **arg == "--hand-crafted").count();
+    let rest: Vec<&str> = rest
+        .into_iter()
+        .filter(|arg| *arg != "--hand-crafted")
+        .collect();
+    if flags > 1 {
+        return Err("--hand-crafted is given twice".to_string());
+    }
+    let net = match (file, width) {
+        (Some(_), Some(_)) => return Err("--net and --random-net cannot be combined".to_string()),
+        (Some(_), None) | (None, Some(_)) if flags == 1 => {
+            return Err("--hand-crafted cannot be combined with a network".to_string());
+        }
+        (None, None) if flags == 1 => Some(BenchNet::HandCrafted),
+        (Some(file), None) => Some(BenchNet::File(file)),
+        (None, Some(width)) => Some(BenchNet::Random(
+            width
+                .parse::<usize>()
+                .ok()
+                .filter(|hidden| (1..=MAX_HIDDEN).contains(hidden))
+                .ok_or_else(|| {
+                    format!("--random-net: expected a whole number from 1 to {MAX_HIDDEN}, got `{width}`")
+                })?,
+        )),
+        (None, None) => None,
+    };
+    Ok((rest, net))
+}
+
 fn run_bench(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let (args, net) = match take_bench_net(&args) {
+        Ok(taken) => taken,
+        Err(problem) => {
+            writeln!(err, "bench: {problem}")?;
+            write!(err, "{USAGE}")?;
+            return Ok(EXIT_USAGE);
+        }
+    };
     // Up to three numbers: the depth, then the threads and the hash size
     // in MiB, checked against the ranges of the UCI options `Threads` and
     // `Hash`. There is one search thread, so the threads change nothing.
     let ranges = [(1, MAX_PLY as u32), (1, THREADS_MAX), (1, HASH_MAX)];
-    let in_range = |(text, (low, high)): (&String, &(u32, u32))| {
+    let in_range = |(text, (low, high)): (&&str, &(u32, u32))| {
         text.parse::<u32>()
             .ok()
             .filter(|value| (*low..=*high).contains(value))
@@ -238,7 +365,18 @@ fn run_bench(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io::R
     };
     let depth = numbers.first().copied().unwrap_or(BENCH_DEPTH);
     let hash_mb = numbers.get(2).copied().unwrap_or(HASH_DEFAULT);
-    let Some(result) = bench_with_hash(depth, hash_mb) else {
+    let result = match net {
+        Some(BenchNet::File(path)) => match network_from(path, "bench", err)? {
+            Some(net) => bench_with(&Nnue::new(net), depth, hash_mb),
+            None => return Ok(EXIT_FAILURE),
+        },
+        Some(BenchNet::Random(hidden)) => {
+            bench_with(&Nnue::new(random_net(hidden)), depth, hash_mb)
+        }
+        Some(BenchNet::HandCrafted) => bench_with(&HandCrafted, depth, hash_mb),
+        None => bench_with_hash(depth, hash_mb),
+    };
+    let Some(result) = result else {
         writeln!(err, "bench: no memory for tables of {hash_mb} MiB")?;
         return Ok(EXIT_FAILURE);
     };
@@ -488,6 +626,9 @@ piece-square: +0 middlegame, +0 endgame
 phase: 24 of 24
 total for White: +0
 total for the side to move: +0
+network: 128 hidden units
+network total for White: +26
+network total for the side to move: +26
 ";
         assert_eq!(out, expected);
     }
@@ -508,6 +649,71 @@ total for the side to move: +0
         let (_, out, _) = run_args(&["eval", "4k3/8/8/8/8/8/8/Q3K3 w - - 0 1"]);
         assert!(out.contains("material: +900\n"));
         assert!(out.contains("phase: 4 of 24\n"));
+    }
+
+    /// With a net file the network's three lines follow the seven of the
+    /// hand-crafted evaluation, which do not change; the flag may stand
+    /// before or after the FEN.
+    #[test]
+    fn eval_with_a_net_adds_the_networks_score() {
+        use crate::eval::nnue::testing::NetFile;
+        let net = Network::random(16, &mut crate::rng::test_stream(0));
+        let file = NetFile::new("cli-eval", &net.to_bytes());
+        let path = file.path().to_str().unwrap();
+        let after_e4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
+        let pos = Position::from_fen(after_e4).unwrap();
+        let mut expected = eval::report(&pos);
+        expected.extend(eval::network_report(&net, &pos));
+        assert_eq!(expected.len(), 10);
+        let expected = expected.join("\n") + "\n";
+        let (status, out, err) = run_args(&["eval", "--net", path, after_e4]);
+        assert_eq!((status, err.as_str()), (EXIT_OK, ""));
+        assert_eq!(out, expected);
+        let mut flag_last = vec!["eval"];
+        flag_last.extend(after_e4.split(' '));
+        flag_last.extend(["--net", path]);
+        assert_eq!(run_args(&flag_last).1, expected);
+        // Without a FEN: the start position. The hand-crafted lines are
+        // those of a plain `eval`; the network's are the file's, not those
+        // of the network that comes with the engine.
+        let (_, out, _) = run_args(&["eval", "--net", path]);
+        let (_, plain, _) = run_args(&["eval"]);
+        let seven = |text: &str| text.lines().take(7).map(str::to_owned).collect::<Vec<_>>();
+        assert_eq!(seven(&out), seven(&plain));
+        assert_eq!(out.lines().count(), 10);
+        assert_eq!(plain.lines().count(), 10);
+        assert_ne!(out, plain);
+    }
+
+    #[test]
+    fn eval_refuses_a_bad_net_and_a_flag_without_a_file() {
+        use crate::eval::nnue::testing::NetFile;
+        let text = NetFile::new("cli-eval-bad", b"not a net");
+        let path = text.path().to_str().unwrap();
+        let (status, out, err) = run_args(&["eval", "--net", path]);
+        assert_eq!(status, EXIT_FAILURE);
+        assert!(out.is_empty());
+        assert_eq!(
+            err,
+            format!("eval: {path}: 9 bytes is too short for a net file (the header is 44)\n")
+        );
+        let (status, out, err) = run_args(&["eval", "--net", "no/such/net.nnue"]);
+        assert_eq!(status, EXIT_FAILURE);
+        assert!(out.is_empty());
+        assert!(err.starts_with("eval: no/such/net.nnue: cannot read the file ("));
+        for (args, problem) in [
+            (&["eval", "--net"][..], "eval: --net needs a file\n"),
+            (
+                &["eval", "--net", "a", "--net", "b"],
+                "eval: --net is given twice\n",
+            ),
+        ] {
+            let (status, out, err) = run_args(args);
+            assert_eq!(status, EXIT_USAGE, "{args:?}");
+            assert!(out.is_empty());
+            assert!(err.starts_with(problem), "{err}");
+            assert!(err.contains("Usage:"));
+        }
     }
 
     #[test]
@@ -531,7 +737,9 @@ total for the side to move: +0
             );
             assert!(line.contains(" nodes ") && line.contains(" pv "), "{line}");
         }
-        assert_eq!(lines[0], "depth 1 score cp 40 nodes 21 pv d2d4");
+        // With the network that comes with the engine (40 with the
+        // hand-crafted evaluation, until the first net was accepted).
+        assert_eq!(lines[0], "depth 1 score cp 27 nodes 21 pv d2d4");
         assert!(lines[3].starts_with("bestmove "));
         // The best move is the first move of the last line's variation.
         let best = lines[3].trim_start_matches("bestmove ");
@@ -553,11 +761,11 @@ total for the side to move: +0
         let lines: Vec<&str> = added.lines().collect();
         assert_eq!(lines.len(), 6, "{added}");
         assert_eq!(lines[0], "stats depth 1 nodes 21");
-        assert_eq!(lines[1], "stats depth 2 nodes 74 ebf 3.52");
-        assert_eq!(lines[2], "stats depth 3 nodes 574 ebf 7.75");
+        assert_eq!(lines[1], "stats depth 2 nodes 116 ebf 5.52");
+        assert_eq!(lines[2], "stats depth 3 nodes 570 ebf 4.91");
         assert!(lines[3].starts_with("stats cutoffs "), "{added}");
         assert!(lines[4].starts_with("stats qnodes "), "{added}");
-        assert!(lines[4].contains(" of 669 ("), "{added}");
+        assert!(lines[4].contains(" of 707 ("), "{added}");
         assert!(lines[5].starts_with("stats table probes "), "{added}");
         // The same on every run, and wherever the flag stands.
         assert_eq!(run_args(&["search", "--stats", "3"]).1, out);
@@ -755,6 +963,98 @@ total for the side to move: +0
         // Other sizes run; their counts are their own.
         for size in ["1", "2", "64"] {
             assert!(nodes(&["bench", "2", "1", size]).parse::<u64>().unwrap() > 0);
+        }
+    }
+
+    /// The bench with a network: the stand-in net gives a count of its own,
+    /// the same on every run and for the same net read from a file.
+    #[test]
+    fn bench_with_a_network_counts_that_networks_nodes() {
+        use crate::eval::nnue::testing::NetFile;
+        let nodes = |args: &[&str]| {
+            let (status, out, err) = run_args(args);
+            assert_eq!((status, err.as_str()), (EXIT_OK, ""), "{args:?}");
+            let words: Vec<&str> = out.trim_end().split(' ').collect();
+            assert_eq!((words.len(), words[1], words[3]), (4, "nodes", "nps"));
+            words[0].parse::<u64>().unwrap()
+        };
+        let plain = nodes(&["bench", "2"]);
+        let random = nodes(&["bench", "2", "--random-net", "16"]);
+        assert_ne!(random, plain);
+        assert_eq!(nodes(&["bench", "--random-net", "16", "2"]), random);
+        assert_eq!(
+            nodes(&["bench", "2", "1", "16", "--random-net", "16"]),
+            random
+        );
+        assert_ne!(nodes(&["bench", "2", "--random-net", "8"]), random);
+        let file = NetFile::new("cli-bench", &random_net(16).to_bytes());
+        let path = file.path().to_str().unwrap();
+        assert_eq!(nodes(&["bench", "2", "--net", path]), random);
+        // Without a flag, the network that comes with the engine; with
+        // --hand-crafted, the hand-crafted evaluation.
+        let count = |evaluator: &dyn crate::eval::Evaluator| {
+            bench_with(evaluator, 2, HASH_DEFAULT).unwrap().nodes
+        };
+        assert_eq!(plain, count(embedded().as_ref()));
+        let hand_crafted = nodes(&["bench", "2", "--hand-crafted"]);
+        assert_eq!(hand_crafted, count(&HandCrafted));
+        assert_ne!(hand_crafted, plain);
+        assert_eq!(
+            nodes(&["bench", "--hand-crafted", "2", "1", "16"]),
+            hand_crafted
+        );
+    }
+
+    #[test]
+    fn bench_rejects_a_bad_network() {
+        let (status, out, err) = run_args(&["bench", "2", "--net", "no/such/net.nnue"]);
+        assert_eq!(status, EXIT_FAILURE);
+        assert!(out.is_empty());
+        assert!(err.starts_with("bench: no/such/net.nnue: cannot read the file ("));
+        for (args, problem) in [
+            (&["bench", "--net"][..], "bench: --net needs a file\n"),
+            (
+                &["bench", "--random-net"],
+                "bench: --random-net needs a number of hidden units\n",
+            ),
+            (
+                &["bench", "--net", "a", "--random-net", "16"],
+                "bench: --net and --random-net cannot be combined\n",
+            ),
+            (
+                &["bench", "--random-net", "8", "--random-net", "16"],
+                "bench: --random-net is given twice\n",
+            ),
+            (
+                &["bench", "--hand-crafted", "--hand-crafted"],
+                "bench: --hand-crafted is given twice\n",
+            ),
+            (
+                &["bench", "--hand-crafted", "--net", "a"],
+                "bench: --hand-crafted cannot be combined with a network\n",
+            ),
+            (
+                &["bench", "--random-net", "16", "--hand-crafted"],
+                "bench: --hand-crafted cannot be combined with a network\n",
+            ),
+            (
+                &["bench", "--random-net", "0"],
+                "bench: --random-net: expected a whole number from 1 to 2048, got `0`\n",
+            ),
+            (
+                &["bench", "--random-net", "2049"],
+                "bench: --random-net: expected a whole number from 1 to 2048, got `2049`\n",
+            ),
+            (
+                &["bench", "--random-net", "wide"],
+                "bench: --random-net: expected a whole number from 1 to 2048, got `wide`\n",
+            ),
+        ] {
+            let (status, out, err) = run_args(args);
+            assert_eq!(status, EXIT_USAGE, "{args:?}");
+            assert!(out.is_empty());
+            assert!(err.starts_with(problem), "{err}");
+            assert!(err.contains("Usage:"));
         }
     }
 

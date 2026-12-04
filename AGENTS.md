@@ -24,21 +24,29 @@ Layout:
   FEN with an opt-in repair mode, Zobrist hashing, make/unmake, move parsing),
   `attacks/` (attack tables per piece type), `movegen/` (move generation,
   SAN reading and writing), `perft.rs` (perft node
-  counting), `eval/` (static evaluation), `search/`, `uci/` (parsing, options,
+  counting), `eval/` (static evaluation: hand-crafted, and the network, with the
+  net `vyvrael-40` embedded from `eval/nnue/`), `search/`, `uci/` (parsing, options,
   time, engine loop), `bench.rs` (a fixed search workload), `epd.rs` and `suite.rs` (EPD records, test suites) and `cli.rs` (the
   binary's other commands: `perft`, `eval`, `search`, `bench`, `suite`, `help`).
 - `tests/`: integration tests that use only the public API.
 - `tools/vyvrael-data`: open data tooling (milestone 8), a library and CLI
   on the engine crate: PGN reading (`pgn.rs`, `games.rs`), Lichess filters,
-  Polyglot keys and books, opening EPDs, the puzzle suite, manifests.
-- `tools/vyvrael-train`: NNUE training (milestone 9).
+  Polyglot keys and books, opening EPDs, the puzzle suite, manifests; since
+  milestone 9 also self-play training data (`datagen.rs`, `datafile.rs`)
+  and the trainer's records (`records.rs`).
+- `tools/vyvrael-train`: NNUE training (milestone 9), a library and CLI
+  on the trainer `bullet_lib`, the workspace's only third-party
+  dependency, and on the engine crate: the training configuration
+  (`config.rs`) and the export of a trained network to the engine's net
+  file (`export.rs`).
 - `scripts/`: the tool, opening-file and ladder-engine installer, the match and rating
   scripts (`linux/`, `windows/`), the SPRT recorder, `local.env.example`, and their tests.
 - `branding/`: brand assets, all rights reserved, not under the GPL.
 - `docs/`: architecture, UCI, testing, roadmap, releasing, dependencies,
   data, NNUE, Lichess and the bot's build history. `docs/prompts/` holds the
   default agent prompts (run through `.claude/skills/`), `docs/testing/` the
-  measured results and `docs/releases/` the release notes.
+  measured results, `docs/nets/` the manifests of the trained networks and
+  `docs/releases/` the release notes.
 
 ## Commands
 
@@ -53,15 +61,15 @@ Layout:
 | Put a release in place: for lichess-bot (Linux), or beside the ladder's engines (Windows) | `python3 scripts/install_tools.py --vyvrael <version> --dry-run` first (`python` on Windows); `--vyvrael-build plain` for the plain file |
 | Build engine | `cargo build --release` (binary: `target/release/vyvrael`); with PEXT slider attacks: `RUSTFLAGS="-C target-cpu=x86-64-v3" cargo build --release --features pext` (same node counts; see `docs/ARCHITECTURE.md`) |
 | Perft | `cargo run --release -- perft <depth> [--divide \| --copy-make] [FEN]` |
-| Evaluate or search a position | `cargo run --release -- eval [FEN]`; `cargo run --release -- search <depth> [--stats] [FEN]` |
-| Bench (node count and speed) | `cargo run --release -- bench [depth [threads [hash]]]` |
+| Evaluate or search a position | `cargo run --release -- eval [--net FILE] [FEN]` (the hand-crafted evaluation, then the network: the one that comes with the engine, or with `--net` the file's); `cargo run --release -- search <depth> [--stats] [FEN]` |
+| Bench (node count and speed) | `cargo run --release -- bench [depth [threads [hash]]]`; `bench`, `search` and `suite` search with the network that comes with the engine; with another network: `... bench [depth] --net FILE` or `--random-net HIDDEN` (a stand-in net, for timing); with the hand-crafted evaluation, as with `UseNNUE` off: `... bench [depth] --hand-crafted` (not with `--net` or `--random-net`) |
 | Profile the bench (Linux) | `cargo build --profile profiling`, then `perf record --call-graph dwarf target/profiling/vyvrael bench`; see `docs/TESTING.md`, "Profiling" |
 | Run an EPD test suite (a quick check, not a strength measure) | `cargo run --release -- suite <file> (--depth N \| --nodes N \| --movetime MS) [--repair]` |
 | Run as a UCI engine; usage | `cargo run --release` (no arguments; see `docs/UCI.md`); `cargo run --release -- help` lists the other commands |
 | Run a match or a baseline round robin | Linux: `scripts/linux/match.sh sprt\|h2h\|gauntlet\|roundrobin ... --dry-run` first, see `--help`; Windows: `scripts/windows/match.ps1 sprt\|h2h\|gauntlet\|roundrobin ... -DryRun` first, see `-Help`; a fixed node count instead of the clock: `--nodes N` / `-Nodes N` (sprt and h2h) |
 | Record an SPRT result | `python3 scripts/record_sprt.py RUN.notes.txt --change "TEXT" --dry-run` first (`python` on Windows); see `docs/TESTING.md` |
 | Rate PGN files | Linux: `scripts/linux/rate.sh [options] FILE.pgn ...`, see `--help`; Windows: `scripts/windows/rate.ps1 [options] FILE.pgn ...`, see `-Help` |
-| Data tools; training | `cargo run --release -p vyvrael-data -- help` (milestone 8); check a PGN file: `zstd -dc FILE.pgn.zst \| cargo run --release -p vyvrael-data -- pgn-check - [--max-ply N] [--min-elo N] [--speed LIST] [--include-bots]`; build a Polyglot book: `zstd -dc FILE.pgn.zst \| cargo run --release -p vyvrael-data -- book - --out books/BOOK.bin` (see `docs/DATA.md`); look a position up in one: `... -- book-probe BOOK.bin [FEN]`; opening positions: `... -- openings - --ply N --out FILE.epd`; a puzzle suite: `zstd -dc lichess_db_puzzle.csv.zst \| cargo run --release -p vyvrael-data -- puzzles - --out FILE.epd [--min-rating N] [--max-rating N] [--themes LIST] [--limit N] [--repair]`; `cargo run --release -p vyvrael-train` (stub until milestone 9) |
+| Data tools; training | `cargo run --release -p vyvrael-data -- help` (milestone 8); check a PGN file: `zstd -dc FILE.pgn.zst \| cargo run --release -p vyvrael-data -- pgn-check - [--max-ply N] [--min-elo N] [--speed LIST] [--include-bots]`; build a Polyglot book: `zstd -dc FILE.pgn.zst \| cargo run --release -p vyvrael-data -- book - --out books/BOOK.bin` (see `docs/DATA.md`); look a position up in one: `... -- book-probe BOOK.bin [FEN]`; opening positions: `... -- openings - --ply N --out FILE.epd`; a puzzle suite: `zstd -dc lichess_db_puzzle.csv.zst \| cargo run --release -p vyvrael-data -- puzzles - --out FILE.epd [--min-rating N] [--max-rating N] [--themes LIST] [--limit N] [--repair]`; self-play training data (ask the maintainer before a run): `cargo run --release -p vyvrael-data -- datagen --out data/FILE.txt --positions N [--threads N] [--seed N] [--nodes N] [--hash MB] [--resume]` (see `docs/DATA.md`); its lines as the trainer's records, in a seeded order: `cargo run --release -p vyvrael-data -- records data/FILE.txt --out data/FILE.bin [--seed N] [--no-shuffle]`; train a network on a records file (ask the maintainer before a run; needs a build with `--features rocm` and AMD's HIP SDK): `cargo run --release -p vyvrael-train --features rocm -- train data/FILE.bin --out checkpoints [--id NAME] [--seed N] [--superbatches N] [--threads N]`, `--dry-run` first (works in any build; see `docs/NNUE.md`); the trainer's quantised network as a net file for `EvalFile`: `cargo run --release -p vyvrael-train -- export <quantised.bin> --out FILE.nnue` (see `docs/NNUE.md`) |
 
 Update this table in the same commit that adds or changes a command.
 
@@ -106,7 +114,10 @@ Update this table in the same commit that adds or changes a command.
   it in the commit message. Exempt: options that weaken play on purpose and are
   off by default, `UCI_LimitStrength` / `UCI_Elo` and `Variety`. With them
   at their defaults play must be unchanged, shown by an unchanged bench node
-  count, and they stay at their defaults in every strength match.
+  count, and they stay at their defaults in every strength match. A style
+  change (milestone 15) may instead be accepted when the style report
+  moves in the wanted direction and an SPRT with non-regression bounds
+  shows no loss, as `docs/TESTING.md` will define before the first one.
 - Before adding a dependency, check its licence is GPL-3.0-or-later
   compatible and record it in `docs/DEPENDENCIES.md`. One dependency per
   commit. Prefer none in the engine crate.
@@ -124,7 +135,8 @@ shared in the tool crates).
 
 - **Default seed:** `DEFAULT_SEED: u32 = 0x31031996`, defined once. Never
   scatter the literal.
-- **In-house PRNG:** no `rand` crate. Sequences must be identical across
+- **In-house PRNG:** no `rand` crate in our own code (the trainer brings
+  it into `vyvrael-train` for its own use; see `docs/DEPENDENCIES.md`). Sequences must be identical across
   platforms and dependency upgrades, with golden-value tests.
 - **No ambient entropy:** no system entropy, time-based seeding or unseeded
   RNG anywhere, except the single allowed path below.
@@ -192,6 +204,13 @@ Milestones, in order, no skipping (details in `docs/ROADMAP.md`):
    book builder, opening EPDs (the eval reader comes with the tune tool).
 9. **NNUE:** datagen, `bullet` training, quantised incremental inference.
 10. **Tablebases (optional, ask first):** Syzygy probing.
+11. **Search, second pass:** a tuner for the search's constants, further
+    pruning and extensions, a table with buckets and ageing.
+12. **Time management:** soft and hard limits moved by the search.
+13. **Parallel search:** Lazy SMP, `Threads` above 1.
+14. **NNUE, second generation:** larger and bucketed nets, retraining.
+15. **Style:** a style report from PGN files; changes under the style rule.
+16. **The road to 1.0.0:** branding, KI-14, `MultiPV`, the stable surface.
 
 Style goal: aggressive play (king attacks, initiative, piece activity), but
 never at the cost of correctness.

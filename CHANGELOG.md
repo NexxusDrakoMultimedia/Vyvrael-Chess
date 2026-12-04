@@ -8,8 +8,101 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ## [Unreleased]
 
+### Added
+
+- The first part of the neural evaluation (milestone 9): the parameters
+  of a network (`eval::nnue::Network`) and a net file format of our own,
+  with a loader that checks the header, the length and a checksum and
+  says why it refuses a file; and the input features with the hidden
+  layer's sums for a position, computed from scratch; and the quantised
+  output layer that turns them into centipawns, put together as an
+  evaluator (`eval::nnue::Nnue`). A search given that evaluator keeps
+  the sums itself, one set per ply, and changes only what a move
+  changes. A net whose weights could overflow those sums is refused.
+- Two UCI options for it: `EvalFile` loads a net file, and says why if
+  it refuses one, and `UseNNUE` makes the search evaluate with the
+  network in use. With `UseNNUE` off the search uses the hand-crafted
+  evaluation and play is as it was before the network, down to the node
+  count.
+- The first neural network, `vyvrael-40` (768 inputs, a hidden layer
+  of 128 units for each side, one output), trained on 2026-12-04 and
+  2026-12-05 on 100,000,043 positions of self-play. Its net file
+  (197,422 bytes) is compiled into the engine in every build, so the engine needs no file
+  beside it. `UseNNUE` is on by default: the search evaluates with this
+  network, or with the one `EvalFile` names. An empty `EvalFile` brings
+  the engine's own network back, and a net file that is refused leaves
+  the network in use where it was. Training on a GPU does not give the
+  same bits twice, so the network is identified by its checksums, in
+  `docs/nets/vyvrael-40.manifest.txt`. Accepted against the 0.3.0
+  release, which plays with the hand-crafted evaluation: SPRT [0, 10],
+  alpha 0.05, beta 0.05, 10+0.1: 69 - 1 - 4 in 74 games, Elo 549.7 +/-
+  257.1, LLR 2.96 (-2.94, 2.94): H1 accepted. Run 63e0b41589cb in
+  `docs/testing/sprt-history.md`. The Elo figure is a rough estimate
+  with its margin, not the size of the gain, and the engine with the
+  network is not measured on the ladder yet.
+- `vyvrael eval` and the UCI loop's `eval` also show what the network in
+  use gives for the position, in three lines after the seven of the
+  hand-crafted evaluation, whether `UseNNUE` is on or off. The network
+  is the engine's own unless `--net FILE` or `EvalFile` names another.
+- `vyvrael bench` takes `--net FILE` to search with the network in a
+  net file, `--random-net HIDDEN` to search with a stand-in network of
+  random weights, for timing a network of another size, and
+  `--hand-crafted` to search with the hand-crafted evaluation, as with
+  `UseNNUE` off. Only one of the three can be given.
+- `vyvrael-data datagen` makes training data by self-play: the engine
+  plays itself from seeded random openings at a fixed node count and
+  writes a line for each quiet position, with the search's score and the
+  game's result. The file is the same at any thread count, comes with a
+  manifest that holds its settings, counts and checksum, and an
+  interrupted or shorter run is carried on with `--resume`, which first
+  plays the file's first game again and refuses a file made with another
+  search or evaluation. A file that is there is never overwritten.
+- `vyvrael-data records` turns that file into the 32-byte records the
+  trainer reads, each from the point of view of the side to move, in a
+  random order drawn from a seed, so the same lines and seed give the
+  same file. A line it cannot read stops it, with the line's number, and
+  a file that is there is never overwritten.
+- `vyvrael-train train` holds the training configuration of the first
+  network: it prints every value a run depends on, checks the records
+  file and refuses to overwrite a checkpoint, and `--dry-run` stops
+  there. Training itself needs a build with the `rocm` feature and AMD's
+  HIP SDK. The first network, `vyvrael-40`, was trained with it. After a
+  run the command checks that the last checkpoint holds its network and
+  fails if it does not.
+- `vyvrael-train export` turns the quantised network the trainer saves
+  into a net file for the `EvalFile` option, with the values unchanged.
+  It reads the hidden width from the file's length, refuses a file that
+  is not such a network and never overwrites a file.
+
 ### Changed
 
+- The engine now plays with the neural network unless told otherwise:
+  `UseNNUE` defaults to true (it was false while no trained network
+  existed), and there is always a network, so the message that none is
+  loaded is gone. Set `UseNNUE` to false for the hand-crafted
+  evaluation.
+- `vyvrael bench`, `vyvrael search` and `vyvrael suite` now search with
+  the engine's own network. The bench counts 4,345,701 nodes, from
+  5,248,883, which is still the count of `vyvrael bench --hand-crafted`.
+  With the network the `avx2` build searched at about 68% of the
+  hand-crafted speed on the Windows workstation (about 3,330,000 nodes a
+  second against about 4,930,000, measured 2026-12-05); the plain and
+  `pext` builds are not measured with it.
+- **`UCI_LimitStrength` and `UCI_Elo` are not calibrated for the
+  network.** Their numbers (730 to 1690) were measured with the
+  hand-crafted evaluation of 0.3.0. With the network on by default,
+  limited-strength play is better than the number says. It will be
+  calibrated again while 0.4.0 is prepared (known issue KI-8 in
+  `docs/ROADMAP.md`).
+- `vyvrael-data datagen` still plays with the hand-crafted evaluation,
+  which it now names itself, so the recorded run of training data can
+  still be made again. A test checks that the first game is the
+  beginning of the recorded file.
+- The training tool `vyvrael-train` now depends on the trainer `bullet`
+  (MIT), pinned to one commit, and through it on 64 crates from
+  crates.io, two of them under the GPL-3.0 and the AGPL-3.0. The engine
+  and the data tool still have no third-party dependency. See
+  `docs/DEPENDENCIES.md`.
 - The tool installer's lichess-bot steps, `docs/LICHESS.md` and
   `docs/TESTING.md` now say that the bot's systemd user service starts at
   boot only with lingering on (`sudo loginctl enable-linger "$USER"`);
@@ -17,6 +110,11 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ### Fixed
 
+- The quiescence search no longer reports a score in the range kept for
+  mates when it leaves a capture out and the evaluation is very large.
+  Only a network's evaluation can be that large, so play with the
+  hand-crafted evaluation is unchanged (the count of `vyvrael bench
+  --hand-crafted` is the same).
 - The bot's systemd user service now restarts lichess-bot after any exit
   (`Restart=always`), not only after a failure: lichess-bot exits with
   status 0 after a fatal error, so a token refused once at boot left the

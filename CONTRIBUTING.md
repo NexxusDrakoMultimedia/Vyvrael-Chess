@@ -58,14 +58,16 @@ an SPRT result" in `docs/TESTING.md`.
 - Behaviour changes update `CHANGELOG.md` and the affected docs in the same
   commit. Pure documentation changes get their own commits.
 - Stage files deliberately; do not commit data files, nets, tablebases or
-  books.
+  books. The one exception is a net I have accepted by SPRT: its file is
+  committed under `src/eval/nnue/` and compiled into the engine, with its
+  manifest in `docs/nets/` (see [docs/NNUE.md](docs/NNUE.md)).
 
 ## Randomness
 
 All randomness goes through the engine's `rng` module:
 
 - one default seed, `DEFAULT_SEED = 0x31031996`, referenced by name;
-- an in-house PRNG (no `rand` crate) with golden-value tests;
+- an in-house PRNG (no `rand` crate in our own code) with golden-value tests;
 - no system entropy or time-based seeding, except for strength-affecting
   randomness when the UCI spin option `Seed` is 0 (the default), in which
   case the seed taken is logged with `info string`; any other `Seed` (1 to

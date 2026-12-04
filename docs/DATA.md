@@ -9,7 +9,12 @@ where it lives locally.
 - Large third-party artefacts are **never committed**. They live in the
   git-ignored directories `/data/`, `/nets/`, `/books/` (opening books) and
   `/tablebases/`, or outside the repository: the matches' opening file goes
-  under the installer's prefix (see its entry below). Git also ignores every `*.pgn`, `*.zst` and `*.epd` file (games, archives, and position files such as opening sets and test suites), and the `*.manifest.txt` files `vyvrael-data` writes beside its outputs.
+  under the installer's prefix (see its entry below). Git also ignores every `*.pgn`, `*.zst` and `*.epd` file (games, archives, and position files such as opening sets and test suites), and the `*.manifest.txt` files `vyvrael-data` writes beside its outputs. It also ignores `/checkpoints/`, where `vyvrael-train` writes its checkpoints: made here, large, never committed (see [NNUE.md](NNUE.md)).
+- One network is committed: the accepted net `vyvrael-40`, made here
+  and 197,422 bytes long, at `src/eval/nnue/vyvrael-40.nnue`, from where
+  it is compiled into the engine. Its manifest is committed too, as
+  `docs/nets/vyvrael-40.manifest.txt` (see [NNUE.md](NNUE.md)). No
+  other net is committed.
 - Each artefact's licence is confirmed on its **official source page**, not a
   mirror, and the date it was checked is recorded.
 - Anything derived from data (opening files, test suites, training sets) must
@@ -30,7 +35,7 @@ where it lives locally.
 | Checksum | SHA-256 of the unpacked `.epd`, as recorded for Ladder Baseline 2: `7a7f6470615a69c6cf23d565417701d38732876f480af90d67b42abade35644a` (see [ladder-Baseline-2.md](testing/ladder-Baseline-2.md)). SHA-256 of the zip at the pinned commit (42,877,788 bytes, one member, the `.epd` of 174,889,110 bytes): `4e298f11e8acfa106babe02968f2e61582145e7874c59284690b20b9650e0e07`; its `.epd` has the SHA-256 above, so it is the file of the baselines. Git's own identifier of the zip in that repository is `e439636101786177ece850d3607356891c1cc2cd` (a blob id, not a SHA-256), the same at the pinned commit |
 | Local path | Outside the repository; its location is the setting `OPENINGS` in `scripts/local.env`. The installer puts it at `<prefix>/openings/UHO_Lichess_4852_v1.epd` and prints that line. It is never committed |
 | Processing | None. The match scripts pass it to `cutechess-cli` as `-openings file=... format=epd order=random`, and add `-srand <seed>` when given a seed (`--seed` in `match.sh`, `-Seed` in `match.ps1`), which fixes that random order |
-| Used for | The openings of every match, as one of the match scripts' fixed settings (see [TESTING.md](TESTING.md)): Ladder Baselines 1 and 2, the results of 0.1.0-alpha.1, 0.1.0-alpha.2 and 0.1.0, and the calibration of `UCI_Elo` and its check |
+| Used for | The openings of every match, as one of the match scripts' fixed settings (see [TESTING.md](TESTING.md)): Ladder Baselines 1, 2 and 3, the results of 0.1.0-alpha.1, 0.1.0-alpha.2, 0.1.0, 0.2.0 and 0.3.0, and the calibrations of `UCI_Elo` |
 
 ### Lichess standard rated games, October 2026
 
@@ -104,6 +109,261 @@ book gives, read with `vyvrael-data book-probe`: from the start, 1.e4
 (the different moves held while counting, 29,227,656) came within 3% of
 the default `--max-entries` of 30,000,000, hence the raised limit.
 
+## Self-play training data (`vyvrael-data datagen`)
+
+Nothing is fetched for this: the engine plays itself. The pilot is
+recorded under "Pilot run" below and the full run under "Full run",
+each with its command, its manifest, its time and a SHA-256 of the
+file.
+
+The games are played with the hand-crafted evaluation, which the tool
+names itself: the network the engine has by default (the embedded
+`vyvrael-40`), or a later one, does not change the data, so a recorded
+run can be repeated. A test of the tool
+(`datagen_still_makes_the_recorded_data`) checks that the first game
+with the default settings, 52 positions with `fnv1a64`
+`2219f2e39482dd36`, is still the beginning of the recorded file.
+
+```sh
+cargo run --release -p vyvrael-data -- datagen --out data/FILE.txt --positions N [--threads N] [--seed N] [--nodes N] [--hash MB] [--resume]
+```
+
+- **A line** is `<FEN> | <score> | <result>`: the search's score in
+  centipawns and the game's result (`1.0`, `0.5`, `0.0`), both from
+  White's point of view.
+- **A game** starts with 8 random legal plies drawn from the seed
+  (`0x31031996` unless `--seed` gives another, in decimal or in
+  hexadecimal with `0x`) and the game's number; then every move is
+  searched with `--nodes` nodes (5,000) by the hand-crafted evaluation,
+  one thread a game, with a transposition table of `--hash` MiB (16)
+  emptied for each game, and `Variety` 0. An opening the first search
+  scores above 1,000 is dropped. A game ends by the rules, or is
+  adjudicated: a win when the score is above 2,500 for 4 plies running,
+  a draw from ply 80 when it is within 10 of zero for 10 plies running.
+- **Not written:** the positions of the 8 opening plies, a position in
+  check, one whose best move captures or promotes, and one scored 3,000
+  or more either way.
+- **The file** holds whole games in the order of their numbers until it
+  has `--positions` positions, so it is the same at any `--threads`
+  (default 1), and a shorter run's file is the beginning of a longer
+  one's with the same settings.
+- **The manifest** (`FILE.txt.manifest.txt`) is written before the
+  first game and rewritten every 256 games, after the file is synced to
+  disk, with `complete: no` until the end. It holds the settings, the counts (games, dropped openings,
+  results, endings, positions, bytes) and `fnv1a64`, the FNV-1a 64
+  checksum of the file. It has no time, machine, thread count or file
+  name in it.
+- **Resuming:** `--resume` with the same settings carries on a run that
+  was interrupted, or makes a finished one longer with a larger
+  `--positions`. It checks the manifest's settings, the file's length
+  and its checksum first, then plays the first game the file holds again
+  and refuses a file that does not start with it (the manifest names the
+  engine by its version only, and a build with another search or
+  evaluation plays other games; one game is a sample, not a proof), cuts off what was written after the last
+  checkpoint, and refuses a smaller `--positions`. Without `--resume` a
+  file that is there is never overwritten.
+- **Where:** under `/data/`, which is not committed, like the manifest.
+  Progress (games, positions, positions a second for this run) goes to
+  standard error.
+
+### Pilot run (2026-12-04)
+
+Run by the maintainer on the Windows workstation, with nothing else
+running, from the tool built at commit `4966ac9`:
+
+```sh
+vyvrael-data datagen --out data/selfplay-0x31031996.txt --positions 1000000 --threads 12
+```
+
+| Field | Value |
+| --- | --- |
+| File and size | `data/selfplay-0x31031996.txt`, 65,204,736 bytes, 1,000,045 lines |
+| SHA-256 | `9b7d814e07038774876d7a192b0d7febcf52b1c0fea027a07a041e4861a6cc9d` |
+| Time | 200 seconds, from the file's creation and last-write times |
+| Speed | about 5,000 positions a second on 12 threads (16 logical processors) |
+
+Its manifest, whole:
+
+```text
+tool: vyvrael-data 0.3.0
+engine: Vyvræl 0.3.0
+command: datagen
+arguments: --positions 1000000 --seed 0x31031996 --nodes 5000 --hash 16
+seed: 0x31031996
+nodes a move: 5000
+hash MiB: 16
+opening plies: 8
+opening limit: 1000
+score limit: 3000
+win score: 2500
+win plies: 4
+draw score: 10
+draw plies: 10
+draw from ply: 80
+positions wanted: 1000000
+games: 12453
+dropped, opening ended: 4
+dropped, opening lopsided: 115
+white wins: 5894
+draws: 2355
+black wins: 4085
+ended by checkmate: 905
+ended by stalemate: 5
+ended by repetition: 506
+ended by the fifty-move rule: 312
+ended by insufficient material: 174
+adjudicated as a win: 9074
+adjudicated as a draw: 1358
+positions written: 1000045
+bytes written: 65204736
+fnv1a64: fcab5c407e8415a5
+complete: yes
+```
+
+Read from the file afterwards: every line has its three parts; White
+is to move in 501,648 positions and Black in 498,397; the largest score
+either way is 2,997; the results are 444,933 lines of `1.0`, 231,119 of
+`0.5` and 323,993 of `0.0`. A game gives about 81 positions and a
+position about 65 bytes. Of the 12,334 games kept, White won 47.8%,
+Black 33.1% and 19.1% were drawn, so White scored 57.3%.
+
+At this speed the full run of 100,000,000 positions is an estimate of
+about five and a half hours and 6.5 GB, on the same machine and thread
+count. The pilot's file is the beginning of the full run's, so
+`--resume` with `--positions 100000000` carries it on.
+
+### Full run (2026-12-04)
+
+Run by the maintainer on the Windows workstation, carrying the pilot's
+file on, from a later build of the tool: since the pilot's commit
+`4966ac9` only the `records` command was added, and the engine and the
+game-playing code are unchanged:
+
+```sh
+vyvrael-data datagen --out data/selfplay-0x31031996.txt --positions 100000000 --threads 12 --resume
+```
+
+| Field | Value |
+| --- | --- |
+| File and size | `data/selfplay-0x31031996.txt`, 6,521,658,504 bytes, 100,000,043 lines |
+| SHA-256 | `18f04aaaea57384e522b03fc3afbe47280ff9429df4252f95c9e02d9f6a57644` |
+| Time | not measured: the run started after 17:05 and the file was last written at 22:39 (UTC+10), so at most 5 hours 34 minutes for the 98,999,998 positions after the pilot's |
+| Speed | at least about 4,900 positions a second on 12 threads, from that bound; the pilot's estimate was 5,000 |
+
+Its manifest, whole:
+
+```text
+tool: vyvrael-data 0.3.0
+engine: Vyvræl 0.3.0
+command: datagen
+arguments: --positions 100000000 --seed 0x31031996 --nodes 5000 --hash 16
+seed: 0x31031996
+nodes a move: 5000
+hash MiB: 16
+opening plies: 8
+opening limit: 1000
+score limit: 3000
+win score: 2500
+win plies: 4
+draw score: 10
+draw plies: 10
+draw from ply: 80
+positions wanted: 100000000
+games: 1243855
+dropped, opening ended: 456
+dropped, opening lopsided: 10791
+white wins: 586718
+draws: 239759
+black wins: 406131
+ended by checkmate: 92718
+ended by stalemate: 515
+ended by repetition: 52441
+ended by the fifty-move rule: 30572
+ended by insufficient material: 17526
+adjudicated as a win: 900131
+adjudicated as a draw: 138705
+positions written: 100000043
+bytes written: 6521658504
+fnv1a64: 62afbbf780a51597
+complete: yes
+```
+
+Read from the file afterwards: its first 65,204,736 bytes have the
+pilot's SHA-256, so the pilot's file is its beginning; every line has
+its three parts; White is to move in 50,181,553 positions and Black in
+49,818,490; the largest score either way is 2,999; the results are
+44,284,754 lines of `1.0`, 23,482,862 of `0.5` and 32,232,427 of
+`0.0`. Of the 1,232,608 games kept, White won 47.6%, Black 32.9% and
+19.5% were drawn, so White scored 57.3%, as in the pilot.
+
+## Training records (`vyvrael-data records`)
+
+Made from the self-play file above, nothing fetched: each line packed
+into the 32 bytes the trainer reads, in a seeded random order.
+
+```sh
+cargo run --release -p vyvrael-data -- records data/FILE.txt --out data/FILE.bin [--seed N] [--no-shuffle]
+```
+
+- **A record** is one position from the point of view of the side to
+  move, the layout of `bulletformat`'s `ChessBoard` (MIT), numbers
+  little-endian. For Black to move the board is mirrored top to bottom
+  (every square index XOR 56), the colours are swapped, the score is
+  negated and the result turned round.
+
+  | Bytes | Field |
+  | --- | --- |
+  | 0 to 7 | the occupied squares, one bit a square (a1 = bit 0, h8 = bit 63) |
+  | 8 to 23 | the pieces in the order of their squares, four bits each, the first of a pair in the low half of its byte: the kind (pawn 0, knight 1, bishop 2, rook 3, queen 4, king 5), plus 8 for a piece of the side not to move; unused halves are 0 |
+  | 24, 25 | the score in centipawns, signed |
+  | 26 | the result: 2 a win, 1 a draw, 0 a loss |
+  | 27 | the square of the king of the side to move |
+  | 28 | the square of the other king, XOR 56 |
+  | 29 to 31 | zero |
+
+- **Strict reading:** a line must be `<FEN> | <score> | <result>` with
+  a FEN the engine reads, a score within 32,767 of zero and a result of
+  `1.0`, `0.5` or `0.0`. One line that is not stops the command with
+  the line's number; no line is skipped, and no file is left.
+- **The order** is a Fisher-Yates shuffle drawn from stream `2^47` of
+  `--seed` (`0x31031996` unless given, in decimal or in hexadecimal
+  with `0x`), so the same lines and seed give the same file.
+  `--no-shuffle` keeps the order read. The trainer reads the file from
+  front to back without shuffling, which is why it is shuffled here.
+- **Memory:** every record is held at once, 32 bytes each: 3.2 GB for
+  100,000,000 positions.
+- **The manifest** (`FILE.bin.manifest.txt`, also printed) holds the
+  input and its bytes, whether and from which seed the records were
+  shuffled, their count, the output and its bytes, and `fnv1a64`, the
+  FNV-1a 64 checksum of the output.
+- **No overwriting:** if the output or its manifest is there, the
+  command stops before reading anything.
+
+The pilot's file, converted on 2026-12-04 with the default seed as a
+trial of the command (about one second): `data/selfplay-0x31031996.bin`,
+1,000,045 records, 32,001,440 bytes, `fnv1a64: 0043285a742bd2e9`,
+SHA-256 `590b518d08d63ac5f57956957d0cf68afe4d10f73d0631996c3bfde0f8915664`. Converted with `--no-shuffle` as well, it held
+the same records in another order.
+
+The full run's file, converted by the maintainer on the Windows
+workstation on 2026-12-04 with the default seed (the time was not
+measured):
+
+```sh
+vyvrael-data records data/selfplay-0x31031996.txt --out data/selfplay-0x31031996-full.bin
+```
+
+| Field | Value |
+| --- | --- |
+| File and size | `data/selfplay-0x31031996-full.bin`, 3,200,001,376 bytes, 100,000,043 records of 32 bytes |
+| Input | `data/selfplay-0x31031996.txt`, 6,521,658,504 bytes (the full run above) |
+| Order | shuffled, seed `0x31031996` |
+| FNV-1a 64 | `f1c0bca95d0ae1f2`, from its manifest |
+| SHA-256 | `18bbeb7f7fec82e4caefd485613c3e879580771ecad2b6509a15c35b5f71ae66` |
+
+Its manifest names the paths as they were typed (`.\data\...`); the
+files are the ones above.
+
 ## Entry template
 
 ### *Name*
@@ -163,7 +423,6 @@ and each licence will be verified on the official page before first use.
   page as above, whose CC0 statement covers its exports; to be confirmed
   for this file before first use), for the `tune` tool (step 13, after 0.3.0; its
   reader was moved there from milestone 8).
-- Self-generated training data from Vyvræl's own `datagen` (milestone 9).
 - Syzygy tablebases, only if milestone 10 is approved.
 
 ### Test suites for `vyvrael suite` (not fetched; no licence found)

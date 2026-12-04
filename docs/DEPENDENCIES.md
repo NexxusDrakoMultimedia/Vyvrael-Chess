@@ -11,8 +11,11 @@ and the reason it is needed. Each dependency is added in its own commit.
   not only its crates.io metadata.
 - The engine crate (`vyvrael`) aims for **zero** dependencies. Anything heavy
   belongs in a tool crate.
-- The `rand` crate is not used anywhere: randomness comes from the in-house
-  `rng` module (see [ARCHITECTURE.md](ARCHITECTURE.md)).
+- Our own code draws no randomness from the `rand` crates: it comes from
+  the in-house `rng` module (see [ARCHITECTURE.md](ARCHITECTURE.md)). The
+  trainer brings `rand` for its own weight initialisation (see
+  `vyvrael-train` below); nothing of ours calls it, and it is in no other
+  crate of the workspace.
 
 ## Engine crate: `vyvrael`
 
@@ -45,7 +48,71 @@ licences are compatible with GPL-3.0-or-later.
 
 ## Tool crate: `vyvrael-train`
 
-None.
+| Crate | Version | Licence | Used by | Why it is needed |
+| --- | --- | --- | --- | --- |
+| `bullet_lib` | 1.0.0, from `https://github.com/jw1912/bullet` at commit `d8a6bee2654fa47c2ac826a5562d72287d703016` (2026-11-27), a git dependency pinned by `rev` | MIT | `vyvrael-train` | The NNUE trainer (the maintainer's decision for milestone 9): the network's training on a GPU, which is not something to write in-house. Added on 2026-12-04 with no GPU feature, so it builds without a GPU's SDK; the crate's own feature `rocm` turns on `bullet_lib/rocm` for a build that can train (it needs AMD's HIP SDK, which is not a crate and is not redistributed here; see `docs/NNUE.md`, "Trainer route"). |
+| `vyvrael` | the workspace's (a path dependency) | GPL-3.0-or-later | `vyvrael-train` | The export writes the engine's net file with the engine's own `Network`, so the format and its overflow check are in one place; the training configuration takes the input and hidden sizes, the quantisation (`QA`, `QB`), the scale and the default seed from it, so the trainer and the engine cannot disagree on them. |
+| `vyvrael-data` | the workspace's (a path dependency, for tests only) | GPL-3.0-or-later | `vyvrael-train`'s tests | `tests/records.rs` compares the records `vyvrael-data records` writes with what the trainer's own reader makes of the same lines; `tests/export.rs` takes its random opening positions from `vyvrael-data`'s `datagen::opening`. |
+
+**What `bullet_lib` brings.** Three more crates of the same repository
+at the same commit, all MIT (the `LICENSE` file at the repository's
+root, read at that commit): `bullet-compiler`, `bullet-gpu` and
+`bullet-trainer` 0.1.0. And 64 crates from crates.io, pinned with their
+checksums in `Cargo.lock`, which is committed: 45 are compiled into the
+tool (`libc` on Linux only, the rest on Windows and Linux alike), and
+the other 19 are in the lock file without being built here, because a
+dependency names them for another target (WebAssembly, WASI, UEFI,
+SPIR-V) or for an optional feature that nothing turns on (`getrandom`
+0.4.3 with its `r-efi` 6.0.0, and `memchr`). The split is as
+`cargo tree` gives it for the Windows and the Linux target. The versions are those cargo resolved on
+2026-12-04; cargo does not use bullet's own lock file.
+
+| Licence (as each crate's manifest states it) | Built into the tool on Windows and Linux | In `Cargo.lock`, not built here |
+| --- | --- | --- |
+| MIT OR Apache-2.0 | `anyhow` 1.0.105, `arrayvec` 0.7.9, `autocfg` 1.5.1, `bitflags` 2.13.2, `cfg-if` 1.0.5, `equivalent` 1.0.3, `getrandom` 0.3.4, `half` 2.7.1, `hashbrown` 0.17.2, `indexmap` 2.14.2, `libc` 0.2.191 (Linux only), `num-traits` 0.2.19, `ppv-lite86` 0.2.21, `proc-macro2` 1.0.107, `quote` 1.0.47, `rand` 0.10.4, `rand` 0.9.5, `rand_chacha` 0.9.0, `rand_core` 0.10.1, `rand_core` 0.9.5, `rand_distr` 0.6.0, `rand_xoshiro` 0.8.1, `serde` 1.0.229, `serde_core` 1.0.229, `serde_derive` 1.0.229, `serde_spanned` 0.6.9, `syn` 2.0.119, `syn` 3.0.10, `thiserror` 2.0.21, `thiserror-impl` 2.0.21, `toml` 0.8.23, `toml_datetime` 0.6.11, `toml_edit` 0.22.27, `toml_write` 0.1.2 | `bumpalo` 3.20.4, `futures-core` 0.3.34, `futures-task` 0.3.34, `futures-util` 0.3.34, `getrandom` 0.4.3, `js-sys` 0.3.107, `pin-project-lite` 0.2.19, `rustversion` 1.0.23, `wasm-bindgen` 0.2.130, `wasm-bindgen-macro` 0.2.130, `wasm-bindgen-macro-support` 0.2.130, `wasm-bindgen-shared` 0.2.130 |
+| MIT | `bulletformat` 1.8.0, `libm` 0.2.16, `oorandom` 11.1.5, `raw-cpuid` 11.6.0, `viriformat` 2.0.1, `winnow` 0.7.15 | `crunchy` 0.2.4, `slab` 0.4.12 |
+| MIT OR Apache-2.0 OR LGPL-2.1-or-later | none | `r-efi` 5.3.0, `r-efi` 6.0.0 |
+| Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | none | `wasip2` 1.0.4+wasi-0.2.12, `wit-bindgen` 0.57.1 |
+| BSD-2-Clause OR Apache-2.0 OR MIT | `zerocopy` 0.8.66, `zerocopy-derive` 0.8.66 | none |
+| Unlicense OR MIT | none | `memchr` 2.8.3 |
+| AGPL-3.0 | `montyformat` 0.9.2 | none |
+| GPL-3.0 | `sfbinpack` 0.6.5 | none |
+| (MIT OR Apache-2.0) AND Unicode-3.0 | `unicode-ident` 1.0.27 | none |
+
+**How the licences were checked (2026-12-04).** For every crate above,
+the licence its manifest states was read with `cargo metadata`, and the
+licence files inside the downloaded crate were read and compared with
+it. They agree for 61 of the 64. The three without a licence file:
+
+- `viriformat` 2.0.1 states MIT in its manifest and ships no licence
+  text; its repository (`github.com/cosmobobak/viriformat`, the crate's
+  owner on crates.io) has no licence file either. The manifest's
+  statement is the only one there is.
+- `r-efi` 5.3.0 and 6.0.0 state their licence in `README.md` and
+  `AUTHORS` instead of a licence file, in the same words as the
+  manifest. Neither is built here.
+
+`sfbinpack` (the `LICENSE` file is the GNU General Public License,
+version 3; its repository `github.com/Disservin/binpack-rust` says the
+same) and `montyformat` (`LICENSE.txt` is the GNU Affero General Public
+License, version 3) are the two that are not permissive. bullet links
+them for data formats this project does not use. The maintainer
+accepted both on 2026-12-04, for the training tool only. Section 13 of
+each licence permits the combination: each part stays under its own
+licence, except that the AGPL's section 13 (offering the source to
+those who use the program over a network) applies to the combination
+as a whole. Neither crate says "or later". So `vyvrael-train` as a
+built program is under the GPL version 3, with that requirement of the
+AGPL on the whole of it; it is a tool run on the maintainer's machine,
+not offered over a network and not part of a release. The
+engine and `vyvrael-data` link none of this, and a net is data.
+
+Every other crate is under a permissive licence (MIT, Apache-2.0,
+BSD-2-Clause, Unlicense, Unicode-3.0) or offers one as a choice, and is
+compatible with GPL-3.0-or-later.
+
+Downloaded for this on 2026-12-04: the 64 crates, 7.5 MB, and bullet's
+repository, 4.5 MB.
 
 ## Build and CI tooling (not linked into any binary)
 

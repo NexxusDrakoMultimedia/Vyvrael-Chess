@@ -57,7 +57,8 @@ pub struct Options {
     /// `UCI_LimitStrength`: whether to play below full strength.
     pub limit_strength: bool,
     /// `UCI_Elo`: the rating to play at when `UCI_LimitStrength` is on.
-    /// On the scale of the reference ladder, calibrated provisionally: see
+    /// On the scale of the reference ladder, calibrated provisionally and
+    /// with the hand-crafted evaluation only: see
     /// `search::Weakening::for_elo`.
     pub elo: u32,
     /// `Move Overhead`: milliseconds set aside for delays the engine cannot
@@ -79,6 +80,16 @@ pub struct Options {
     /// works either way, and the option changes nothing about how time is
     /// used.
     pub ponder: bool,
+    /// `UseNNUE`: whether to evaluate with the neural network (the one
+    /// `EvalFile` names, or the one that comes with the engine). Off, the
+    /// hand-crafted evaluation is used.
+    pub use_nnue: bool,
+    /// `EvalFile`: the path of the net file to load, or empty for no file:
+    /// the network that comes with the engine is then the one in use.
+    /// The engine loads the file when the option is set to a new value
+    /// and puts the old value back if it cannot; setting the value it
+    /// already has reads nothing.
+    pub eval_file: String,
 }
 
 impl Default for Options {
@@ -94,6 +105,8 @@ impl Default for Options {
             show_wdl: false,
             search_stats: false,
             ponder: false,
+            use_nnue: true,
+            eval_file: String::new(),
         }
     }
 }
@@ -114,6 +127,8 @@ impl Options {
             check("UCI_ShowWDL", false),
             check("SearchStats", false),
             check("Ponder", false),
+            check("UseNNUE", true),
+            string("EvalFile", ""),
             button("Clear Hash"),
         ]
     }
@@ -160,6 +175,8 @@ impl Options {
             "uci_showwdl" => self.show_wdl = parse_check("UCI_ShowWDL", value)?,
             "searchstats" => self.search_stats = parse_check("SearchStats", value)?,
             "ponder" => self.ponder = parse_check("Ponder", value)?,
+            "usennue" => self.use_nnue = parse_check("UseNNUE", value)?,
+            "evalfile" => self.eval_file = parse_string("EvalFile", value)?,
             "clear hash" => return Err("Clear Hash: a button has no value to set".to_string()),
             _ => return Err(format!("unknown option: {name}")),
         }
@@ -184,6 +201,26 @@ fn parse_check(name: &str, value: Option<&str>) -> Result<bool, String> {
         Some("false") => Ok(false),
         Some(other) => Err(format!("{name}: expected true or false, got `{other}`")),
         None => Err(format!("{name}: expected true or false, got no value")),
+    }
+}
+
+/// What stands for an empty text in a declaration and may be sent for
+/// one, as GUIs do: the protocol cannot show a default of no characters.
+const EMPTY: &str = "<empty>";
+
+/// The declaration of a text option.
+fn string(name: &str, default: &str) -> String {
+    let default = if default.is_empty() { EMPTY } else { default };
+    format!("option name {name} type string default {default}")
+}
+
+/// Reads the value of a text option: the text as sent, or nothing for an
+/// empty value or [`EMPTY`].
+fn parse_string(name: &str, value: Option<&str>) -> Result<String, String> {
+    match value {
+        Some(EMPTY) => Ok(String::new()),
+        Some(text) => Ok(text.to_string()),
+        None => Err(format!("{name}: expected a text or {EMPTY}, got no value")),
     }
 }
 
@@ -501,6 +538,8 @@ mod tests {
                 "UCI_ShowWDL",
                 "SearchStats",
                 "Ponder",
+                "UseNNUE",
+                "EvalFile",
                 "Clear Hash"
             ]
         );
@@ -512,7 +551,7 @@ mod tests {
     #[test]
     fn clear_hash_is_a_button() {
         assert_eq!(
-            Options::declarations()[10],
+            Options::declarations()[12],
             "option name Clear Hash type button"
         );
         let buttons: Vec<(String, String)> = declared()
@@ -544,12 +583,57 @@ mod tests {
     }
 
     #[test]
+    fn use_nnue() {
+        assert_eq!(
+            Options::declarations()[10],
+            "option name UseNNUE type check default true"
+        );
+        let mut options = Options::default();
+        assert!(options.use_nnue);
+        assert_eq!(options.set("UseNNUE", Some("false")), Ok(()));
+        assert!(!options.use_nnue);
+        assert_eq!(options.set("usennue", Some("true")), Ok(()));
+        assert!(options.use_nnue);
+        assert_eq!(options.set("UseNNUE", Some("false")), Ok(()));
+        assert!(!options.use_nnue);
+        for bad in [Some("1"), Some("on"), Some("True"), Some(""), None] {
+            assert!(options.set("UseNNUE", bad).is_err(), "{bad:?}");
+            assert!(!options.use_nnue);
+        }
+    }
+
+    /// A text option: the value is kept as sent, spaces and all; an empty
+    /// value and `<empty>` both mean none; no value at all is refused.
+    #[test]
+    fn eval_file() {
+        assert_eq!(
+            Options::declarations()[11],
+            "option name EvalFile type string default <empty>"
+        );
+        let mut options = Options::default();
+        assert_eq!(options.eval_file, "");
+        assert_eq!(options.set("EvalFile", Some("nets/first net.nnue")), Ok(()));
+        assert_eq!(options.eval_file, "nets/first net.nnue");
+        assert_eq!(options.set("evalfile", Some("<empty>")), Ok(()));
+        assert_eq!(options.eval_file, "");
+        assert_eq!(options.set("EVALFILE", Some(r"C:\nets\a.nnue")), Ok(()));
+        assert_eq!(options.eval_file, r"C:\nets\a.nnue");
+        assert_eq!(options.set("EvalFile", Some("")), Ok(()));
+        assert_eq!(options.eval_file, "");
+        assert_eq!(
+            options.set("EvalFile", None),
+            Err("EvalFile: expected a text or <empty>, got no value".to_string())
+        );
+        assert_eq!(options, Options::default());
+    }
+
+    #[test]
     fn show_wdl() {
         assert_eq!(
             Options::declarations()[7],
             "option name UCI_ShowWDL type check default false"
         );
-        assert_eq!(Options::declarations().len(), 11);
+        assert_eq!(Options::declarations().len(), 13);
         let mut options = Options::default();
         assert!(!options.show_wdl);
         assert_eq!(options.set("UCI_ShowWDL", Some("true")), Ok(()));

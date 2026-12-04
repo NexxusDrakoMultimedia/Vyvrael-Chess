@@ -25,8 +25,15 @@ them.
 | - | Queued task 2: benchmark and speed up | `task/2-benchmark` | done, merged into `main` on 2026-11-30: the bench about 55% faster with every node count unchanged; 59.1% against 0.2.0 in 400 games at 10+0.1 ([results-dev-9087760.md](testing/results-dev-9087760.md)) |
 | - | After 0.2.0: the second half of KI-12 and the rest of KI-10 | `task/ki12-ki10` | done, merged into `main`: KI-10 fixed; the overhead change measured and dropped, KI-12 kept as an accepted limit |
 | 8 | Open data tooling | `milestone/8-data` | done, merged into `main` on 2026-12-01 (see "Milestone 8: open data tooling"; KI-2 fixed). The October 2026 game file was downloaded and the Lichess bot's book built from it on 2026-12-01 (see DATA.md, "Artefacts in use", and "Opening book for the Lichess bot (step 11)"); the puzzle suite still waits for the maintainer |
-| 9 | Neural evaluation (NNUE) | `milestone/9-nnue` | not started |
+| 9 | Neural evaluation (NNUE) | `milestone/9-nnue` | done, merged into `main` on 2026-12-05 (see "Milestone 9: neural evaluation (NNUE)"): the first net, `vyvrael-40`, accepted by SPRT against 0.3.0 on 2026-12-05 (H1, 69 - 1 - 4 in 74 games) and embedded, `UseNNUE` on by default; not in a release yet |
 | 10 | Endgame tablebases (optional, needs approval) | `milestone/10-tablebases` | not started |
+| 11 | Search, second pass | `milestone/11-search-second-pass` | not started; accepted by the maintainer on 2026-12-04 with milestones 12 to 16 (see "Milestones 11 to 16") |
+| 12 | Time management | `milestone/12-time-management` | not started |
+| 13 | Parallel search | `milestone/13-parallel-search` | not started |
+| 14 | NNUE, second generation | `milestone/14-nnue-2` | not started |
+| 15 | Style: measuring "playing for the attack" | `milestone/15-style` | not started; its acceptance rule is decided (2026-12-04) |
+| 16 | The road to 1.0.0 | `milestone/16-road-to-1.0.0` | not started |
+| - | Smaller features accepted on 2026-12-04 (the table in "Ideas for later") | `tooling/sprt-queue`, `tooling/bot-summary`, `tooling/fuzzing`; the rest within milestones 14 and 16 | not started |
 
 ## Order of work
 
@@ -94,12 +101,19 @@ What follows 0.2.0 was confirmed by the maintainer on 2026-11-29:
       apart from the search's.
     - **Chess960**, asked about first: castling rules, perft against the
       published numbers, and Chess960 challenges for the bot.
-    - **Milestone 9:** NNUE.
+    - **Milestone 9:** NNUE. Chosen: begun on 2026-12-04 and merged on 2026-12-05 (see
+      "Milestone 9: neural evaluation (NNUE)"). The `tune` tool and
+      Chess960 keep their places as the maintainer's choices.
 14. **Milestone 10:** tablebases, optional; the maintainer is asked first.
+15. **Milestones 11 to 16**, in numerical order: search second pass,
+    time management, parallel search, NNUE second generation, style,
+    the road to 1.0.0. Proposed by the agent and accepted by the
+    maintainer on 2026-12-04, who left the order to the agent; see
+    "Milestones 11 to 16". Milestone 10 stays optional and asked about
+    first, so milestone 11 does not wait for it.
 
 An in-engine book reader is not scheduled: only if the maintainer asks.
-KI-14 is proposed for after steps 7 and 8, with the strength measured
-again; KI-11, KI-13 and KI-15 on a small tooling branch if the maintainer
+KI-14 is part of milestone 16; KI-11, KI-13 and KI-15 on a small tooling branch if the maintainer
 says yes.
 
 **Where things run** (the maintainer, 2026-11-21): strength is measured on
@@ -183,7 +197,7 @@ is due to be fixed. An entry is removed in the commit that fixes it; a
 limit that is accepted rather than fixed stays, with no fix planned.
 Where the design behind an issue is explained elsewhere, it is in
 [ARCHITECTURE.md](ARCHITECTURE.md) (KI-8), [UCI.md](UCI.md)
-(KI-12, KI-14) or [TESTING.md](TESTING.md) (KI-8, KI-11, KI-12,
+(KI-12, KI-14, KI-17) or [TESTING.md](TESTING.md) (KI-8, KI-11, KI-12,
 KI-13, KI-14).
 
 **Left for after 0.2.0** (the maintainer, 2026-11-29): KI-2, KI-10,
@@ -199,16 +213,17 @@ fixed on that branch (the maintainer's choice); it is fixed on
 `task/ki16-mate-stop`, merged into `main`, which checks a mate with a search that neither
 reduces nor prunes on a guess before deepening stops, and its row is gone.
 KI-2 is fixed in milestone 8 by an opt-in repair mode for FENs, and its
-row is gone.
+row is gone. KI-17 came with the `EvalFile` option (milestone 9).
 
 | # | Issue | Effect today | Fix planned |
 | --- | --- | --- | --- |
-| KI-8 | **The evaluation is untuned, and its strength is measured for the builds named here only.** The hand-crafted evaluation is tested for correctness (symmetry, material, phase arithmetic); its values and tables are reasoned, not tuned. Milestone 6 measured 0.1.0-alpha.2 on Ladder Baseline 2 (full-strength play did not change from then until milestone 7 began: the bench counted 16,611,416 nodes throughout): between Stockfish 19-1800 and Rodent IV-2000, level with 0.1.0-alpha.1 within the noise ([results-0.1.0-alpha.2.md](testing/results-0.1.0-alpha.2.md)). The same search was measured again for the 0.1.0 release, as an `avx2` build with other openings: level with Rodent IV-2000 and 0.1.0-alpha.2, 56 points lower on the scale, which is the spread between such runs ([results-0.1.0.md](testing/results-0.1.0.md)). After milestone 7 the build of 0.2.0 was measured in Ladder Baseline 3, a round robin of 44 engines with the three earlier builds in it: 19th, level with Tantabus 1.0.2 and Stockfish 19-2400, and it won all twelve games against the earlier builds, which finished level with one another and with Rodent IV-2000 ([results-0.2.0.md](testing/results-0.2.0.md)). That rests on 172 games, four against each opponent, on another ladder's scale than the earlier two measurements. After queued task 2, which changed no node count, an `avx2` build of `9087760` scored 59.1% against that build of 0.2.0 in 400 games (+64 ± 28 Elo, the worth of the speed at 10+0.1), and rated 53 points above it in one Ordo run with Baseline 3's games ([results-dev-9087760.md](testing/results-dev-9087760.md)). | A measurement holds for its build only: any change to search or evaluation makes it out of date. `UCI_Elo` was calibrated again for the search of 0.3.0 on 2026-12-02, on Ladder Baseline 3's scale (730 to 1690, default 1100; TESTING.md, "Calibration of `UCI_Elo` (0.3.0)"), and the build of 0.3.0 was placed 17th of 45 in one Ordo run with Baseline 3's games, 236 points above 0.2.0 in the same run, after scoring 81.3% against it in 400 games ([results-0.3.0.md](testing/results-0.3.0.md)); both are provisional and hold for that search. | Tuning the terms by SPRT follows from milestone 7 on. |
+| KI-8 | **The engine with its network is not measured on the ladder, `UCI_Elo` is not calibrated for it, and the hand-crafted evaluation is untuned; strength is measured for the builds named here only.** Since milestone 9 the evaluation in use by default is the network `vyvrael-40` (`UseNNUE` on, the net embedded); every measurement below is of the hand-crafted evaluation, which `UseNNUE` off still selects. The hand-crafted evaluation is tested for correctness (symmetry, material, phase arithmetic); its values and tables are reasoned, not tuned. Milestone 6 measured 0.1.0-alpha.2 on Ladder Baseline 2 (full-strength play did not change from then until milestone 7 began: the bench counted 16,611,416 nodes throughout): between Stockfish 19-1800 and Rodent IV-2000, level with 0.1.0-alpha.1 within the noise ([results-0.1.0-alpha.2.md](testing/results-0.1.0-alpha.2.md)). The same search was measured again for the 0.1.0 release, as an `avx2` build with other openings: level with Rodent IV-2000 and 0.1.0-alpha.2, 56 points lower on the scale, which is the spread between such runs ([results-0.1.0.md](testing/results-0.1.0.md)). After milestone 7 the build of 0.2.0 was measured in Ladder Baseline 3, a round robin of 44 engines with the three earlier builds in it: 19th, level with Tantabus 1.0.2 and Stockfish 19-2400, and it won all twelve games against the earlier builds, which finished level with one another and with Rodent IV-2000 ([results-0.2.0.md](testing/results-0.2.0.md)). That rests on 172 games, four against each opponent, on another ladder's scale than the earlier two measurements. After queued task 2, which changed no node count, an `avx2` build of `9087760` scored 59.1% against that build of 0.2.0 in 400 games (+64 ± 28 Elo, the worth of the speed at 10+0.1), and rated 53 points above it in one Ordo run with Baseline 3's games ([results-dev-9087760.md](testing/results-dev-9087760.md)). | A measurement holds for its build only: any change to search or evaluation makes it out of date. `UCI_Elo` was calibrated again for the search of 0.3.0 on 2026-12-02, on Ladder Baseline 3's scale (730 to 1690, default 1100; TESTING.md, "Calibration of `UCI_Elo` (0.3.0)"), and the build of 0.3.0 was placed 17th of 45 in one Ordo run with Baseline 3's games, 236 points above 0.2.0 in the same run, after scoring 81.3% against it in 400 games ([results-0.3.0.md](testing/results-0.3.0.md)); both are provisional and hold for that search with the hand-crafted evaluation. Neither holds for the engine as it starts since the network is on by default: its full strength is not measured on the ladder, and with `UCI_LimitStrength` on it is expected to play stronger than the `UCI_Elo` set (not measured), because the calibration was measured without the network. The network's one measurement is its SPRT against the release build of 0.3.0 at 10+0.1 (H1 at [0, 10]: 69 - 1 - 4 in 74 games, Elo 549.7 +/- 257.1, run `63e0b41589cb` in [sprt-history.md](testing/sprt-history.md)), a rough estimate with its margin, not the size of the gain and not a place on the ladder. No release has the network yet. | Tuning the terms by SPRT follows from milestone 7 on. `UCI_Elo` is calibrated again, with the network, while 0.4.0 is prepared (the maintainer runs the matches). |
 | KI-12 | **A long game without increment, at a clock of a second or less, can be lost on time.** The plan never spends the `Move Overhead` reserve, but what it cannot see (the first depth, the GUI) still comes off the clock, and without an increment nothing puts time back. | Seen once in the soak test (TESTING.md): 1 of 204 games at 1+0 seconds. None at 3+2 or 60+0 seconds, and none in games with an increment; the Lichess bot's games all have one. | None: an accepted limit (the maintainer, 2026-11-29). A plan keeps the reserve longer only by thinking less on every move; taking the overhead off first did that and cost 181.7 +/- 36.8 Elo at 0.1+0 ("Move Overhead taken off first" in TESTING.md). |
 | KI-11 | **The installer does not repair a half-made virtual environment for lichess-bot.** If the first run fails while creating it (seen on the Linux machine when Python's `venv` package was missing), the folder is left without `pip`, and later runs reuse it and fail with "No module named pip". | Installing lichess-bot fails again and again until the folder is removed by hand: delete `venv` inside the lichess-bot folder under the install prefix and run the installer again. Nothing else is lost; `config.yml` is kept elsewhere. | Not scheduled: the maintainer declined a fix for now (2026-11-21). The fix would be to check that `pip` works in an existing environment and recreate it if not. |
 | KI-13 | **A failed rating leaves Ordo's empty output files behind.** When Ordo fails (for example on games that are not connected), `rate.ps1` and `rate.sh` stop with Ordo's status, but the text and CSV files Ordo had already created stay in place, empty. | A stray pair of empty `-ratings.txt` and `.csv` files next to the PGNs after a failed rating; the next run with the same `-Out` overwrites them. Seen in the smoke test (TESTING.md). | Not scheduled: the maintainer decides. A fix would remove the two files when Ordo fails, if the script created them. |
-| KI-14 | **Nothing can be played between `UCI_Elo` 1690 and full strength.** The weakened search scores every legal move separately to the same depth, which costs far more than the ordinary search: at 10+0.1 a move gets about 0.26 s, six plies take 0.22 to 0.29 s and seven 0.62 to 0.65 s. So the calibration stops at six plies with 5 centipawns of misjudgement, measured at 1690 on the ladder's scale for 0.3.0, and full strength is about 2,220 on the same scale ("Calibration of `UCI_Elo` (0.3.0)" in TESTING.md). | A hole of about 530 points for 0.3.0 (about 410 for 0.2.0), in which no strength can be chosen (about 700 before the range was extended from 1380). The six-ply settings also depend on the time for a move: measured at 10+0.1, they play a little stronger than their number at slower time controls and weaker at faster ones. | A task of its own after 0.2.0: another mechanism for the upper levels (the ordinary search with a depth cap), measured and calibrated like the others. |
+| KI-14 | **Nothing can be played between `UCI_Elo` 1690 and full strength.** The weakened search scores every legal move separately to the same depth, which costs far more than the ordinary search: at 10+0.1 a move gets about 0.26 s, six plies take 0.22 to 0.29 s and seven 0.62 to 0.65 s. So the calibration stops at six plies with 5 centipawns of misjudgement, measured at 1690 on the ladder's scale for 0.3.0, and full strength is about 2,220 on the same scale ("Calibration of `UCI_Elo` (0.3.0)" in TESTING.md). | A hole of about 530 points for 0.3.0 (about 410 for 0.2.0), in which no strength can be chosen (about 700 before the range was extended from 1380). The six-ply settings also depend on the time for a move: measured at 10+0.1, they play a little stronger than their number at slower time controls and weaker at faster ones. | Milestone 16 (the road to 1.0.0): another mechanism for the upper levels (the ordinary search with a depth cap), measured and calibrated like the others. |
 | KI-15 | **The installer cannot fetch 0.1.0-alpha.1.** `install_tools.py --vyvrael <version>` looks for release files named as they have been since 0.1.0-alpha.2. The files of 0.1.0-alpha.1 follow an older pattern (`vyvrael-0.1.0-alpha.1-windows-x86_64.exe` and the like), which it does not know. | Tools only: that one release cannot be put in place by the installer, for lichess-bot or beside the ladder's engines. Its files can still be downloaded from the release page by hand. No other release is affected. | Not scheduled; after 0.2.0 at the earliest. A fix would teach the installer the older names for that one version. |
+| KI-17 | **A path with a run of spaces or tabs cannot be given to `EvalFile`.** The command reader splits a line at white space and joins a value's words with single spaces, so `my  nets/a.nnue` (two spaces) arrives as `my nets/a.nnue`; so does a path with a tab. Single spaces are kept. | The file is not found and the option is refused with the path as it was read, so the cause is visible. No other option takes free text. | No fix planned unless someone needs it: keep the raw text of a string option's value. Rename the folder or use a path without such a run. |
 
 ## Milestone 2: move generation
 
@@ -381,8 +396,10 @@ that milestone starts, and must include the known issues due in it:
 - After 0.2.0, `task/ki12-ki10`: KI-10 (fixed); KI-12 (its second half
   measured and dropped, the entry kept as an accepted limit).
 - Milestone 8: KI-2 (fixed).
+- Milestone 9: none due; KI-8 rewritten for the network (not measured on
+  the ladder, `UCI_Elo` not calibrated for it); KI-17 recorded.
 - Not yet scheduled: KI-11, KI-13, KI-15.
-- A task of its own after 0.2.0: KI-14.
+- Milestone 16: KI-14.
 
 ## Planned features
 
@@ -470,7 +487,8 @@ annotated, `vX.Y.Z`, and made by the maintainer only.
 | 0.2.0 | after milestone 7 | The search heuristics, each accepted by SPRT. The first release with the optional `pext` build beside `avx2` and plain (see "Release artifacts"). `UCI_Elo` and the Ordo rating measured again, and release notes that say the 0.1.0 calibration was provisional. They were measured once more after queued task 2 ([results-dev-9087760.md](testing/results-dev-9087760.md)). **Released 2026-11-29**, built by the release workflow from the tag `v0.2.0` (six binaries; [results-0.2.0.md](testing/results-0.2.0.md)). |
 | 0.3.0 | after milestone 8 and the bot's book (step 12 of the order of work) | Everything since 0.2.0: the KI-10 fix (SPRT for no loss), queued task 2 (speed only, the same node counts; measured head to head against 0.2.0, 59.1% over 400 games), the small search items (each accepted by SPRT), the KI-16 fix (SPRT for no loss), pondering and milestone 8. Measured again by the maintainer before the tag: a rating against the ladder with an `avx2` build of the release branch (`results-0.3.0.md`), `UCI_Elo` calibrated for the current search (KI-8), complete games in `cutechess-cli` at 10+0.1, and the two runs of "Pondering in real games" on the release build. Prepared on `release/0.3.0` from 2026-12-02. **Released 2026-12-02**, built by the release workflow from the tag `v0.3.0` (six binaries; [results-0.3.0.md](testing/results-0.3.0.md)). |
 
-Later minor versions follow milestones 8, 9 and 10. When 1.0.0 comes, and
+Later minor versions follow milestones 9 to 15; milestone 16 prepares
+1.0.0. When 1.0.0 comes, and
 whether there are further alphas, is the maintainer's call. The Lichess bot
 starts rated games and matchmaking with 1.0.0, not before (see "Playing on
 Lichess with lichess-bot" below and [LICHESS.md](LICHESS.md)).
@@ -1792,6 +1810,230 @@ on the maintainer's word on 2026-11-29, once the change was dropped.
   (`863a527`); the documentation pass fixed the rest (`254c52d` to
   `947ff3c`)
 
+## Milestone 9: neural evaluation (NNUE)
+
+Branch `milestone/9-nnue`, started 2026-12-04 from `main` (`7545e81`).
+The baseline for every gain is 0.3.0
+([results-0.3.0.md](testing/results-0.3.0.md)); the bench counted
+5,248,883 nodes until the net was turned on, and counts 4,345,701
+with the embedded net since (5,248,883 still with
+`bench --hand-crafted`). No known issue is due in this milestone;
+KI-8 is touched (a net makes the measurements of 0.3.0 out of date,
+see decision 6). The first net, `vyvrael-40`, was accepted by SPRT
+against 0.3.0 on 2026-12-05 and is embedded, with `UseNNUE` on by
+default (see "The net" below). The specification of each part goes into
+[NNUE.md](NNUE.md) in the commit that builds it.
+
+**Scope.** A second evaluator behind the `Evaluator` interface: a
+quantised perspective network read from a file of our own format, with
+accumulators updated incrementally on make and unmake; the UCI options
+`UseNNUE` and `EvalFile`; self-play data generation (`datagen`);
+training with `bullet` from `tools/vyvrael-train`; and one trained net,
+accepted by SPRT, committed with its manifest and embedded in every
+build. The hand-crafted evaluation stays selectable.
+
+**Decisions** (the maintainer, 2026-12-03; 6 and 7 confirmed
+2026-12-04):
+
+1. Trainer: `bullet` (<https://github.com/jw1912/bullet>), MIT, checked
+   on the official repository on 2026-12-03. It has no tags: a commit is
+   pinned. A git dependency on `bullet_lib` in `tools/vyvrael-train`
+   only, never in the engine crate; the licence of each sub-crate and
+   transitive dependency is checked before it is added, one dependency
+   per commit, recorded in [DEPENDENCIES.md](DEPENDENCIES.md).
+2. GPU: the Windows workstation's AMD card, through bullet's `rocm`
+   feature (the HIP SDK), if AMD's official list supports the card on
+   Windows. If not, the fallback is a small deterministic CPU trainer of
+   our own in `vyvrael-train` (pure Rust, no dependencies), which is
+   brought to the maintainer as a decision first.
+3. Datagen: a pilot of 1,000,000 positions, then 100,000,000. 5,000
+   nodes a move, one thread a game, the hash cleared for each game,
+   `Variety` 0. Openings are 8 random legal plies from
+   `Rng::stream(DEFAULT_SEED, game_index)`, so the output does not
+   depend on the thread count; an opening scoring over 1000 cp is
+   dropped. Not written: the first 8 plies, positions in check,
+   positions whose best move is a capture or a promotion, and
+   |score| >= 3000. Adjudication: a win when |score| > 2500 for 4 plies;
+   a draw after ply 80 when |score| < 10 for 10 plies. Format: text,
+   `<FEN> | <score, white-relative cp> | <1.0/0.5/0.0>`. Training
+   target: 0.7 x sigmoid(score / 400) + 0.3 x result. On the Windows
+   workstation only, never while a match or a game runs.
+4. The first net: 768 -> 128 (x2 perspectives) -> 1, SCReLU, QA 255,
+   QB 64, scale 400, i16 accumulators. 256 hidden, output buckets by
+   material and retraining on the net's own data are later steps, each
+   with its own SPRT.
+5. Shipping: the accepted net (about 200 KB) is committed with its
+   manifest and embedded with `include_bytes!` in all three builds
+   (`avx2`, `pext`, plain); `EvalFile` overrides it. The plain build
+   gets portable code written to auto-vectorise, with no `unsafe` to
+   start with; the speed of all three builds is measured with `bench`.
+   No other net and no training data is committed.
+6. `UseNNUE` is off by default until the SPRT commit, so the bench
+   count moves only there. Turning the net on makes the calibration of
+   `UCI_Elo` out of date: it is calibrated again while 0.4.0 is
+   prepared (the maintainer runs the matches). The Lichess bot stays on
+   0.3.0.
+7. SPRT: the first net against 0.3.0 at [0, 10], later steps at [0, 5];
+   alpha = beta = 0.05; 10+0.1 (not a fixed node count, so that the
+   net's cost in speed counts); a cap of 20,000 games. An undecided
+   SPRT is not a pass.
+
+**Randomness.** Three new uses, all non-strength-affecting and
+deterministic from `DEFAULT_SEED` or a derived stream: datagen's
+openings, the training shuffle and weight initialisation. Each is
+classified in the table in [ARCHITECTURE.md](ARCHITECTURE.md) in the
+commit that adds it.
+
+**Downloads.** No commit downloads anything. Each large download (the
+HIP SDK, a toolkit) needs the maintainer's explicit yes, named with its
+size; source, licence, date, size and checksum go in
+[DEPENDENCIES.md](DEPENDENCIES.md) (code) or [DATA.md](DATA.md) (data).
+
+**Not in this milestone:** 256 hidden units, output buckets, king
+buckets, retraining on the net's own data (each a later step with its
+own SPRT), hand-written SIMD, the recalibration of `UCI_Elo` and the
+release of 0.4.0, continuation history tried again (see "Ideas for
+later"), and tablebases.
+
+- [x] Plan the chunks (this checklist).
+
+**Inference** (the bench count unchanged throughout):
+
+- [x] `feat(eval)`: the network's parameters and the net file format
+  (header, little-endian, layer order), a loader that validates
+  (magic, version, sizes, length, a checksum) and a writer, checked by
+  a round trip; a tiny net generated from `rng` for tests. Specified in
+  NNUE.md. The hidden width is read from the file (1 to 2048), not
+  fixed at 128; file reading from a path comes with `EvalFile`.
+- [x] `feat(eval)`: feature indices for both perspectives and a
+  from-scratch accumulator, checked for mirror symmetry. The bound that
+  rules out overflow of an accumulator came with it, checked when a net
+  is made or loaded; the output layer's bounds come with inference.
+- [x] `feat(eval)`: quantised inference (SCReLU, QA 255, QB 64, scale
+  400), checked against a floating-point reference on the test net,
+  with the bounds that rule out overflow written down.
+- [x] `feat(eval)`: the network as an `Evaluator`, recomputing from
+  scratch, with the symmetry tests the hand-crafted evaluation has.
+- [x] `feat(uci)`: `UseNNUE` (default off) and `EvalFile`; a bad file
+  is refused with an `info string` and the engine keeps the evaluation
+  it had. UCI.md. The file is read when the option is set
+  (`Network::from_file`); a path with a run of spaces is KI-17.
+- [x] `feat(search)`: accumulators updated incrementally (quiet moves,
+  captures, castling, en passant, promotions), with a test that they
+  equal a from-scratch recompute after every move of perft walks and
+  random games. Not "on make and unmake" as planned: the search plays
+  every move on a copy and never unmakes one, so it keeps a stack of
+  accumulators, one per ply, each worked out from its parent's by
+  comparing the two positions (NNUE.md, "Accumulators in the search").
+  Done before the UCI options, which wait for the maintainer's word on
+  the tests that count the options.
+- [x] `feat(cli)`: `eval` reports the network's score when a net is
+  given (`eval --net FILE`), and so does the UCI loop's `eval` when one
+  is loaded.
+- [x] `test`: the bench of all three builds with the test net on,
+  node counts equal across builds; speeds recorded in TESTING.md.
+  `bench` took `--net` and `--random-net` for it; the speeds are in
+  NNUE.md ("Speed") and `testing/bench-history.md`, with a pointer in
+  TESTING.md.
+
+**Data:**
+
+- [x] `feat(data)`: `datagen` games: seeded openings, the search at a
+  node count, adjudication, the filters; identical output at any
+  thread count, with a golden-value test. The randomness table. In
+  `tools/vyvrael-data` (`datagen.rs`), on the engine's public search.
+  Game `n` takes stream `2^48 + n` of the seed, not stream `n` as
+  decision 3 says: streams 0 to 3 are the engine's own, and the
+  registry forbids sharing one. "Ply 80" counts from the start
+  position, the random plies included.
+- [x] `feat(data)`: `datagen`'s output file, its manifest and resuming
+  an interrupted run. DATA.md. In two commits, the library
+  (`datafile.rs`) and then the command. The checksum in the manifest
+  is FNV-1a 64 of the file (the engine's own, no dependency); a
+  SHA-256 is taken with the system's tool when a run is recorded. A
+  file that is there is never overwritten, and a resumed run cannot
+  ask for fewer positions than the run it carries on asked for.
+- [x] The pilot of 1,000,000 positions (run with the maintainer's yes);
+  its measured speed sets the full run. Recorded in DATA.md: 1,000,045
+  positions from 12,453 games in 200 seconds on 12 threads, about 5,000
+  positions a second, so the full run is about five and a half hours.
+- [x] The full run of 100,000,000 positions; manifest and checksums
+  recorded. Run by the maintainer on 2026-12-04: 100,000,043 positions
+  from 1,243,855 games, 6,521,658,504 bytes (DATA.md, "Full run").
+
+**Training:**
+
+- [x] `docs`: the GPU checked against AMD's official list; the route
+  (rocm, or the CPU trainer as a decision) recorded in NNUE.md
+  ("Trainer route"). The card is listed; the route is `rocm`, its
+  linking on Windows still to be shown. bullet has no CPU trainer, so
+  that fallback would be a tool of our own. `bullet_lib` brings
+  `sfbinpack` (GPL-3.0) and `montyformat` (AGPL-3.0), accepted by the
+  maintainer on 2026-12-04 for the training tool only. bullet's own
+  shuffle is seeded from the clock, so the shuffle is ours.
+- [x] `chore(train)`: add `bullet_lib` at a pinned commit, its licence
+  and those of what it brings recorded (one dependency per commit):
+  commit `d8a6bee`, no GPU feature yet, 64 crates from crates.io, each
+  one's licence files read (DEPENDENCIES.md). It builds on the Windows
+  workstation with the GNU toolchain. `tests/records.rs` of the
+  training tool compares our records with the trainer's own reader.
+- [x] `feat(data)`: conversion of the text data to the trainer's
+  format and a seeded shuffle (`vyvrael-data records`, `records.rs`).
+  The randomness table. In the data tool and not the training tool, so
+  that it builds and is tested without the GPU's SDK. The records are
+  checked against the documented layout by hand-worked bytes, by
+  reading them back and by mirrored positions, and since `bullet_lib`
+  was added against `bulletformat`'s own reader (every line of the
+  pilot's file agreed on 2026-12-04).
+- [x] `feat(train)`: the export of the trainer's quantised network to
+  our net file format (`vyvrael-train export`), split from the training
+  configuration so that it could be checked without a GPU.
+- [x] `feat(train)`: the training configuration (architecture, target,
+  schedule, seeds) and the command `vyvrael-train train`, checked as far
+  as a build without a GPU can be. With the HIP SDK installed
+  (2026-12-04) the `rocm` build links with the GNU toolchain and a
+  one-superbatch trial trained, exported and loaded: about 87 seconds a
+  superbatch. Two runs of one command do not give the same net.
+- [x] `docs(nnue)`: the manifest format (`docs/nets/<name>.manifest.txt`)
+  and "Reproducing a net", with the exact commands. The expected
+  checksums come with the first net's manifest.
+
+**The net:**
+
+- [x] The trained net with its manifest; `UseNNUE` on by default and
+  the net embedded, in the commit that records its SPRT against 0.3.0
+  (`scripts/record_sprt.py`, `docs/testing/sprt-history.md`), the
+  summary line in the commit message; the bench count pinned anew.
+  KI-8 updated. Trained on 2026-12-04 and 2026-12-05 as `vyvrael-40`,
+  with its manifest (`docs/nets/vyvrael-40.manifest.txt`). The SPRT
+  was run by the maintainer on the Windows workstation on 2026-12-05
+  (its row is dated 2026-12-04, the run's start in UTC), the net
+  through `EvalFile` against the release build of 0.3.0: SPRT [0, 10],
+  alpha 0.05, beta 0.05, 10+0.1: 69 - 1 - 4 in 74 games, Elo 549.7
+  +/- 257.1, LLR 2.96 (-2.94, 2.94): H1 accepted. Run `63e0b41589cb`.
+  The Elo figure is a rough estimate with its margin, not the size of
+  the gain. The net file is `src/eval/nnue/vyvrael-40.nnue` (197,422
+  bytes), compiled into all three builds by
+  `src/eval/nnue/embedded.rs`; an empty `EvalFile` means the embedded
+  net. `UseNNUE` off plays as before the net, down to the node count.
+  The bench counts 4,345,701 nodes with the embedded net and still
+  5,248,883 with the new `bench --hand-crafted`; both are pinned in
+  `tests/bench.rs`. `eval`, `search` and `suite` use the embedded net
+  as well; `datagen` names the hand-crafted evaluation, so the
+  recorded run can still be reproduced. Speed with the net, measured
+  for the `avx2` build only: about 68% of the hand-crafted speed
+  (NNUE.md). Not done here: the engine with the net is not measured on
+  the ladder, `UCI_Elo` is not calibrated for it (KI-8), no release
+  has the net (the version is still 0.3.0), and the Lichess bot stays
+  on 0.3.0.
+- [x] Docs drift pass, an independent review, the merge into `main`,
+  and the report, with a proposal for when to prepare 0.4.0. Done on
+  2026-12-05. The review confirmed 26 findings: 23 of documents and
+  comments, corrected, and three in the tools, fixed (`--resume` now
+  plays the file's first game again; `train` checks the output path
+  before reading the directory, and fails when a run ends without its
+  last network).
+
 ## Decisions for milestones 4 to 6
 
 Decided by the maintainer on 2026-11-20.
@@ -1960,6 +2202,155 @@ with 1.0.0: the rest of the branding
 (see above), which time controls and variants to accept, and whether to
 accept challenges from humans, other bots or both.
 
+## Milestones 11 to 16
+
+Proposed by the agent on 2026-12-04 at the maintainer's request and
+**accepted by the maintainer the same day**, all six, with the order
+left to the agent and the open question of milestone 15 answered with
+yes. They are in the build order of [AGENTS.md](../AGENTS.md). What is
+written below is each milestone's scope; its chunk checklist is written
+when it starts, as for every milestone. The rules that hold today hold
+for all of them: one feature per commit, a search or evaluation change
+only with its SPRT, the maintainer runs every match, and no gain is
+claimed that was not measured. No Elo figure is given below for that
+reason.
+
+The order is the numerical one. Milestone 11 comes first because a net
+changes what a node costs, so the search's constants, chosen for the
+hand-crafted evaluation, are the cheapest gain once milestone 9 is
+merged. Milestone 13 comes after 11 and 12 because games on several
+threads take several cores each and so cost the most to test.
+Chess960 and the `tune` tool keep their places as the maintainer's
+choices of step 13 in "Order of work"; neither is renumbered here.
+
+### 11. Search, second pass
+
+The heuristics that were left out of milestone 7 and the small search
+items, and the constants of those that are in.
+
+- A tuner for the search's constants (SPSA): the margins, reductions
+  and depths of null move, late move reductions, reverse futility
+  pruning, delta pruning and the aspiration window become options of a
+  build made with a Cargo feature (`tune`), never of a release build.
+  This is the `tune` tool of the [B] list, turned to the search first:
+  with a net the hand-crafted terms matter less than they did. Fixed
+  seeds, recorded parameters, a manifest; a tuned set is one commit
+  with one SPRT.
+- New heuristics, each its own commit and SPRT: late move pruning,
+  futility pruning, pruning by static exchange evaluation, singular
+  extensions, an "improving" flag for the margins, history in the
+  reduction formula, continuation history again (see "Ideas for
+  later"), correction history, mate distance pruning.
+- The transposition table: entries in buckets with ageing, so that an
+  old search's entries give way. Its SPRT is run at a small `Hash`
+  too, where replacement matters.
+- A rule for scaling, written into TESTING.md first: a change accepted
+  at 10+0.1 that works by depth (extensions, reductions) is confirmed
+  at a slower time control before it is merged.
+
+Done when: every item is kept or reverted with its row in
+`sprt-history.md`, the bench count is pinned anew, and the build is
+measured against the one before the milestone.
+
+### 12. Time management
+
+Today a move's time is planned before the search and not changed by
+what the search finds.
+
+- A soft and a hard limit: the soft one ends deepening, the hard one
+  stops a search in progress.
+- The soft limit moved by the search: less time when the best move has
+  been the same for several depths or takes most of the nodes, more
+  when the score has just fallen.
+- Tested by SPRT at two time controls, one with and one without an
+  increment, with the time losses counted in both: KI-12 must not get
+  worse, and stays an accepted limit unless the maintainer reopens it.
+- Not a change to a fixed-depth or fixed-node search: the bench count
+  stays.
+
+### 13. Parallel search
+
+`Threads` has had a minimum and a maximum of 1 since milestone 5.
+
+- Lazy SMP: every thread searches the same position and they share the
+  transposition table. Each helper has its own killers, history and
+  accumulator stack.
+- The shared table without `unsafe`: an entry as two atomic 64-bit
+  words, the key stored combined with the data so that an entry torn
+  by two writers is detected and ignored. Measured against the table
+  as it is on one thread first; the bench count on one thread must not
+  move.
+- `Threads` from 1 to a maximum the maintainer sets; `nodes` and `nps`
+  summed over the threads; `bench <depth> <threads>` already takes the
+  count.
+- Accepted by an SPRT of the build on several threads against itself
+  on one, and by a table of speed against threads on both machines.
+  Play on several threads is not reproducible, as TESTING.md says.
+- The Lichess bot's `Threads` on the Linux machine is the
+  maintainer's choice afterwards (LICHESS.md).
+
+### 14. NNUE, second generation
+
+The steps decision 4 of milestone 9 left for later, each with its own
+SPRT against the net before it.
+
+- 256 hidden units, then output buckets by material.
+- Retraining on data made by the net itself, as a loop that is written
+  down: datagen, records, training, SPRT, manifest.
+- Datagen: openings from the opening EPDs of milestone 8 beside the
+  random plies; games adjudicated by tablebases if milestone 10 is
+  done.
+- Hand-written AVX2 code for the accumulator and the output layer in
+  the `avx2` and `pext` builds, only if `bench` shows a gain over the
+  auto-vectorised code, with every `unsafe` commented and the plain
+  build kept as the reference in the tests.
+- King buckets or horizontal mirroring last, as the largest change to
+  the file format (a new format version in NNUE.md).
+
+### 15. Style: measuring "playing for the attack"
+
+The tagline states a style goal, and nothing measures it. A change of
+style that neither gains nor loses Elo has no way in under today's
+rule.
+
+- A style report in `vyvrael-data`, from PGN files alone: decisive
+  games, game length, sacrifices (material given up that the search
+  judged sound), captures and checks near the enemy king, pawn storms,
+  draws by repetition from a better position. Run on the ladder's
+  games it also places Vyvræl beside the other engines.
+- **Decided by the maintainer on 2026-12-04:** a change may be
+  accepted when it moves the report in the wanted direction and an
+  SPRT with non-regression bounds shows no loss. It is a rule of
+  [AGENTS.md](../AGENTS.md). What is still to be written, in
+  TESTING.md and before the first such change: which figures of the
+  report count and by how much they must move, on how many games, and
+  the bounds of the SPRT. The maintainer confirms those.
+- Candidates under that rule: a `Contempt`-like preference
+  against draws, training data chosen or weighted for attacking games,
+  the result's weight in the training target.
+
+### 16. The road to 1.0.0
+
+What 1.0.0 needs is the maintainer's call ("Releases"); this collects
+what the roadmap already ties to it and what a first stable release
+usually has.
+
+- The branding finished and the maintainer's open choices made
+  ("Branding, required before rated play", "Playing on Lichess with
+  lichess-bot").
+- KI-14: strengths between the top of `UCI_Elo` and full strength, by
+  the ordinary search with a depth or node cap, calibrated like the
+  others.
+- `MultiPV` for analysis in a GUI, and the other features that "Ideas
+  for later" places here: `info currmove`, `currmovenumber` and
+  `go perft`, the fitted `UCI_ShowWDL` model, a second and slower time
+  control for the rating, and builds for 64-bit ARM.
+- A soak test at three time controls on both machines, and the
+  rating and the calibration measured for the release build.
+- Submission to rating lists, if the maintainer wants it.
+- A statement of what is stable from 1.0.0 on: the UCI options' names,
+  the net file format's version, the command-line tools' arguments.
+
 ## Ideas for later
 
 Not commitments; candidates to evaluate (each needs SPRT evidence):
@@ -2004,3 +2395,60 @@ Not commitments; candidates to evaluate (each needs SPRT evidence):
   the bounds for a gain, written up in `docs/TESTING.md`. (It already gives
   example bounds for "no loss"; what is missing is the rule for when they
   apply.)
+
+Taken up by "Milestones 11 to 16" (2026-12-04): the search ideas
+(milestone 11), time management (12), Lazy SMP (13), larger or bucketed
+nets (14), training data favouring attacking play (15) and the rating
+lists (16). Still open above: aggression tuning (with the `tune` tool),
+Chess960 (asked about first), an opening book for match play, and the
+rule for non-regression bounds, which milestone 15's rule needs too.
+
+Added on 2026-12-04 with "Milestones 11 to 16", smaller than a
+milestone, and **accepted by the maintainer the same day**, all ten.
+Where each is done is in the table after the list:
+
+- `MultiPV`: the best N root moves, each with its line, for analysis.
+  A protocol feature: with the default of 1 the bench count stays.
+- `info currmove` and `currmovenumber` at the root in long searches,
+  and `go perft <depth>` in UCI mode beside the `perft` command.
+- The win, draw and loss figures of `UCI_ShowWDL` fitted to the
+  engine's own games at the release's time control, with the fit and
+  its data recorded like a calibration.
+- A summary of the Lichess bot's games from the PGN the maintainer
+  exports (results by time control and opponent, time losses, book
+  exits), as a `vyvrael-data` command for
+  [lichess-history.md](lichess-history.md). It reads a file only: the
+  rule against touching Lichess stands.
+- Chess960 challenges for the bot, once Chess960 exists.
+- Fuzzing by coverage of the FEN, PGN, EPD and net file readers. The
+  usual tool needs a nightly toolchain and a dependency, so it would
+  live outside the workspace and is asked about first.
+- Builds for 64-bit ARM (Linux, perhaps macOS), with NEON code only
+  if milestone 14's SIMD work is done. What the hosted runners offer,
+  and at what cost, is to be checked before it is proposed in earnest.
+- A queue for SPRTs, so that several tests run one after another
+  overnight from one command instead of one start each. The maintainer
+  still starts it; it is a script over `match.ps1` and `match.sh`, not
+  a test framework.
+- A second, slower time control for confirming a release's rating,
+  beside 10+0.1.
+- Datagen writing the trainer's records directly, without the text
+  file between, once the text format has served its purpose of being
+  readable while the pipeline was new.
+
+| Feature | Where | Still needed first |
+| --- | --- | --- |
+| A queue for SPRTs | `tooling/sprt-queue`, before milestone 11, which runs the most tests | nothing |
+| A summary of the bot's games | `tooling/bot-summary`, any time after milestone 9 | a PGN export from the maintainer to build it against |
+| Coverage fuzzing of the readers | `tooling/fuzzing`, before milestone 16 | the tool's licence checked and recorded (the dependency rule), and the maintainer's yes to that tool by name |
+| Datagen writing records directly | milestone 14, with its datagen work | nothing |
+| `MultiPV` | milestone 16 | nothing |
+| `info currmove`, `currmovenumber`, `go perft` | milestone 16 | nothing |
+| The fitted `UCI_ShowWDL` model | milestone 16, with the release's calibration | games played by the maintainer |
+| A second, slower time control | milestone 16, for the rating of 1.0.0; milestone 11's scaling rule may use the same one | the time control chosen by the maintainer |
+| Builds for 64-bit ARM | milestone 16 | what the hosted runners offer and cost, checked and reported; the workflow is the maintainer's to change |
+| Chess960 challenges for the bot | after Chess960, which is still asked about first | Chess960 itself |
+
+Still not scheduled, as decided: an in-engine book reader (only if the
+maintainer asks), a `Skill Level` option (strength is limited through
+`UCI_LimitStrength` and `UCI_Elo` only) and an AVX-512 build.

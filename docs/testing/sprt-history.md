@@ -9,6 +9,9 @@ and ratings" in [TESTING.md](../TESTING.md)).
 Rows are appended by `scripts/record_sprt.py` from a run's notes and log,
 never typed: `python scripts/record_sprt.py <run>.notes.txt --change
 "<what was tested>"` (see "Recording an SPRT result" in TESTING.md).
+One exception: in the row of run `63e0b41589cb` the user name in the
+`EvalFile` path is replaced by `<user>`; nothing else in the row was
+changed by hand.
 
 How to read a row:
 
@@ -58,3 +61,4 @@ How to read a row:
 | 2026-12-01 | Check extensions (small search items, item 12), at 100,000 nodes a move | Vyvrael dev-e0265e6 (`e07a54a4337b`) | Vyvrael dev-687d9ed (`22ab49f8ef80`) | [0, 5] | 0.05, 0.05 | 100000 nodes, Hash 64, 14 at once, cap 15000 rounds | 4172 | 1533 - 1361 - 1278 | 14.3 +/- 8.8 | 2.95 (-2.94, 2.94) | **H1 accepted** | `1a3c23a2abb1` |
 | 2026-12-01 | Confirmation of the small search items (items 4, 8, 11, 7, 14 and 12 kept) against main before the pass (99f99ad), at 10+0.1 | Vyvrael dev-e0265e6 (`e07a54a4337b`) | Vyvrael dev-99f99ad (`3b03434bc2f6`) | [0, 5] | 0.05, 0.05 | 10+0.1, Hash 64, 6 at once, cap 15000 rounds | 244 | 162 - 26 - 56 | 218.5 +/- 43.3 | 2.95 (-2.94, 2.94) | **H1 accepted** | `1bd5ac913cb9` |
 | 2026-12-01 | KI-16: check a mate before deepening stops on it | Vyvrael dev-728834c (`db9f5a5a9d81`) | Vyvrael dev-b6e4f6e (`10e0bffcee2b`) | [-5, 0] | 0.05, 0.05 | 100000 nodes, Hash 64, 14 at once, cap 15000 rounds | 19601 | 6754 - 6754 - 6093 | 0.0 +/- 4.0 | 2.95 (-2.94, 2.94) | **H1 accepted** | `0b8d140eba6a` |
+| 2026-12-04 | The first net, vyvrael-40 (768 -> 128 x 2 -> 1), through EvalFile with UseNNUE on, against the hand-crafted evaluation of 0.3.0 (milestone 9) | Vyvrael dev-6a0a6ae nnue (`241e6a3a2608`), EvalFile=C:\Users\<user>\Vyvrael-Chess\nets\vyvrael-40.nnue; UseNNUE=true | Vyvrael 0.3.0 (`5b58a66c2662`) | [0, 10] | 0.05, 0.05 | 10+0.1, Hash 64, 6 at once, cap 10000 rounds | 74 | 69 - 1 - 4 | 549.7 +/- 257.1 | 2.96 (-2.94, 2.94) | **H1 accepted** | `63e0b41589cb` |

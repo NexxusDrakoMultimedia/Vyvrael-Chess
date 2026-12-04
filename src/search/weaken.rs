@@ -68,7 +68,10 @@ struct Point {
 /// 1,331 to 1,339 play as 1,330: weak for the number, never stronger than
 /// a higher one.
 ///
-/// **Provisional:** measured for one build of the search.
+/// **Provisional:** measured for one build of the search, with the
+/// hand-crafted evaluation. With a network (`UseNNUE` on, the default
+/// since 2026-12-05) the same weakenings play above these ratings, until
+/// the calibration is made again (known issue KI-8 in `docs/ROADMAP.md`).
 const CALIBRATION: [Point; 13] = [
     Point {
         elo: 730,

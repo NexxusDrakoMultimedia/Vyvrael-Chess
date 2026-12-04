@@ -8,15 +8,18 @@
 
 # What vyvrael-data builds, and the manifests beside them: never committed
 *.manifest.txt
+# ... except a trained net's manifest, which is committed (docs/NNUE.md)
+!/docs/nets/*.manifest.txt
 
 # Match and test-run output
 /matches/
 /match-output/
 *.match.log
 
-# Large third-party artefacts: never committed (see docs/DATA.md)
+# Large artefacts, third-party or made here: never committed (see docs/DATA.md)
 /data/
 /nets/
+/checkpoints/
 /books/
 /tablebases/
 

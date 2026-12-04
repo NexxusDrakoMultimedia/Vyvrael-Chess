@@ -11,9 +11,12 @@ piece activity, built on a foundation that is correct first.
 The engine is a single dependency-free Rust crate (`vyvrael`). Two tool
 crates live under `tools/`: `vyvrael-data` reads open data (PGN games and
 the Lichess puzzle database) and builds reproducible Polyglot opening
-books, opening EPDs and tactical EPD suites from it (`cargo run --release
--p vyvrael-data -- help`; see [docs/DATA.md](docs/DATA.md)), and
-`vyvrael-train` is the place of NNUE training (milestone 9).
+books, opening EPDs and tactical EPD suites from it, and makes self-play
+training data for the neural evaluation and packs it for the trainer
+(`cargo run --release -p vyvrael-data -- help`; see [docs/DATA.md](docs/DATA.md)), and
+`vyvrael-train` is the place of NNUE training (milestone 9): it trains
+a network on that packed data and exports the trained network to a net
+file the engine reads.
 
 ## Status
 
@@ -41,7 +44,23 @@ variation search, aspiration windows, delta pruning in the quiescence
 search, internal iterative reduction and check extensions, each
 accepted by an SPRT; together they scored +218 ± 43 Elo against the
 search before them at 10+0.1, again a comparison of two builds and not
-a rating. See [docs/ROADMAP.md](docs/ROADMAP.md) for the milestone plan
+a rating.
+
+Milestone 9 (the neural evaluation) is done and not in a release
+yet: the version is still 0.3.0. The first network, `vyvrael-40`, was
+trained on 100,000,043 positions from the engine's own games. It is now
+compiled into the engine, and the search evaluates with it by default
+(the option `UseNNUE`); the hand-crafted evaluation stays, one option
+away. An SPRT at 10+0.1 accepted it against the 0.3.0 release and its
+hand-crafted evaluation, with 69 wins, 1 loss and 4 draws in 74 games:
+a comparison of two builds and not a rating
+([docs/testing/sprt-history.md](docs/testing/sprt-history.md), run
+`63e0b41589cb`). The engine with the network has not played on the
+ladder yet. `UCI_Elo` was calibrated with the hand-crafted evaluation
+of 0.3.0, so limited-strength play is not calibrated with the network
+on until I measure it again while I prepare 0.4.0. See
+[docs/NNUE.md](docs/NNUE.md) for the network,
+[docs/ROADMAP.md](docs/ROADMAP.md) for the milestone plan
 and [CHANGELOG.md](CHANGELOG.md) for what has landed.
 
 ## Build and run
@@ -70,7 +89,11 @@ cargo run --release -- help
 ```
 
 `perft` and `search` take an optional FEN after the depth, and `eval` takes an
-optional FEN. See
+optional FEN. `eval` shows the hand-crafted evaluation with its parts,
+then the score of the network in use: the one compiled in, or another
+with `--net FILE`. `search`, `bench` and `suite` search with the network
+compiled in; `bench --hand-crafted` searches with the hand-crafted
+evaluation. See
 [docs/TESTING.md](docs/TESTING.md) for what the numbers mean.
 
 ## Using it in a GUI or lichess-bot
@@ -92,6 +115,12 @@ Options of its own, besides `Hash`, `Clear Hash`, `Threads`, `Ponder`,
 - **`Seed`** (0 to 2147483647, default 0): the seed of the engine's
   strength-affecting randomness. 0 takes a new one from system entropy for
   every game and logs it; any other number fixes it, to replay a game.
+- **`UseNNUE`** (on by default) and **`EvalFile`** (a path, empty by
+  default): with `UseNNUE` on, the search evaluates with a neural
+  network, the one compiled into the engine (`vyvrael-40`) or, when
+  `EvalFile` names a net file, that one. With `UseNNUE` off it uses the
+  hand-crafted evaluation, as 0.3.0 does. See
+  [docs/NNUE.md](docs/NNUE.md).
 - **`Variety`** (0 to 100 centipawns, default 0): in the first twelve
   moves, play now and then a move checked to be within this many
   centipawns of the best, so that games do not repeat. 0 always plays the

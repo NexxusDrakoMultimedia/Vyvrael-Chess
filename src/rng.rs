@@ -36,6 +36,10 @@ pub mod stream {
     /// seed the UCI options select, which is not the default seed unless
     /// `Seed` says so.
     pub const STRENGTH: u64 = 2;
+    /// The weights of the bench's stand-in network (`bench::random_net`),
+    /// which exists to time a network of any width and to compare the
+    /// integer arithmetic of two builds by their node counts.
+    pub const BENCH_NET: u64 = 3;
 }
 
 /// The largest seed a user can give: 2147483647, the largest signed 32-bit
@@ -391,6 +395,7 @@ mod tests {
     fn stream_indices_are_distinct() {
         let indices = [stream::ZOBRIST, stream::MAGICS, stream::STRENGTH];
         assert_eq!(indices, [0, 1, 2], "indices are never renumbered");
+        assert_eq!(stream::BENCH_NET, 3);
     }
 
     /// The strength stream of a seed is pinned like the others, so that a

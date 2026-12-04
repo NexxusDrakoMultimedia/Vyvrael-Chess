@@ -8,17 +8,22 @@
 
 mod handcrafted;
 mod material;
+pub mod nnue;
 mod phase;
 mod pst;
 mod report;
 mod tapered;
+#[cfg(test)]
+pub(crate) mod testing;
 
-pub use handcrafted::{Breakdown, HandCrafted, default_evaluator};
+pub use handcrafted::{Breakdown, HandCrafted};
 pub use material::{Material, material_balance, material_of, piece_value};
 pub use phase::{MAX_PHASE, game_phase, phase_weight};
 pub use pst::{piece_square, piece_square_balance};
-pub use report::report;
+pub use report::{network_report, report};
 pub use tapered::Tapered;
+
+use std::sync::Arc;
 
 use crate::board::{Color, Position};
 
@@ -49,6 +54,31 @@ pub trait Evaluator: Send + Sync {
 
     /// A short name for logs and for comparing evaluators.
     fn name(&self) -> &'static str;
+
+    /// The neural network this evaluator scores with, if it is one.
+    ///
+    /// An evaluator that returns a network promises that
+    /// [`Evaluator::evaluate`] gives exactly what [`nnue::evaluate`] gives
+    /// for that network, the position's accumulator and its side to move.
+    /// The search then keeps the accumulators itself, updated move by
+    /// move, and does not call `evaluate` inside the tree: that is the
+    /// per-search state an evaluator may not hold. Outside the tree it
+    /// still may (weakened play does, once, for a search cut short in its
+    /// first move).
+    fn network(&self) -> Option<&nnue::Network> {
+        None
+    }
+}
+
+/// The evaluator the engine uses unless told otherwise: the network that
+/// comes with it ([`nnue::embedded`]), as the UCI loop plays with
+/// `UseNNUE` on and no `EvalFile`.
+///
+/// What must not change when the network does (self-play data for
+/// training, the search's own tests) names [`HandCrafted`] instead.
+#[must_use]
+pub fn default_evaluator() -> Arc<dyn Evaluator> {
+    nnue::embedded()
 }
 
 /// Converts a score counted as "White minus Black" into the score from the

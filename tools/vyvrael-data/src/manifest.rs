@@ -59,6 +59,19 @@ impl Manifest {
             .map(|(_, value)| value.as_str())
     }
 
+    /// Reads a manifest back from the text [`Manifest::write`] gives:
+    /// `name: value` lines. `None` if a line is not of that form or the
+    /// text has no line.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Manifest> {
+        let mut manifest = Manifest::default();
+        for line in text.lines() {
+            let (name, value) = line.split_once(": ")?;
+            manifest.set(name, value);
+        }
+        (!manifest.lines.is_empty()).then_some(manifest)
+    }
+
     /// Writes the manifest as text.
     ///
     /// # Errors
@@ -174,6 +187,10 @@ mod tests {
             path_for(Path::new("books/a.bin")),
             Path::new("books/a.bin.manifest.txt")
         );
+        // Read back, it is the same manifest.
+        assert_eq!(Manifest::parse(&text), Some(manifest.clone()));
+        assert_eq!(Manifest::parse(""), None);
+        assert_eq!(Manifest::parse("tool: x\nno colon here\n"), None);
         // Written beside its output, the same text.
         let output =
             std::env::temp_dir().join(format!("vyvrael-data-{}-m.bin", std::process::id()));

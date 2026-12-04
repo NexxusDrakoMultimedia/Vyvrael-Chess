@@ -9,6 +9,8 @@ mod draw;
 mod history;
 mod limits;
 mod negamax;
+#[cfg(test)]
+mod network_tests;
 mod ordering;
 mod score;
 mod see;

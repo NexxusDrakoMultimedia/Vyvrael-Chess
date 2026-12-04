@@ -8,4 +8,30 @@ authors.workspace = true
 repository.workspace = true
 publish = false
 
+[lib]
+name = "vyvrael_train"
+path = "src/lib.rs"
+
+[[bin]]
+name = "vyvrael-train"
+path = "src/main.rs"
+
+# The engine crate, from this workspace, for its net file format. And the
+# trainer, bullet (MIT), pinned to one commit: the only third-party
+# dependency of the workspace, and of this crate alone. What it brings is
+# listed in docs/DEPENDENCIES.md. No GPU feature is on by default, so the
+# crate builds without a GPU's SDK; such a build cannot train.
 [dependencies]
+vyvrael = { path = "../.." }
+bullet_lib = { git = "https://github.com/jw1912/bullet", rev = "d8a6bee2654fa47c2ac826a5562d72287d703016" }
+
+# The trainer on an AMD card, through AMD's HIP SDK (HIP_PATH must name
+# it): `cargo build --release -p vyvrael-train --features rocm`.
+[features]
+rocm = ["bullet_lib/rocm"]
+
+# For the tests only: our own records are compared with what bullet's
+# reader makes of the same lines, and the export test takes its opening
+# positions from it.
+[dev-dependencies]
+vyvrael-data = { path = "../vyvrael-data" }

@@ -315,6 +315,32 @@ mod tests {
         assert!(result.nodes > 0);
     }
 
+    /// The suite searches as the engine plays by default: with the
+    /// network that comes with it, and an empty table of the default size.
+    #[test]
+    fn the_suite_searches_with_the_embedded_network() {
+        use crate::board::Position;
+        use crate::eval::{Evaluator, HandCrafted};
+        let fen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
+        let nodes_with = |evaluator: &dyn Evaluator| {
+            let mut table = TranspositionTable::new(HASH_DEFAULT).unwrap();
+            let mut search = Search::new(evaluator)
+                .with_limits(Limits::depth(4))
+                .with_table(&mut table);
+            let _ = search.iterate(&Position::from_fen(fen).unwrap(), &mut |_| {});
+            search.nodes()
+        };
+        let embedded = nodes_with(crate::eval::nnue::embedded().as_ref());
+        assert_ne!(embedded, nodes_with(&HandCrafted));
+        // An EPD line has the first four fields of the FEN.
+        let epd = fen.strip_suffix(" 0 1").unwrap();
+        let (_, verdict) = solve(&format!("{epd} bm O-O;"), SuiteLimit::Depth(4));
+        let Verdict::Searched { nodes, .. } = verdict else {
+            panic!("not searched: {verdict:?}");
+        };
+        assert_eq!(nodes, embedded);
+    }
+
     /// A depth or a node limit gives the same output every time; so does a
     /// node limit as a whole, and the limits reach the search.
     #[test]
