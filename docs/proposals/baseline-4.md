@@ -1,9 +1,11 @@
 # Proposal: Ladder Baseline 4
 
-Status: **draft, 2026-12-05.** The removals and the low-range plan are
-the maintainer's decisions (2026-12-05). The additions and the open
-points below wait for her sign-off. Nothing in `scripts/ladder_engines.py`
-changes before that, and the maintainer runs the round robin.
+Status: **accepted by the maintainer on 2026-12-05.** The removals and
+the low-range plan are her decisions. She signed off the open points
+below as recommended, except the rounds: **3 rounds**, not 2. So
+Baseline 4 has all nine additions, keeps Rodent IV-1600, keeps the toy
+list as proposed and uses the suggested thresholds. The maintainer runs
+the round robin.
 
 ## Why a new baseline
 
@@ -143,13 +145,15 @@ So I propose none, and the low range rests on option 3 and its backup.
 | Baseline 3 | 44 | 3,784 | 3 h 12 min (measured) |
 | Baseline 4 as proposed | 46 | 4,140 | about 3.5 h |
 | Baseline 4 without the upper three | 43 | 3,612 | about 3 h |
+| **Baseline 4 as accepted (3 rounds)** | 46 | 6,210 | about 5.5 h |
 
 The count: 44 − 9 removed + 2 Vyvræl builds added = 37, plus 6 near and
-3 upper = 46, with Rodent IV-1600 kept (an open point). A round robin of
-n engines and 2 rounds plays n × (n − 1) × 2 games. Stronger engines
-play longer games, so the estimate may run over.
+3 upper = 46, with Rodent IV-1600 kept. A round robin of n engines and
+r rounds plays n × (n − 1) × r games: 6 games a pairing and 270 games
+an engine with 3 rounds. Stronger engines play longer games, so the
+estimate may run over.
 
-Everything else stays as in Baseline 3: 10+0.1, the UHO file, the same
+Everything else stays as in Baseline 3 apart from the rounds: 10+0.1, the UHO file, the same
 adjudication, Hash 64 MB, Threads 1, the anchor Stockfish 19 = 0, a
 fixed `-Seed` and `-Deterministic`.
 
@@ -168,6 +172,8 @@ If a setting fails, option 1 applies: the floor rises to the lowest
 setting that passes. These thresholds are my suggestion.
 
 ## Open points for the maintainer
+
+Settled on 2026-12-05: 1 yes, 2 keep, 3 all nine, 4 yes, 5 three rounds.
 
 1. The toy list: keep Vice 1.1, MinimalChess 0.4.1 and 0.5, Rustic Alpha
    3.0.6 and Blunder 4.0.0; drop Rustic Alpha 1.5 and 2.4.
