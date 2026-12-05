@@ -50,7 +50,7 @@ class LadderEnginesTest(unittest.TestCase):
         self.assertEqual(sorted(provided + left_out + retired),
                          sorted(baseline + new + new4))
         self.assertEqual(len(new), 11)
-        self.assertEqual(len(new4), 1)
+        self.assertEqual(len(new4), 2)
         self.assertFalse(set(new) & set(baseline))
         self.assertFalse(set(new4) & set(baseline + new))
         self.assertEqual(left_out, ["Orion 1.1", "Ethereal 12.75"])
@@ -71,7 +71,7 @@ class LadderEnginesTest(unittest.TestCase):
                          sorted(baseline_names() + ladder_engines.NEW_IN_BASELINE_3
                                 + ladder_engines.NEW_IN_BASELINE_4))
         self.assertEqual(ladder_engines.NOT_INSTALLABLE["windows"], {})
-        self.assertEqual(len(ladder_engines.pins("windows")), 26)
+        self.assertEqual(len(ladder_engines.pins("windows")), 27)
         # Windows takes official programs only; nothing is built there.
         for engine in ladder_engines.pins("windows"):
             self.assertEqual(engine["method"], "download", engine["name"])
@@ -89,7 +89,7 @@ class LadderEnginesTest(unittest.TestCase):
 
     def test_the_limited_entries_are_variants_not_binaries(self):
         binaries = [engine["name"] for engine in ladder_engines.pins("linux")]
-        self.assertEqual(len(binaries), 24)
+        self.assertEqual(len(binaries), 25)
         for name in binaries:
             self.assertIsNone(re.search(r"-\d{4}$", name), name)
         variants = {

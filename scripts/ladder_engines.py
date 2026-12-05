@@ -869,6 +869,38 @@ ENGINES = [
         "release is built with Syzygy support, which stays off with SyzygyPath empty, its "
         "default. GitHub publishes no digest; these are what it served on 2026-12-05.",
     },
+    {
+        "name": "Wahoo 4.0.0",
+        "windows": {
+            "method": "download",
+            "url": "https://github.com/spamdrew128/Wahoo/releases/download/"
+            "4.0.0/wahoo_v4-x86_64-win-v3.exe",
+            "sha256": "e5f95cd18d1498d9269cfa58cc42ae8dbda644f32ab9f625a90a61fa93aaa3b0",
+            "archive": "none",
+            "binary": "wahoo_v4-x86_64-win-v3.exe",
+        },
+        "version": "4.0.0",
+        "source": "https://github.com/spamdrew128/Wahoo",
+        "licence": "MIT",
+        "method": "download",
+        "url": "https://github.com/spamdrew128/Wahoo/releases/download/"
+        "4.0.0/wahoo_v4-x86_64-linux-v3",
+        "sha256": "4dd5b2377714ff36cb8da57bb695dc2fb1dbe07c57ab0104a4abfe1ef1e9aa88",
+        "archive": "none",
+        "binary": "wahoo_v4-x86_64-linux-v3",
+        "hash": True,
+        "threads": True,
+        "limit": None,
+        "options": [("Overhead", 30)],
+        "notes": "New in Ladder Baseline 4. A Rust engine with a hand-crafted evaluation, "
+        "no file beside it. Its v3 (x86-64-v3) files are used for both builds; the v4 "
+        "files need AVX-512. The Linux v1, v2, v3 and v4 files of the release are "
+        "byte for byte the same program, so the Linux file is in fact one build for "
+        "every level (llvm-objdump finds AVX2 code and no AVX-512 in it). Its move "
+        "overhead option is called Overhead; its Syzygy option exists only in builds "
+        "with tablebases. GitHub publishes no digest; these are what it served on "
+        "2026-12-05.",
+    },
     # Engines with a Windows program only; NOT_INSTALLABLE["linux"] says why.
     {
         "name": "Ethereal 12.75",
@@ -958,7 +990,9 @@ _LOW_RUNGS = ("Ladder Baseline 4 keeps only the controlled low rungs, Stockfish 
 # Vyvrael 0.4.0, where Ladder Baseline 3 was thin. CCRL Blitz rates them
 # from about 3090 to 3630 (read on 2026-12-05; CCRL's ratings, not this
 # ladder's scale). They are not in Baseline 3's record.
-NEW_IN_BASELINE_4 = ["Inanis 1.6.0"]
+NEW_IN_BASELINE_4 = [
+    "Inanis 1.6.0", "Wahoo 4.0.0",
+]
 
 # Names of the baselines that the installer no longer provides, and why. They
 # stay in their baselines' records: Arasan 26.1-1800 is left out from Ladder

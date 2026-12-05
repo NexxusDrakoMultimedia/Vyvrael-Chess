@@ -206,6 +206,7 @@ of each table) on 2026-12-05. The limited entries of the ladder (for example "St
 | Tantabus 1.0.2 | v1.0.2 | MPL-2.0 | official binary (x86-64-v3) | <https://github.com/analog-hors/tantabus> | `01ba05307ea56175...` |
 | Tantabus 2.0.0 | v2.0.0 | MPL-2.0 | official binary (x86-64-v3) | <https://github.com/analog-hors/tantabus> | `3ef81dfde621b47f...` |
 | Inanis 1.6.0 | v1.6.0 | GPL-3.0 | official binary (zip; popcnt, popcnt_bmi2 for `pext`) | <https://github.com/Tearth/Inanis> | `153c1494673eb8d1...` (`pext`: `8f65b7e388c222ee...`) |
+| Wahoo 4.0.0 | 4.0.0 | MIT | official binary (x86-64-v3) | <https://github.com/spamdrew128/Wahoo> | `4dd5b2377714ff36...` |
 
 Licences are as each repository's licence file states them. Arasan's is the
 MIT licence with further terms for its GUI, which is not used here. All of
@@ -268,6 +269,7 @@ the day it was downloaded.
 | Tantabus 1.0.2 | `tantabus-windows-2019-x86-64-v3.exe` | MPL-2.0 | GitHub release v1.0.2 | `5da552a4459e52e0...` |
 | Tantabus 2.0.0 | `tantabus-windows-2019-x86-64-v3.exe` | MPL-2.0 | GitHub release v2.0.0 | `8c343ed1797c923b...` |
 | Inanis 1.6.0 | `inanis.exe` in the popcnt zip; in the popcnt_bmi2 zip | GPL-3.0 | GitHub release v1.6.0 | `175b4ace28ba9a38...`; `49263d0e678def89...` |
+| Wahoo 4.0.0 | `wahoo_v4-x86_64-win-v3.exe` | MIT | GitHub release 4.0.0 | `e5f95cd18d1498d9...` |
 
 Fruit 2.1 has no official Windows download (the author's site is gone);
 its file is taken from `github.com/Warpten/Fruit-2.1` at a fixed commit, as
@@ -306,6 +308,7 @@ strength limit, and each has its network or tables compiled in, so
 nothing goes beside it:
 
 - **Inanis 1.6.0:** `Move Overhead` 30, Threads 1 (it has Lazy SMP); no book; Syzygy off (SyzygyPath empty, the default). Its popcnt zip is the default build and its popcnt_bmi2 zip the `pext` build, which uses BMI2 but no PEXT instruction. Hand-crafted evaluation.
+- **Wahoo 4.0.0:** `Overhead` (its move-overhead option) 30, Threads 1 (Lazy SMP); no book or tablebase option in the release. The x86-64-v3 files; its four Linux files are the same program.
 
 CT800's zip also holds the Windows binary of Ladder Baseline 2, identical by
 SHA-256, but no Linux binary: its readme says to build with
