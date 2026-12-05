@@ -33,8 +33,8 @@ accepted: its SPRT against the hand-crafted evaluation of 0.3.0 ended
 in H1 (see "Acceptance"). Its file is committed and compiled into the
 engine in every build, and `UseNNUE` is on by default, so the engine
 searches with it unless told otherwise (see "The embedded network").
-0.4.0 is the first release with the net, in preparation on
-`release/0.4.0` since 2026-12-05. Its build was measured on the
+0.4.0 is the first release with the net, released on 2026-12-05.
+Its build was measured on the
 opponent ladder (10th of 46; see "Acceptance"); `UCI_LimitStrength` / `UCI_Elo` are calibrated with
 it (930 to 2020; see "Acceptance"). The sections below marked "planned"
 keep their names; what they describe is implemented, as each says.
@@ -711,5 +711,5 @@ What the acceptance leaves open:
   the scale of `UCI_Elo`. An ordering, not a Lichess, CCRL or FIDE
   rating; see [testing/results-0.4.0.md](testing/results-0.4.0.md).
 - **Releases and the bot.** 0.4.0 is the first release with the net,
-  in preparation since 2026-12-05. The Lichess bot stays on 0.3.0
+  released on 2026-12-05. The Lichess bot stays on 0.3.0
   until the maintainer changes it.
