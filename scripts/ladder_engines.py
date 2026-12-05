@@ -992,6 +992,37 @@ ENGINES = [
         "left the time wraps around (a loss on time). GitHub publishes no digest; "
         "these are what it served on 2026-12-05.",
     },
+    {
+        "name": "Mantissa 3.7.2",
+        "windows": {
+            "method": "download",
+            "url": "https://github.com/jtheardw/mantissa/releases/download/"
+            "v3.7.2/mantissa-3.7.2-windows-avx2.exe",
+            "sha256": "bd6a2c7acb1a71919c91247325c864b8a757b49893b1890b22acac3c8d4c7463",
+            "archive": "none",
+            "binary": "mantissa-3.7.2-windows-avx2.exe",
+        },
+        "version": "v3.7.2",
+        "source": "https://github.com/jtheardw/mantissa",
+        "licence": "GPL-3.0",
+        "method": "download",
+        "url": "https://github.com/jtheardw/mantissa/releases/download/"
+        "v3.7.2/mantissa-3.7.2-linux-avx2",
+        "sha256": "d6a7bbe2c362533a700bb72bdbcc90ed441a906145f893c86a831f0311b189fb",
+        "archive": "none",
+        "binary": "mantissa-3.7.2-linux-avx2",
+        "hash": True,
+        "threads": True,
+        "limit": None,
+        "options": [("Move Overhead", 30)],
+        "notes": "New in Ladder Baseline 4. A Rust engine whose network is compiled in as "
+        "static arrays, so nothing goes beside it. Its avx2 files are used for both "
+        "builds. No book or tablebase option (its Syzygy code is commented out). Its "
+        "source looks the increment up under the wtime and btime keys, so it never "
+        "reads winc or binc and plays as if there were no increment: it spends less "
+        "time than it could, which is safe. GitHub publishes no digest; these are what "
+        "it served on 2026-12-05.",
+    },
     # Engines with a Windows program only; NOT_INSTALLABLE["linux"] says why.
     {
         "name": "Ethereal 12.75",
@@ -1083,6 +1114,7 @@ _LOW_RUNGS = ("Ladder Baseline 4 keeps only the controlled low rungs, Stockfish 
 # ladder's scale). They are not in Baseline 3's record.
 NEW_IN_BASELINE_4 = [
     "Inanis 1.6.0", "Wahoo 4.0.0", "Pounce 3.0.0", "Simbelmyne 1.10.0", "Svart 6",
+    "Mantissa 3.7.2",
 ]
 
 # Names of the baselines that the installer no longer provides, and why. They

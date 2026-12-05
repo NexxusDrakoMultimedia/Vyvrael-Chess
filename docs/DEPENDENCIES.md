@@ -210,6 +210,7 @@ of each table) on 2026-12-05. The limited entries of the ladder (for example "St
 | Pounce 3.0.0 | v3.0.0 | MIT | official binary (avx2) | <https://github.com/0xflick/pounce> | `706f45dcf658a3e0...` |
 | Simbelmyne 1.10.0 | v1.10.0 | GPL-3.0 | official binary (x86-64-v3) | <https://github.com/sroelants/simbelmyne> | `46ebefca31f9af46...` |
 | Svart 6 | v6.0.0 | MIT | official binary (x86-64-v3) | <https://github.com/1337crisis/svart> | `e6cdf6af0167545e...` |
+| Mantissa 3.7.2 | v3.7.2 | GPL-3.0 | official binary (avx2) | <https://github.com/jtheardw/mantissa> | `d6a7bbe2c362533a...` |
 
 Licences are as each repository's licence file states them. Arasan's is the
 MIT licence with further terms for its GUI, which is not used here. All of
@@ -276,6 +277,7 @@ the day it was downloaded.
 | Pounce 3.0.0 | `pounce-windows-x86_64-v3.0.0.exe` (generic x86-64, its only Windows file) | MIT | GitHub release v3.0.0 | `052bb1962e45c8dc...` |
 | Simbelmyne 1.10.0 | `simbelmyne-v1.10.0-x86_64-v3.exe` | GPL-3.0 | GitHub release v1.10.0 | `9206b0437947edb3...` |
 | Svart 6 | `svart6-x86_64-win-v3.exe` | MIT | GitHub release v6.0.0 | `f97d898671e27af3...` |
+| Mantissa 3.7.2 | `mantissa-3.7.2-windows-avx2.exe` | GPL-3.0 | GitHub release v3.7.2 | `bd6a2c7acb1a7191...` |
 
 Fruit 2.1 has no official Windows download (the author's site is gone);
 its file is taken from `github.com/Warpten/Fruit-2.1` at a fixed commit, as
@@ -318,6 +320,7 @@ nothing goes beside it:
 - **Pounce 3.0.0:** Hash and Threads only (Lazy SMP); its move overhead is fixed at 10 ms. Linux takes its avx2 file; its one Windows file is a generic x86-64 build, slower than the Linux one.
 - **Simbelmyne 1.10.0:** Hash, and Threads from 1 to 1, which does nothing; no move-overhead option. The x86-64-v3 files. Hand-crafted evaluation.
 - **Svart 6:** Hash and Threads only (Lazy SMP); its move overhead is fixed at 5 ms, and with under 5 ms on its clock its time wraps around. The x86-64-v3 files; its four Linux files are the same program.
+- **Mantissa 3.7.2:** `Move Overhead` 30, Threads 1 (Lazy SMP); no book or tablebase option. The avx2 files. It never reads the increment, so it spends less time than it could.
 
 CT800's zip also holds the Windows binary of Ladder Baseline 2, identical by
 SHA-256, but no Linux binary: its readme says to build with
