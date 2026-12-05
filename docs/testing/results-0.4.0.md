@@ -7,7 +7,8 @@ build of the release branch played a head to head against the build of
 [Ladder Baseline 3](ladder-Baseline-3.md), and both were rated together
 with Baseline 3's games. It is the measurement the 0.4.0 release notes are
 to cite. The same run also played the games that calibrate `UCI_Elo`
-again, with all thirteen points, as for 0.2.0 and 0.3.0.
+again, with all thirteen points, as for 0.2.0 and 0.3.0 (five of them
+played extra games later: see "`UCI_Elo`").
 
 > **What it shows.** 0.4.0 scored **97.8% against 0.3.0 over 400 games,
 > +655.2 ± 114.0 Elo**. That is a head-to-head result between two builds
@@ -126,9 +127,10 @@ games and the 720 new ones (4,504 games). Rows near the Vyvræl builds
 - **The ladder engines moved too** with the new games, against
   Baseline 3's own table: the gauntlet's opponents by 0.2 to 87.4 points
   (Stash 37.0 from -544.3 to -492.1, past Ethereal 12.75 and
-  Princhess 0.22.0; Inanis 1.0.1 from -1051.4 to -1138.8), and engines
-  with no new games by about 61 (Tantabus 1.0.2 from -1428.9 to -1489.7,
-  Vyvrael 0.1.0 from -1973.7 to -2034.6).
+  Princhess 0.22.0; Inanis 1.0.1 from -1051.4 to -1138.8). Engines with
+  no new games below the gauntlet moved by about 60 to 61 (Tantabus 1.0.2
+  from -1428.9 to -1489.7, Vyvrael 0.1.0 from -1973.7 to -2034.6), those
+  above it by 7.4 or less (Ethereal 12.75 from -507.5 to -514.9).
 
 ## The gauntlet against eight engines
 
@@ -183,7 +185,8 @@ The run script rated the games itself after the last match, through
   (`2026-11-28-roundrobin-baseline3`) and the two PGNs above: 4,504
   games, none discarded. Ordo put the white advantage at 4.75 ± 5.17.
 - **Calibration:** over the same three PGNs and the 25 calibration PGNs
-  (8,864 games). It rates 0.4.0 at -910.6 (± 186.7).
+  (8,864 games). It rates 0.4.0 at -910.6 (± 186.7). It is not the basis
+  of the numbers in the code: see the next section.
 
 ## `UCI_Elo`
 
@@ -195,6 +198,13 @@ the same bench of 4,345,701 nodes), which carries a temporary change,
 not committed, so that two points 0.3.0's table could not select
 (4 plies 10 cp, 5 plies 5 cp) could be reached with `UCI_Elo` 1021 and
 1022.
+
+Five points then played 1,360 extra games in a second run, with a build
+of commit `0d9e7ac` (2026-12-04 23:23 to 2026-12-05 00:23 UTC). The
+numbers in the code (930 to 2020, default 1360) come from one Ordo run
+over both runs' games, 10,224 in all, not from the 8,864-game run
+above; see "Calibration of `UCI_Elo` (0.4.0, 2026-12-05)" in
+[TESTING.md](../TESTING.md).
 
 ## How to read this
 

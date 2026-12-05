@@ -2863,8 +2863,9 @@ not move (-910.3 without, -910.9 with).
 
 **What it shows.** The network lifts every weakening by 200 to 400
 points, the deeper ones most. The order of the points is the same as in
-0.3.0, and the groups by depth no longer overlap: misjudgement still
-costs about as much as a ply gains (D3N20 rates 12.4 below D4N60), but
+0.3.0 except that D6N30 now rates above D5N5 (27.8 points; in 0.3.0 it
+was 45.1 below), and the groups by depth no longer overlap: misjudgement
+still costs about as much as a ply gains (D3N20 rates 12.4 below D4N60), but
 no deeper point now rates below a shallower one.
 
 **The table that follows from it** (`search::Weakening::for_elo`). Each
