@@ -8,6 +8,41 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-05
+
+A neural evaluation. The engine now evaluates positions with a small
+neural network, `vyvrael-40`, trained on 100,000,043 positions from its
+own games and compiled into every build. The hand-crafted evaluation
+stays, one option away. Two tools make the training repeatable:
+`vyvrael-data` generates the self-play data and `vyvrael-train` trains
+and exports a network. Release notes:
+[docs/releases/0.4.0.md](docs/releases/0.4.0.md).
+
+- **Full-strength play has changed:** the search evaluates with the
+  network by default (`UseNNUE`). The bench counts 4,345,701 nodes, and
+  5,248,883 as before with `vyvrael bench --hand-crafted`.
+- **Measured, as a comparison of two builds and not as a rating:** the
+  network was accepted by an SPRT against 0.3.0 at 10+0.1 with 69 wins,
+  1 loss and 4 draws in 74 games
+  ([docs/testing/sprt-history.md](docs/testing/sprt-history.md), run
+  `63e0b41589cb`).
+- **Measured as a whole:** 97.8% against 0.3.0 in 400 games at 10+0.1
+  (+655 ± 114 Elo, a result so lopsided that the score says more than
+  the Elo); 10th of 46 in one Ordo run with Ladder Baseline 3's games,
+  between Orion 1.1 and Rodent IV, an ordering on a stretched scale and
+  not a rating to quote
+  ([docs/testing/results-0.4.0.md](docs/testing/results-0.4.0.md)).
+- **New options:** `UseNNUE` (on by default) and `EvalFile`.
+- **Breaking for GUI settings:** `UCI_Elo`, calibrated with the network, runs
+  from 930 to 2020 with the default 1360 (730 to 1690 and 1100 in
+  0.3.0). A value saved from 0.3.0 now plays a weaker setting, measured
+  at about the same strength on the ladder's scale, or is refused below
+  930.
+- **New tools:** `vyvrael-data datagen` and `records`, and
+  `vyvrael-train train` and `export`.
+- **Fixed:** the quiescence search keeps its scores out of the range
+  kept for mates.
+
 ### Added
 
 - The first part of the neural evaluation (milestone 9): the parameters
@@ -38,8 +73,7 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   alpha 0.05, beta 0.05, 10+0.1: 69 - 1 - 4 in 74 games, Elo 549.7 +/-
   257.1, LLR 2.96 (-2.94, 2.94): H1 accepted. Run 63e0b41589cb in
   `docs/testing/sprt-history.md`. The Elo figure is a rough estimate
-  with its margin, not the size of the gain, and the engine with the
-  network is not measured on the ladder yet.
+  with its margin, not the size of the gain.
 - `vyvrael eval` and the UCI loop's `eval` also show what the network in
   use gives for the position, in three lines after the seven of the
   hand-crafted evaluation, whether `UseNNUE` is on or off. The network
@@ -88,12 +122,24 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   hand-crafted speed on the Windows workstation (about 3,330,000 nodes a
   second against about 4,930,000, measured 2026-12-05); the plain and
   `pext` builds are not measured with it.
-- **`UCI_LimitStrength` and `UCI_Elo` are not calibrated for the
-  network.** Their numbers (730 to 1690) were measured with the
-  hand-crafted evaluation of 0.3.0. With the network on by default,
-  limited-strength play is better than the number says. It will be
-  calibrated again while 0.4.0 is prepared (known issue KI-8 in
-  `docs/ROADMAP.md`).
+- **`UCI_Elo` is calibrated again, with the network, and its numbers
+  changed:** it runs from 930 to 2020 (it was 730 to 1690) and defaults
+  to 1360 (it was 1100). The thirteen weakenings are the same; with the
+  network each plays 200 to 400 points stronger on the ladder's scale,
+  so each has a new number (by plies, 930/1040/1120/1260 |
+  1350/1470/1660 | 1680/1780 | 1870/1960 | 1990/2020). The default
+  keeps the old default's weakening (three plies, 146 centipawns against
+  145), which now plays stronger. All thirteen can now be chosen, as no
+  depth's range overlaps the next; 1261 to 1349, 1661 to 1679, 1781 to
+  1869 and 1961 to 1989 play as the strongest setting below them. **A
+  saved setting from 0.3.0 changes meaning:** 930 to 1690 is accepted
+  but plays a weaker setting than it did, measured at about the same
+  strength on the ladder's scale (1100 now plays two plies with 186
+  centipawns), and 730 to 929 is refused, keeping the old value. With
+  `UseNNUE` off a number plays well below itself (not measured). Full
+  strength is about 2,590 on the same scale, so nothing can be chosen
+  between 2020 and it (known issue KI-14). The measurement is in
+  `docs/TESTING.md`, "Calibration of `UCI_Elo` (0.4.0)".
 - `vyvrael-data datagen` still plays with the hand-crafted evaluation,
   which it now names itself, so the recorded run of training data can
   still be made again. A test checks that the first game is the
@@ -1118,7 +1164,8 @@ shipped; they are kept as a record of what the reviews caught.
   back from every time limit for delays the engine cannot measure, such as
   the network between a Lichess game and the engine.
 
-[Unreleased]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.1.0-alpha.2...v0.1.0

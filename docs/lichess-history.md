@@ -206,6 +206,25 @@ What the games show:
   with the opening book on, `Variety` out and `ponder: true` (the
   maintainer's settings, 2026-12-02).
 - **Window:** from the upgrade, 2026-12-02 02:30 UTC (12:30 +10:00), when
-  the maintainer started the bot with 0.3.0. Still open: it closes
-  with the next pre-release export.
-- **Games:** recorded when the window closes.
+  the maintainer started the bot with 0.3.0, to the pre-release export
+  on 2026-12-04 (UTC; the file was saved at 22:49 UTC, 2026-12-05 08:49
+  +10:00), made before the bot is stopped for 0.4.0.
+- **Pre-release PGN:** `lichess_Vyvrael-Chess_2026-12-04.pgn`, 11 games,
+  15,293 bytes, SHA-256
+  `37b85cc29c05d6da440e71e493ab8e579fbb4ddfa8e201a9371c8a25219b29d5`.
+  Not committed. It is the same file, byte for byte, as the export of
+  2026-12-02 (the same size and SHA-256): all eleven of its games are
+  those of the earlier sections, and the last of them is vTEDzdL0 of
+  2026-12-01 14:01 UTC, before the window opened.
+
+**Total:** no games. In its window of nearly three days the bot was not
+challenged, or no challenge became a game an export shows.
+
+What that leaves unrecorded:
+
+- **Nothing here shows 0.3.0 at play on Lichess:** neither pondering,
+  which it was the first release to do there, nor the opening book
+  against a new opponent. What is known about both comes from the
+  release checks in [TESTING.md](TESTING.md), not from the bot.
+- As before, an export shows neither aborted games nor the engine's own
+  output; those would be in lichess-bot's logs.

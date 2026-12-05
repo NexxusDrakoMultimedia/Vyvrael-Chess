@@ -57,9 +57,9 @@ pub struct Options {
     /// `UCI_LimitStrength`: whether to play below full strength.
     pub limit_strength: bool,
     /// `UCI_Elo`: the rating to play at when `UCI_LimitStrength` is on.
-    /// On the scale of the reference ladder, calibrated provisionally and
-    /// with the hand-crafted evaluation only: see
-    /// `search::Weakening::for_elo`.
+    /// On the scale of the reference ladder, calibrated provisionally with
+    /// the network on (`UseNNUE`, the default); with it off a rating plays
+    /// below itself: see `search::Weakening::for_elo`.
     pub elo: u32,
     /// `Move Overhead`: milliseconds set aside for delays the engine cannot
     /// measure (GUI, network, operating system): taken off a `movetime`, and
@@ -498,25 +498,25 @@ mod tests {
     fn elo() {
         assert_eq!(
             Options::declarations()[5],
-            "option name UCI_Elo type spin default 1100 min 730 max 1690"
+            "option name UCI_Elo type spin default 1360 min 930 max 2020"
         );
         let mut options = Options::default();
-        assert_eq!(options.elo, 1100);
-        for (text, value) in [("730", 730), ("1690", 1690), ("1080", 1080)] {
+        assert_eq!(options.elo, 1360);
+        for (text, value) in [("930", 930), ("2020", 2020), ("1100", 1100)] {
             assert_eq!(options.set("UCI_Elo", Some(text)), Ok(()));
             assert_eq!(options.elo, value);
         }
-        // The ends of the earlier ranges (400 and 1800; 720 and 1670 in
-        // 0.2.0) that lie outside this one are refused.
-        for bad in ["729", "1691", "720", "400", "1800", "0", "2800", "strong"] {
+        // The lower ends of the earlier ranges (400 up to 0.1.0, 720 in
+        // 0.2.0, 730 in 0.3.0) lie outside this one and are refused.
+        for bad in ["929", "2021", "730", "720", "400", "0", "2800", "strong"] {
             assert_eq!(
                 options.set("uci_elo", Some(bad)),
                 Err(format!(
-                    "UCI_Elo: expected a whole number from 730 to 1690, got `{bad}`"
+                    "UCI_Elo: expected a whole number from 930 to 2020, got `{bad}`"
                 ))
             );
         }
-        assert_eq!(options.elo, 1080);
+        assert_eq!(options.elo, 1100);
         // Setting the rating does not switch limiting on.
         assert!(!options.limit_strength);
     }

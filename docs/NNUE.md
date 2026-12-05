@@ -33,10 +33,10 @@ accepted: its SPRT against the hand-crafted evaluation of 0.3.0 ended
 in H1 (see "Acceptance"). Its file is committed and compiled into the
 engine in every build, and `UseNNUE` is on by default, so the engine
 searches with it unless told otherwise (see "The embedded network").
-No release has the net yet: 0.4.0 is not prepared and the version is
-still 0.3.0. The engine with the network is not yet measured on the
-opponent ladder, and `UCI_LimitStrength` / `UCI_Elo` are no longer
-calibrated (see "Acceptance"). The sections below marked "planned"
+0.4.0 is the first release with the net, in preparation on
+`release/0.4.0` since 2026-12-05. Its build was measured on the
+opponent ladder (10th of 46; see "Acceptance"); `UCI_LimitStrength` / `UCI_Elo` are calibrated with
+it (930 to 2020; see "Acceptance"). The sections below marked "planned"
 keep their names; what they describe is implemented, as each says.
 The decisions behind them are in [ROADMAP.md](ROADMAP.md), "Milestone
 9: neural evaluation (NNUE)".
@@ -698,14 +698,18 @@ recipe, say which net it is.
 
 What the acceptance leaves open:
 
-- **`UCI_LimitStrength` / `UCI_Elo`.** The calibration (730 to 1690)
-  was measured with the hand-crafted evaluation of 0.3.0. With the
-  network on by default, limited-strength play is no longer
-  calibrated: it plays above the number it is given. It is to be
-  calibrated again while 0.4.0 is prepared; the maintainer runs the
-  matches. Known issue KI-8 in [ROADMAP.md](ROADMAP.md).
-- **The ladder.** The full-strength figure measured for 0.3.0 is
-  0.3.0's only. The engine with the network is not yet measured on
-  the opponent ladder and has no rating.
-- **Releases and the bot.** No release has the net: 0.4.0 is not
-  prepared. The Lichess bot stays on 0.3.0.
+- **`UCI_LimitStrength` / `UCI_Elo`.** Calibrated again with the
+  network on, for 0.4.0 (2026-12-05): 930 to 2020, default 1360, every
+  setting 200 to 400 above its number with the hand-crafted evaluation
+  of 0.3.0 (730 to 1690). With `UseNNUE` off the same numbers play well
+  below themselves. See [TESTING.md](TESTING.md), "Calibration of
+  `UCI_Elo` (0.4.0)", and known issue KI-8 in [ROADMAP.md](ROADMAP.md).
+- **The ladder.** The build of 0.4.0 was measured for its release
+  (2026-12-05): 97.8% against 0.3.0 over 400 games (+655.2 ± 114.0, a
+  comparison of two builds), and 10th of 46 in one Ordo run with Ladder
+  Baseline 3's games, between Orion 1.1 and Rodent IV, about 2,590 on
+  the scale of `UCI_Elo`. An ordering, not a Lichess, CCRL or FIDE
+  rating; see [testing/results-0.4.0.md](testing/results-0.4.0.md).
+- **Releases and the bot.** 0.4.0 is the first release with the net,
+  in preparation since 2026-12-05. The Lichess bot stays on 0.3.0
+  until the maintainer changes it.
