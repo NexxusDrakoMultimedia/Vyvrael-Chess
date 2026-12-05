@@ -1248,6 +1248,44 @@ strength
 `2a445fb6093789910d9403e0d0b286f69ed8a497920175385d068a18bd41fb32`, 1100
 `542590c092692ad7e53d699a6573975fae38a849ca48aba32d57f40a83ef4a93`.
 
+**Result for 0.4.0**, run by the maintainer on 2026-12-05 (17:29 to
+17:45 local time) on the Windows workstation, six games at a time, with
+`cutechess-cli` 1.5.1 and an `avx2` build of the release's final source,
+built by hand from the clean commit `36d5e1e`
+(`vyvrael-0.4.0-avx2-36d5e1e.exe`, SHA-256
+`e6b9f99aa1df41c48fb131edd4b9cd3ac9b40d24cea5707d6046a1d208451b03`, bench
+4,345,701 nodes), named `Vyvrael 0.4.0-rc` in the games. No commit after
+`36d5e1e` touches the engine's source. The same runs and seeds as 0.3.0's
+check, at 10+0.1 with Ladder Baseline 3's settings and `-Deterministic`,
+with the network on (the default) and opponents moved to where 0.4.0
+and its new top setting and default rate. The release's measurement
+(6,440 games with the builds of `f350bec` and `0d9e7ac`, with no failure
+either) is in [results-0.4.0.md](testing/results-0.4.0.md) and
+"Calibration of `UCI_Elo` (0.4.0, 2026-12-05)" below.
+
+| Run | Games | Mate | Draw by rule | Adjudicated | Illegal moves, crashes, stalls, time losses |
+| --- | --: | --: | --: | --: | --: |
+| Self-play, the build under two names (`-Seed 20261201`) | 40 | 0 | 12 | 28 | 0 |
+| Full strength against Weiss 2.0, Orion 1.1, Rodent IV, Inanis 1.0.1 and Fruit 2.1 (`-Seed 20261202`) | 100 | 0 | 20 | 80 | 0 |
+| `UCI_Elo` 2020, the top setting (six plies), against Stockfish 19-2200, Tantabus 1.0.2 and MinimalChess 0.6 (`-Seed 20261203`) | 60 | 1 | 2 | 57 | 0 |
+| `UCI_Elo` 1360, the default (three plies), against Stockfish 19-1320, Stockfish 19-1500 and Rodent IV-2000 (`-Seed 20261204`) | 60 | 3 | 2 | 55 | 0 |
+| Total | 260 | 4 | 36 | 220 | 0 |
+
+No engine lost on time, made an illegal move or disconnected, and
+`cutechess-cli` printed no warning and ended no process by force. The
+limited settings never searched deeper than the table says: at 1360
+every move (2,411) was searched to three plies; at 2020, 2,184 of 2,723
+moves (80.2%) reached six plies and the rest five (517) or four (22),
+as in the calibration, where the clock stops a six-ply search on about
+one move in five. A check that games complete, not a measurement.
+SHA-256 of the PGNs (`2026-12-05-...-relcheck.pgn`, not committed):
+self-play
+`af6cbb6fbc7944b1bee208b94c8e3331eae31296a9ad39afcb9443542e140c62`, full
+strength
+`12c8a4ed8e8aec8d31de9437dc5b4681db724ff0fd64cffbc311479d8f6c98ca`, 2020
+`130ff064b777807e8338e5ad4f260c71abcea229600a7d8afc3bb63da27ba556`, 1360
+`9108aa7f435d4a70e2c55132bdaf9abe5b73f140cce22bbd25c654e229e6ef12`.
+
 **The alpha checks are checks that games complete, not measurements of
 strength.** Forty or forty-eight games against five or six opponents say
 nothing reliable about a rating; the measurements are separate (see
@@ -1380,6 +1418,32 @@ command. This build includes the fix that names no reply while
 or varied, do not exercise. SHA-256 of the PGNs (not committed): 10+0.1
 `eed55809d69463cc9d5112561386e23d5a10e108f40d5b1e2bb9138be7829b27`,
 1+0.01 `81e5e8d7a135ac3e09450d7ee2b60ec223228d1a5fd0a2e0cd31dbef0d154c19`.
+
+**Result for 0.4.0**, run by the maintainer on 2026-12-05 (17:45 to
+18:03 local time) on the Windows workstation, three games at a time,
+with the same commands and the build of the release check above
+(`vyvrael-0.4.0-avx2-36d5e1e.exe`), Hash 64, the network on (the
+default):
+
+| Run | Games | Mate | Draw by rule | Adjudicated | Illegal moves, crashes, stalls, time losses |
+| --- | --- | --- | --- | --- | --- |
+| Self-play at 10+0.1, both pondering | 100 | 7 | 40 | 53 | 0 |
+| Self-play at 1+0.01, both pondering | 100 | 12 | 26 | 62 | 0 |
+
+| Run | `go ponder` | `ponderhit` (hits) | `stop` after `go ponder` (misses) | Plain `go` | `bestmove` lines | Naming a reply | Stray `ponderhit` | Other unknown commands |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 10+0.1 | 10,878 | 7,525 (69.2%) | 3,353 | 4,665 | 15,543 | 13,610 (87.6%) | 0 | 0 |
+| 1+0.01 | 9,826 | 6,805 (69.3%) | 3,021 | 4,254 | 14,080 | 12,264 (87.1%) | 0 | 0 |
+
+Both pass, as for 0.3.0: `setoption name Ponder value true` 200 times
+in each run, every `go` answered by one `bestmove` (counted for each of
+the six engine processes), hits and misses adding up to the `go ponder`
+count, no `ponderhit: no ponder search`, and `debug on` the only unknown
+command. The share of right guesses is the same as with the hand-crafted
+evaluation (69.2% and 69.3% against 69.3% and 70.2%). SHA-256 of the
+PGNs (not committed): 10+0.1
+`a9e70f29c1dded9b514c5ee8e52d0971a43b59d73db8e4493099419b825c17a9`,
+1+0.01 `66fc762d119d5437f1c7ced13762e9bfb7d5038dea07c803977b324266917c4a`.
 
 ## Strength matches, SPRT and ratings
 
