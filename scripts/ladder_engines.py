@@ -931,6 +931,36 @@ ENGINES = [
         "its move overhead is fixed at 10 ms. Both digests are the ones GitHub and the "
         "release's own .sha256 files publish, and matched the files on 2026-12-05.",
     },
+    {
+        "name": "Simbelmyne 1.10.0",
+        "windows": {
+            "method": "download",
+            "url": "https://github.com/sroelants/simbelmyne/releases/download/"
+            "v1.10.0/simbelmyne-v1.10.0-x86_64-v3.exe",
+            "sha256": "9206b0437947edb38b422e71fd0989c249f4f2c9dfdd427868c491feda2d5d8a",
+            "archive": "none",
+            "binary": "simbelmyne-v1.10.0-x86_64-v3.exe",
+        },
+        "version": "v1.10.0",
+        "source": "https://github.com/sroelants/simbelmyne",
+        "licence": "GPL-3.0",
+        "method": "download",
+        "url": "https://github.com/sroelants/simbelmyne/releases/download/"
+        "v1.10.0/simbelmyne-v1.10.0-x86_64-v3",
+        "sha256": "46ebefca31f9af467999fea23f5aea07210fa2223bb8758d6c0ceeec3a93590e",
+        "archive": "none",
+        "binary": "simbelmyne-v1.10.0-x86_64-v3",
+        "hash": True,
+        "threads": True,
+        "limit": None,
+        "notes": "New in Ladder Baseline 4. A Rust engine with a tuned hand-crafted "
+        "evaluation, no file beside it. Its x86-64-v3 files are used for both builds "
+        "(the extensionless one is the Linux program). It offers Hash and Threads; "
+        "Threads runs from 1 to 1 and does nothing, so it is single-threaded, and the "
+        "ladder sends 1 as for every engine with the option. No move-overhead option. "
+        "Both digests are the ones in the release's own checksums.txt, and matched the "
+        "files on 2026-12-05.",
+    },
     # Engines with a Windows program only; NOT_INSTALLABLE["linux"] says why.
     {
         "name": "Ethereal 12.75",
@@ -1021,7 +1051,7 @@ _LOW_RUNGS = ("Ladder Baseline 4 keeps only the controlled low rungs, Stockfish 
 # from about 3090 to 3630 (read on 2026-12-05; CCRL's ratings, not this
 # ladder's scale). They are not in Baseline 3's record.
 NEW_IN_BASELINE_4 = [
-    "Inanis 1.6.0", "Wahoo 4.0.0", "Pounce 3.0.0",
+    "Inanis 1.6.0", "Wahoo 4.0.0", "Pounce 3.0.0", "Simbelmyne 1.10.0",
 ]
 
 # Names of the baselines that the installer no longer provides, and why. They

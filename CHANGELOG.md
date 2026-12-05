@@ -11,7 +11,7 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 ### Added
 
 - **Opponents for Ladder Baseline 4 in the engine installer:**
-  Inanis 1.6.0, Wahoo 4.0.0 and Pounce 3.0.0. Full-strength engines near and above Vyvræl 0.4.0,
+  Inanis 1.6.0, Wahoo 4.0.0, Pounce 3.0.0 and Simbelmyne 1.10.0. Full-strength engines near and above Vyvræl 0.4.0,
   where Ladder Baseline 3 was thin (CCRL Blitz rates them from about
   3090 to 3630, CCRL's ratings and not this ladder's scale). Official
   Linux and Windows downloads, pinned by SHA-256.
