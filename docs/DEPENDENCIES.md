@@ -213,6 +213,7 @@ of each table) on 2026-12-05. The limited entries of the ladder (for example "St
 | Mantissa 3.7.2 | v3.7.2 | GPL-3.0 | official binary (avx2) | <https://github.com/jtheardw/mantissa> | `d6a7bbe2c362533a...` |
 | Carp 3.0.1 | v3.0.1 | GPL-3.0 | official binary (x86-64-v3) | <https://github.com/dede1751/carp> | `5060bda0458dd63e...` |
 | Black Marlin 9.0 | 9.0 | GPL-3.0 | official binary (x86-64-v3) | <https://github.com/jnlt3/blackmarlin> | `980bd51860fc1cc6...` |
+| Koivisto 9.0 | v9.0 | GPL-3.0-or-later | official binary (avx2-pgo) | <https://github.com/Luecx/Koivisto> | `1c28f937c0dae37e...` |
 
 Licences are as each repository's licence file states them. Arasan's is the
 MIT licence with further terms for its GUI, which is not used here. All of
@@ -282,6 +283,7 @@ the day it was downloaded.
 | Mantissa 3.7.2 | `mantissa-3.7.2-windows-avx2.exe` | GPL-3.0 | GitHub release v3.7.2 | `bd6a2c7acb1a7191...` |
 | Carp 3.0.1 | `carp-v3.0.1-win-x86_64-V3.exe` | GPL-3.0 | GitHub release v3.0.1 | `cf1d3426ad785cf3...` |
 | Black Marlin 9.0 | `blackmarlin-windows-x86-64-v3.exe` | GPL-3.0 | GitHub release 9.0 | `9fbc60c2b73fd68c...` |
+| Koivisto 9.0 | `Koivisto_9.0-windows-avx2-pgo.exe` | GPL-3.0-or-later | GitHub release v9.0 | `9fcea126ed7dc882...` |
 
 Fruit 2.1 has no official Windows download (the author's site is gone);
 its file is taken from `github.com/Warpten/Fruit-2.1` at a fixed commit, as
@@ -327,6 +329,7 @@ nothing goes beside it:
 - **Mantissa 3.7.2:** `Move Overhead` 30, Threads 1 (Lazy SMP); no book or tablebase option. The avx2 files. It never reads the increment, so it spends less time than it could.
 - **Carp 3.0.1:** Hash and Threads only (Lazy SMP); its move overhead is fixed at 50 ms, and under about 90 ms left it plays without searching. No tablebases in the release files. The V3 (x86-64-v3) files.
 - **Black Marlin 9.0:** Hash and Threads (Lazy SMP); no move-overhead, book or tablebase option. The x86-64-v3 files.
+- **Koivisto 9.0:** `OwnBook` off, `MoveOverhead` 30, Threads 1 (Lazy SMP); SyzygyPath empty. The avx2-pgo files.
 
 CT800's zip also holds the Windows binary of Ladder Baseline 2, identical by
 SHA-256, but no Linux binary: its readme says to build with

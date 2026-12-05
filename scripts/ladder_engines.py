@@ -1084,6 +1084,39 @@ ENGINES = [
         "tablebase option. GitHub publishes no digest; these are what it served on "
         "2026-12-05.",
     },
+    {
+        "name": "Koivisto 9.0",
+        "windows": {
+            "method": "download",
+            "url": "https://github.com/Luecx/Koivisto/releases/download/"
+            "v9.0/Koivisto_9.0-windows-avx2-pgo.exe",
+            "sha256": "9fcea126ed7dc882718bd22804d6c1227377009cd24fb983a1694a6d625e443e",
+            "archive": "none",
+            "binary": "Koivisto_9.0-windows-avx2-pgo.exe",
+        },
+        "version": "v9.0",
+        "source": "https://github.com/Luecx/Koivisto",
+        "licence": "GPL-3.0-or-later",
+        "method": "download",
+        "url": "https://github.com/Luecx/Koivisto/releases/download/"
+        "v9.0/Koivisto_9.0-linux-avx2-pgo",
+        "sha256": "1c28f937c0dae37e7f3834f8d0ce318d77da33bf2d392b23597c4b4b67e99b36",
+        "archive": "none",
+        "binary": "Koivisto_9.0-linux-avx2-pgo",
+        "hash": True,
+        "threads": True,
+        "limit": None,
+        "options": [("OwnBook", False), ("MoveOverhead", 30)],
+        "notes": "New in Ladder Baseline 4. A C++ engine whose network is compiled in, so "
+        "nothing goes beside it. Its avx2-pgo files are used for both builds; its "
+        "release notes say PEXT and AVX-512 builds come from a third party, which the "
+        "installer does not use. The Linux program is statically linked: its only "
+        "AVX-512 code is glibc's memmove and memset, which glibc picks at run time and "
+        "only on a processor with AVX-512. Its Polyglot book (OwnBook, off by default) "
+        "is set off, as for every engine; SyzygyPath stays empty. The licence file is "
+        "the GPL v3 text and its source headers say 'or (at your option) any later "
+        "version'. GitHub publishes no digest; these are what it served on 2026-12-05.",
+    },
     # Engines with a Windows program only; NOT_INSTALLABLE["linux"] says why.
     {
         "name": "Ethereal 12.75",
@@ -1175,7 +1208,7 @@ _LOW_RUNGS = ("Ladder Baseline 4 keeps only the controlled low rungs, Stockfish 
 # ladder's scale). They are not in Baseline 3's record.
 NEW_IN_BASELINE_4 = [
     "Inanis 1.6.0", "Wahoo 4.0.0", "Pounce 3.0.0", "Simbelmyne 1.10.0", "Svart 6",
-    "Mantissa 3.7.2", "Carp 3.0.1", "Black Marlin 9.0",
+    "Mantissa 3.7.2", "Carp 3.0.1", "Black Marlin 9.0", "Koivisto 9.0",
 ]
 
 # Names of the baselines that the installer no longer provides, and why. They
