@@ -35,8 +35,9 @@ and exports a network. Release notes:
 - **New options:** `UseNNUE` (on by default) and `EvalFile`.
 - **Breaking for GUI settings:** `UCI_Elo`, calibrated with the network, runs
   from 930 to 2020 with the default 1360 (730 to 1690 and 1100 in
-  0.3.0). A value saved from 0.3.0 plays weaker than before, or is
-  refused below 930.
+  0.3.0). A value saved from 0.3.0 now plays a weaker setting, measured
+  at about the same strength on the ladder's scale, or is refused below
+  930.
 - **New tools:** `vyvrael-data datagen` and `records`, and
   `vyvrael-train train` and `export`.
 - **Fixed:** the quiescence search keeps its scores out of the range
@@ -132,7 +133,8 @@ and exports a network. Release notes:
   depth's range overlaps the next; 1261 to 1349, 1661 to 1679, 1781 to
   1869 and 1961 to 1989 play as the strongest setting below them. **A
   saved setting from 0.3.0 changes meaning:** 930 to 1690 is accepted
-  but plays weaker than it did (1100 now plays two plies with 186
+  but plays a weaker setting than it did, measured at about the same
+  strength on the ladder's scale (1100 now plays two plies with 186
   centipawns), and 730 to 929 is refused, keeping the old value. With
   `UseNNUE` off a number plays well below itself (not measured). Full
   strength is about 2,590 on the same scale, so nothing can be chosen
