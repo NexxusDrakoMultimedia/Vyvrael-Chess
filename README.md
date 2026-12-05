@@ -55,9 +55,12 @@ away. An SPRT at 10+0.1 accepted it against the 0.3.0 release and its
 hand-crafted evaluation, with 69 wins, 1 loss and 4 draws in 74 games:
 a comparison of two builds and not a rating
 ([docs/testing/sprt-history.md](docs/testing/sprt-history.md), run
-`63e0b41589cb`). The engine with the network has not played on the
-ladder yet. I measured `UCI_Elo` again with the network on: it now runs
-from 930 to 2020, with 1360 as the default. See
+`63e0b41589cb`). On my opponent ladder 0.4.0 then finished 10th of 46
+engines, between Orion 1.1 and Rodent IV, after scoring 97.8% against
+0.3.0 over 400 games: an ordering and a comparison of two builds, not a
+rating ([docs/testing/results-0.4.0.md](docs/testing/results-0.4.0.md)).
+I measured `UCI_Elo` again with the network on: it now runs from 930 to
+2020, with 1360 as the default. See
 [docs/NNUE.md](docs/NNUE.md) for the network,
 [docs/ROADMAP.md](docs/ROADMAP.md) for the milestone plan
 and [CHANGELOG.md](CHANGELOG.md) for what has landed.

@@ -26,6 +26,12 @@ and exports a network. Release notes:
   1 loss and 4 draws in 74 games
   ([docs/testing/sprt-history.md](docs/testing/sprt-history.md), run
   `63e0b41589cb`).
+- **Measured as a whole:** 97.8% against 0.3.0 in 400 games at 10+0.1
+  (+655 ± 114 Elo, a result so lopsided that the score says more than
+  the Elo); 10th of 46 in one Ordo run with Ladder Baseline 3's games,
+  between Orion 1.1 and Rodent IV, an ordering on a stretched scale and
+  not a rating to quote
+  ([docs/testing/results-0.4.0.md](docs/testing/results-0.4.0.md)).
 - **New options:** `UseNNUE` (on by default) and `EvalFile`.
 - **Breaking for GUI settings:** `UCI_Elo`, calibrated with the network, runs
   from 930 to 2020 with the default 1360 (730 to 1690 and 1100 in
@@ -66,8 +72,7 @@ and exports a network. Release notes:
   alpha 0.05, beta 0.05, 10+0.1: 69 - 1 - 4 in 74 games, Elo 549.7 +/-
   257.1, LLR 2.96 (-2.94, 2.94): H1 accepted. Run 63e0b41589cb in
   `docs/testing/sprt-history.md`. The Elo figure is a rough estimate
-  with its margin, not the size of the gain, and the engine with the
-  network is not measured on the ladder yet.
+  with its margin, not the size of the gain.
 - `vyvrael eval` and the UCI loop's `eval` also show what the network in
   use gives for the position, in three lines after the seven of the
   hand-crafted evaluation, whether `UseNNUE` is on or off. The network
