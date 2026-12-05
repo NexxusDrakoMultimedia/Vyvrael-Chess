@@ -1023,6 +1023,38 @@ ENGINES = [
         "time than it could, which is safe. GitHub publishes no digest; these are what "
         "it served on 2026-12-05.",
     },
+    {
+        "name": "Carp 3.0.1",
+        "windows": {
+            "method": "download",
+            "url": "https://github.com/dede1751/carp/releases/download/"
+            "v3.0.1/carp-v3.0.1-win-x86_64-V3.exe",
+            "sha256": "cf1d3426ad785cf34e8536d3051222fe1c1d2429459674b18b9e39f60d6bc8b9",
+            "archive": "none",
+            "binary": "carp-v3.0.1-win-x86_64-V3.exe",
+        },
+        "version": "v3.0.1",
+        "source": "https://github.com/dede1751/carp",
+        "licence": "GPL-3.0",
+        "method": "download",
+        "url": "https://github.com/dede1751/carp/releases/download/"
+        "v3.0.1/carp-v3.0.1-linux-x86_64-V3",
+        "sha256": "5060bda0458dd63ebdd38ee12eb411a37c2863c4193876982be2ce07cd6b0038",
+        "archive": "none",
+        "binary": "carp-v3.0.1-linux-x86_64-V3",
+        "hash": True,
+        "threads": True,
+        "limit": None,
+        "notes": "New in Ladder Baseline 4. A Rust engine whose network is compiled in, "
+        "so nothing goes beside it. Its V3 (x86-64-v3) files are used for both builds; "
+        "the V4 files need AVX-512. The Linux program is statically linked: its only "
+        "AVX-512 code is glibc's memmove and memset, which glibc picks at run time and "
+        "only on a processor with AVX-512. The release files have no Syzygy support, "
+        "so no tablebase option. Hash and Threads only: its move overhead is fixed at "
+        "50 ms, and with under about 90 ms left it plays its first generated move "
+        "without searching. Both digests are the ones in the release's own "
+        "checksums.txt, and matched the files on 2026-12-05.",
+    },
     # Engines with a Windows program only; NOT_INSTALLABLE["linux"] says why.
     {
         "name": "Ethereal 12.75",
@@ -1114,7 +1146,7 @@ _LOW_RUNGS = ("Ladder Baseline 4 keeps only the controlled low rungs, Stockfish 
 # ladder's scale). They are not in Baseline 3's record.
 NEW_IN_BASELINE_4 = [
     "Inanis 1.6.0", "Wahoo 4.0.0", "Pounce 3.0.0", "Simbelmyne 1.10.0", "Svart 6",
-    "Mantissa 3.7.2",
+    "Mantissa 3.7.2", "Carp 3.0.1",
 ]
 
 # Names of the baselines that the installer no longer provides, and why. They
