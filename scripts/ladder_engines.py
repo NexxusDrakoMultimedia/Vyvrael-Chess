@@ -107,7 +107,6 @@ ENGINES = [
         "threads": True,
         "limit": (1000, 3450),
         "options": [("OwnBook", False), ("Use tablebases", False), ("Move overhead", 30)],
-        "variants": [1500],
         "notes": "One archive holds the avx2 build and the avx2-bmi2 build, whose sliding-"
         "piece attacks use PEXT (the project's Makefile: BUILD_TYPE=avx2-bmi2 adds -DBMI2), "
         "so the build only changes which file is installed. The avx2 file's name follows "
@@ -115,9 +114,8 @@ ENGINES = [
         "The archive also holds an AVX-512 binary, which is not used. The network "
         "file must sit beside the binary. The engine's own book (book.bin) is installed "
         "beside it too, as in Ladder Baseline 1, but switched off with OwnBook, as in "
-        "Ladder Baseline 2. UCI_Elo moves in steps of about 24.5: "
-        "1500 plays as 1490 on the engine's own scale. Its 1800 entry of Ladder Baseline "
-        "2 is retired (see RETIRED).",
+        "Ladder Baseline 2. It plays at full strength only: its limited entries (1800, "
+        "then 1500) are retired (see RETIRED).",
     },
     {
         "name": "Viridithas 20",
@@ -533,7 +531,6 @@ ENGINES = [
         "hash": True,
         "threads": False,
         "limit": (1000, 2250),
-        "variants": [1200, 1500, 1800],
         "options": [("OwnBook", False), ("Keep Hash Tables", False),
                     ("Move Overhead [ms]", 30)],
         "notes": "The official zip holds the source, Windows binaries (its CT800_V1.46_x64.exe "
@@ -546,9 +543,9 @@ ENGINES = [
         "is off, the hash is cleared between games and the move overhead is 30 ms. UCI_Elo "
         "runs from 1000 to a top the engine works out from its speed at start-up: 2250 at "
         "its reference speed of 30,000 nodes a second or slower, more on a faster machine "
-        "(its source starts at 2300, rounds down to 50 and keeps 50 in hand). The "
-        "ladder's values are far below it. Its notes for 1.46 warn that the strength "
-        "limit can play up to 50 Elo stronger, not weaker, at under 15 seconds a move.",
+        "(its source starts at 2300, rounds down to 50 and keeps 50 in hand). It plays at "
+        "full strength only: its limited entries (1200, 1500, 1800) are retired (see "
+        "RETIRED), and the engine list sets UCI_LimitStrength off.",
     },
     {
         "name": "Blunder 4.0.0",
@@ -931,29 +928,6 @@ ENGINES = [
         "the default of its NN_FILE option and sits beside it. No digest is published; "
         "this one is what orionchess.com served on 2026-11-21.",
     },
-    {
-        "name": "Nostradamus 0.4",
-        "linux": None,
-        "windows": {
-            "method": "download",
-            "url": "https://github.com/david-carteau/nostradamus/releases/download/"
-            "v0.4/nostradamus-v0.4.exe",
-            "sha256": "485d3b606ad8784e6435b08f32e9a1f789562c7abc6064ce807868e64d1cb5e2",
-            "archive": "none",
-            "binary": "nostradamus-v0.4.exe",
-        },
-        "version": "v0.4",
-        "source": "https://github.com/david-carteau/nostradamus",
-        "licence": "MIT",
-        "hash": False,
-        "threads": False,
-        "limit": None,
-        "notes": "A Python program with a small PyTorch model, packed by PyInstaller into "
-        "one Windows file (about 156 MB) with its model inside; the digest is the one "
-        "GitHub publishes, and the file is the one of Ladder Baseline 2. It offers a Hash "
-        "option fixed at 0 and nothing else to set, and reports no score, depth or time. "
-        "Its first start unpacks itself and can be slow.",
-    },
 ]
 
 # Engines of the baseline that the installer cannot provide, per system, and why.
@@ -965,12 +939,6 @@ NOT_INSTALLABLE = {"linux": {
     "alignment and allocates it with calloc, which does not provide that, so the engine "
     "crashes at the first `go` (seen with gcc 15.2 on 2026-11-21 at every optimisation "
     "level). Building it would mean patching the engine, which the installer does not do.",
-    "Nostradamus 0.4": "Not a compiled program: a Python program with a PyTorch model "
-    "(github.com/david-carteau/nostradamus, MIT). Its only release file is a Windows "
-    "executable, and the model's weights are not in the repository but in a zip on the "
-    "author's site that no page there links to and no digest covers. Installing it would "
-    "need a Python environment with PyTorch, which the installer does not set up (the "
-    "maintainer's decision, 2026-11-21).",
 }, "windows": {}}
 
 # Engines added for Ladder Baseline 3, beside Ladder Baseline 2's: real
@@ -985,14 +953,33 @@ NEW_IN_BASELINE_3 = [
     "Velvet 1.0.0", "Inanis 1.0.1", "Tantabus 1.0.2", "Tantabus 2.0.0",
 ]
 
-# Names of Ladder Baseline 2 that the installer no longer provides, and why.
-# They stay in the baseline's record; they are left out of the ladder from
-# Ladder Baseline 3 on.
+# Why the low limited rungs left the ladder for Ladder Baseline 4.
+_LOW_RUNGS = ("Ladder Baseline 4 keeps only the controlled low rungs, Stockfish 19-1320 and "
+              "-1500 and Rodent IV-1600 and -2000 (the maintainer's decision, 2026-12-05; "
+              "docs/proposals/baseline-4.md). ")
+
+# Names of the baselines that the installer no longer provides, and why. They
+# stay in their baselines' records: Arasan 26.1-1800 is left out from Ladder
+# Baseline 3 on, the others from Ladder Baseline 4 on.
 RETIRED = {
     "Arasan 26.1-1800": "Too weak to tell Vyvrael builds apart: 13.5 points of 116 in Ladder "
     "Baseline 2, and not an opponent in the UCI_Elo calibration, unlike CT800 1.46-1200 "
-    "and Arasan 26.1-1500, which are kept as its lowest rungs (the maintainer's decision, "
-    "2026-11-22).",
+    "and Arasan 26.1-1500, which were kept as its lowest rungs until Ladder Baseline 4 (the "
+    "maintainer's decision, 2026-11-22).",
+    "Arasan 26.1-1500": _LOW_RUNGS + "It fell 152 points in 0.4.0's calibration run and 280 in "
+    "0.2.0's when the calibration games were added to the round robin's, so four games a "
+    "pairing could not place it.",
+    "CT800 1.46-1200": _LOW_RUNGS + "It fell 321 points in 0.4.0's calibration run and 357 in "
+    "0.2.0's when the calibration games were added to the round robin's, so four games a "
+    "pairing could not place it.",
+    "CT800 1.46-1500": _LOW_RUNGS + "It fell 248 points in 0.4.0's calibration run and 212 in "
+    "0.2.0's when the calibration games were added to the round robin's, so four games a "
+    "pairing could not place it.",
+    "CT800 1.46-1800": _LOW_RUNGS + "It rated below CT800 1.46-1500 in Ladder Baseline 3 and in "
+    "0.4.0's games (-2527 against -2469), so its label says nothing about its strength.",
+    "Nostradamus 0.4": _LOW_RUNGS + "It is a Python program that runs on Windows only, reports "
+    "no score or depth, and fell 143 points in 0.4.0's calibration run and 221 in 0.2.0's "
+    "when the calibration games were added to the round robin's.",
 }
 
 # What every engine of the ladder is given, as in the baselines. Each pin's

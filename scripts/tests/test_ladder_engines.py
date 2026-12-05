@@ -49,8 +49,9 @@ class LadderEnginesTest(unittest.TestCase):
         self.assertEqual(sorted(provided + left_out + retired), sorted(baseline + new))
         self.assertEqual(len(new), 11)
         self.assertFalse(set(new) & set(baseline))
-        self.assertEqual(left_out, ["Orion 1.1", "Ethereal 12.75", "Nostradamus 0.4"])
-        self.assertEqual(retired, ["Arasan 26.1-1800"])
+        self.assertEqual(left_out, ["Orion 1.1", "Ethereal 12.75"])
+        self.assertEqual(retired, ["Arasan 26.1-1800", "Arasan 26.1-1500", "CT800 1.46-1200",
+                                   "CT800 1.46-1500", "CT800 1.46-1800", "Nostradamus 0.4"])
         for reason in [*ladder_engines.NOT_INSTALLABLE["linux"].values(),
                        *ladder_engines.RETIRED.values()]:
             self.assertGreater(len(reason), 40)
@@ -64,7 +65,7 @@ class LadderEnginesTest(unittest.TestCase):
         self.assertEqual(sorted(provided + list(ladder_engines.RETIRED)),
                          sorted(baseline_names() + ladder_engines.NEW_IN_BASELINE_3))
         self.assertEqual(ladder_engines.NOT_INSTALLABLE["windows"], {})
-        self.assertEqual(len(ladder_engines.pins("windows")), 28)
+        self.assertEqual(len(ladder_engines.pins("windows")), 27)
         # Windows takes official programs only; nothing is built there.
         for engine in ladder_engines.pins("windows"):
             self.assertEqual(engine["method"], "download", engine["name"])
@@ -89,10 +90,11 @@ class LadderEnginesTest(unittest.TestCase):
             engine["name"]: engine.get("variants", []) for engine in ladder_engines.pins("linux")
         }
         self.assertEqual(variants["Stockfish 19"], [1320, 1500, 1800, 2000, 2200, 2400])
-        self.assertEqual(variants["Arasan 26.1"], [1500])
         self.assertEqual(variants["Rodent IV"], [1600, 2000])
-        self.assertEqual(variants["CT800 1.46"], [1200, 1500, 1800])
-        self.assertEqual(sum(len(elos) for elos in variants.values()), 12)
+        # Retired for Ladder Baseline 4: these two play at full strength only.
+        self.assertEqual(variants["Arasan 26.1"], [])
+        self.assertEqual(variants["CT800 1.46"], [])
+        self.assertEqual(sum(len(elos) for elos in variants.values()), 8)
 
     def test_a_variant_needs_an_engine_that_can_be_limited_that_far(self):
         for engine in all_pins():

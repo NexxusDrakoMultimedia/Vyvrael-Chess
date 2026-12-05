@@ -165,7 +165,8 @@ not pinned by this project.
 ## Opponent engines of the ladder (Linux and Windows)
 
 The engines of the reference ladder, Ladder Baseline 3 (Ladder Baseline
-2's less Arasan 26.1-1800, and the eleven added for Baseline 3), as
+2's less Arasan 26.1-1800, and the eleven added for Baseline 3), less the
+names retired for Ladder Baseline 4 (listed below the Linux table), as
 `scripts/install_tools.py --engines` installs them on Linux and on Windows
 (the Windows table follows the Linux one). They are separate programs, run
 only as opponents in matches:
@@ -180,7 +181,7 @@ rows of each table) on 2026-11-22. The limited entries of the ladder (for exampl
 | Engine | Version | Licence | How | Source | SHA-256 of the download |
 | --- | --- | --- | --- | --- | --- |
 | Stockfish 19 (also limited to 1320, 1500, 1800, 2000, 2200, 2400) | sf_19 | GPL-3.0 | official binary | <https://github.com/official-stockfish/Stockfish> | `9defc0d4e55d49c6...` |
-| Arasan 26.1 (also limited to 1500) | v26.1 | MIT | official binary | <https://github.com/jdart1/arasan-chess> | `33c0c4f8f70c3ed5...` |
+| Arasan 26.1 | v26.1 | MIT | official binary | <https://github.com/jdart1/arasan-chess> | `33c0c4f8f70c3ed5...` |
 | Viridithas 20 | v20.0.0 | MIT | official binary | <https://github.com/cosmobobak/viridithas> | `eb53de2fde546f3b...` |
 | Reckless 0.9.0 | v0.9.0 | AGPL-3.0 | official binary | <https://github.com/codedeliveryservice/Reckless> | `09ba1634faaffec5...` |
 | Stash 37.0 | v37.0 | GPL-3.0 | official binary (popcnt; bmi2 for `pext`) | <https://gitlab.com/mhouppin/stash-bot> | `8643547bfe9505d5...` (`pext`: `70f8935f8e45cefe...`) |
@@ -192,7 +193,7 @@ rows of each table) on 2026-11-22. The limited entries of the ladder (for exampl
 | Rustic Alpha 1.5 | 1.5.0 (branch release/alpha-1/1.5) | GPL-3.0 | official binary | <https://codeberg.org/mvanthoor/rustic> | `ac385c81fdc42a2f...` |
 | Rustic Alpha 2.4 | alpha-2.4.0 | GPL-3.0 | official binary | <https://codeberg.org/mvanthoor/rustic> | `ac385c81fdc42a2f...` |
 | Rustic Alpha 3.0.6 | alpha-3.0.6 | GPL-3.0 | official binary | <https://codeberg.org/mvanthoor/rustic> | `ac385c81fdc42a2f...` |
-| CT800 1.46 (also limited to 1200, 1500, 1800) | V1.46 | GPL-3.0-or-later | built from official source (zip) | <https://www.ct800.net/> | `61647c7146fd8b32...` |
+| CT800 1.46 | V1.46 | GPL-3.0-or-later | built from official source (zip) | <https://www.ct800.net/> | `61647c7146fd8b32...` |
 | Blunder 4.0.0 | v4.0.0 | MIT | official binary (zip) | <https://github.com/deanmchris/blunder> | `2c3ad87d3ed70158...` |
 | Blunder 5.0.0 | v5.0.0 | MIT | official binary (zip) | <https://github.com/deanmchris/blunder> | `6d78c63bbc7eefa2...` |
 | Blunder 7.1.0 | v7.1.0 | MIT | official binary (zip) | <https://github.com/deanmchris/blunder> | `59670c5290e00e8a...` |
@@ -224,7 +225,12 @@ Left out on Linux, with the reason:
 
 - **Orion 1.1:** The official site (orionchess.com) offers Windows programs only and the source is not published, so there is nothing to download or build for Linux.
 - **Ethereal 12.75:** No official Linux binary exists, and its source does not run when built with a current compiler: the engine crashes at the first `go` (gcc 15.2, 2026-11-21), because it allocates data that it declares 64-byte aligned with `calloc`. Building it would mean patching the engine.
-- **Nostradamus 0.4** (<https://github.com/david-carteau/nostradamus>, MIT): not a compiled program but a Python program with a PyTorch model. Its only release file is a Windows executable, and the model's weights are not in the repository but in a zip on the author's site that no page there links to and no digest covers. Installing it would need a Python environment with PyTorch, which the installer does not set up (the maintainer's decision, 2026-11-21).
+
+Retired from the installer on both systems (the names stay in the
+baselines' records; `--only "<name>"` says why):
+
+- **Arasan 26.1-1800**, from Ladder Baseline 3 on: too weak to tell Vyvræl builds apart (2026-11-22).
+- **Arasan 26.1-1500, CT800 1.46-1200, -1500 and -1800, and Nostradamus 0.4**, from Ladder Baseline 4 on: the ladder keeps only the controlled low rungs, Stockfish 19-1320 and -1500 and Rodent IV-1600 and -2000 (the maintainer's decision, 2026-12-05; [proposals/baseline-4.md](proposals/baseline-4.md)). These fell 140 to 360 points whenever `UCI_Elo`'s calibration games were added, so four games a pairing could not place them. Arasan 26.1 and CT800 1.46 stay at full strength. Nostradamus 0.4 was a Windows-only Python program with a PyTorch model that reports no score or depth.
 
 On Windows every engine of the ladder is installed, all from official
 Windows files except Fruit 2.1 (below), and nothing is compiled. Each file
@@ -239,7 +245,7 @@ the day it was downloaded.
 | Engine | Windows file (`avx2`; `pext` if different) | Licence | From | SHA-256 of the program |
 | --- | --- | --- | --- | --- |
 | Stockfish 19 (and its six limited entries) | `stockfish-windows-x86-64-universal.exe` in the release zip | GPL-3.0 | GitHub release sf_19 | `45bc8e4969147db9...` |
-| Arasan 26.1 (and its 1500 entry) | `arasanx-64-avx2.exe`; `arasanx-64-avx2-bmi2.exe`, in `arasan26.1.zip`, with its network and book beside it | MIT | GitHub release v26.1 | `67ff0441343bd5f6...`; `cca0e46c7a1d18d4...` |
+| Arasan 26.1 | `arasanx-64-avx2.exe`; `arasanx-64-avx2-bmi2.exe`, in `arasan26.1.zip`, with its network and book beside it | MIT | GitHub release v26.1 | `67ff0441343bd5f6...`; `cca0e46c7a1d18d4...` |
 | Viridithas 20 | `viridithas-20-win-x86-64-v3.exe` | MIT | GitHub release v20.0.0 | `c7fa86b2b46fe1c3...` |
 | Reckless 0.9.0 | `reckless-windows-avx2.exe` | AGPL-3.0 | GitHub release v0.9.0 | `b74ead5648cfa7a7...` |
 | Stash 37.0 | `stash-37.0-windows-x86_64-popcnt.exe`; `...-bmi2.exe` | GPL-3.0 | GitLab release v37.0 | `e86edfdafa35416c...`; `7cd0e8bb0bf48e81...` |
@@ -251,8 +257,7 @@ the day it was downloaded.
 | Vice 1.1 | `vice11_win32.exe` in `Vice11.zip` (a 32-bit program) | MIT | <https://www.bluefeversoft.com/> | `92827b547b32b7a7...` |
 | Fruit 2.1 | `fruit_21.exe` | GPL-2.0 | <https://github.com/Warpten/Fruit-2.1>, commit `09627df` | `7f321a960887af6c...` |
 | Rustic Alpha 1.5, 2.4, 3.0.6 | `rustic-alpha-<version>-win64.exe` in the same zip as on Linux | GPL-3.0 | Codeberg release alpha-3.0.6 | `2ee1c05f...`, `07803166...`, `fa8c6511...` |
-| CT800 1.46 (and its three) | `CT800_V1.46_x64.exe` in the same zip as on Linux | GPL-3.0-or-later | <https://www.ct800.net/> | `dc0c1f6e49c56898...` |
-| Nostradamus 0.4 | `nostradamus-v0.4.exe` (about 156 MB, its model inside) | MIT | GitHub release v0.4 | `485d3b606ad8784e...` |
+| CT800 1.46 | `CT800_V1.46_x64.exe` in the same zip as on Linux | GPL-3.0-or-later | <https://www.ct800.net/> | `dc0c1f6e49c56898...` |
 | Blunder 4.0.0, 5.0.0, 7.1.0 | `blunder.exe` in the same zip as on Linux | MIT | GitHub releases | `3af0456d...`, `715d196e...`, `f9ac2cf2...` |
 | Blunder 7.6.0 | `blunder-windows.exe` in the same zip as on Linux | MIT | GitHub release v7.6.0 | `15c76fe1bf16d1f3...` |
 | MinimalChess 0.4.1, 0.5, 0.6 | `MinimalChessEngine.exe` in `MinimalChess.<version>.Windows.zip` | MIT | GitHub releases | `55147a2a...`, `bf1e8a54...`, `99623e8f...` |
@@ -282,8 +287,8 @@ Rodent IV `UseBook`, Weiss `NoobBook`, CT800 `OwnBook`), tablebases off
 off, and 30 ms of move overhead where there is the option (Stockfish `Move
 Overhead`, Arasan `Move overhead`, Reckless, Stash and Ethereal
 `MoveOverhead`, Rodent IV `TimeBuffer`, CT800 `Move Overhead [ms]`, Inanis
-`Move Overhead`). Orion, Viridithas, Princhess, Vice, Fruit, Rustic Alpha
-and Nostradamus have no move-overhead option, nor do Blunder, MinimalChess,
+`Move Overhead`). Orion, Viridithas, Princhess, Vice, Fruit and Rustic
+Alpha have no move-overhead option, nor do Blunder, MinimalChess,
 Velvet and Tantabus of Ladder Baseline 3; Blunder 7.6.0's `UseBook` is set
 off. Of the new engines only Inanis and Tantabus 2.0.0 have a Threads
 option (Tantabus's runs from 1 to 1 and does nothing). The book files that

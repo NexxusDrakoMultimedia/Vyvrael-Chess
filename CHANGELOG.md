@@ -8,6 +8,17 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ## [Unreleased]
 
+### Changed
+
+- **The ladder installer no longer provides the low limited rungs:**
+  Arasan 26.1-1500, CT800 1.46-1200, -1500 and -1800, and Nostradamus
+  0.4 are retired for Ladder Baseline 4. They fell 140 to 360 points
+  whenever `UCI_Elo`'s calibration games were added, so four games a
+  pairing could not place them. The controlled low rungs stay: Stockfish
+  19-1320 and -1500 and Rodent IV-1600 and -2000. Arasan 26.1 and CT800
+  1.46 stay at full strength. The names stay in their baselines' records;
+  `--only "<name>"` says why.
+
 ## [0.4.0] - 2026-12-05
 
 A neural evaluation. The engine now evaluates positions with a small
