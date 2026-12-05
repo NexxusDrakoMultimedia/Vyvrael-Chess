@@ -1220,13 +1220,13 @@ RETIRED = {
     "and Arasan 26.1-1500, which were kept as its lowest rungs until Ladder Baseline 4 (the "
     "maintainer's decision, 2026-11-22).",
     "Arasan 26.1-1500": _LOW_RUNGS + "It fell 152 points in 0.4.0's calibration run and 280 in "
-    "0.2.0's when the calibration games were added to the round robin's, so four games a "
+    "0.3.0's when the calibration games were added to the round robin's, so four games a "
     "pairing could not place it.",
     "CT800 1.46-1200": _LOW_RUNGS + "It fell 321 points in 0.4.0's calibration run and 357 in "
-    "0.2.0's when the calibration games were added to the round robin's, so four games a "
+    "0.3.0's when the calibration games were added to the round robin's, so four games a "
     "pairing could not place it.",
     "CT800 1.46-1500": _LOW_RUNGS + "It fell 248 points in 0.4.0's calibration run and 212 in "
-    "0.2.0's when the calibration games were added to the round robin's, so four games a "
+    "0.3.0's when the calibration games were added to the round robin's, so four games a "
     "pairing could not place it.",
     "CT800 1.46-1800": _LOW_RUNGS + "It rated below CT800 1.46-1500 in Ladder Baseline 3 and in "
     "0.4.0's games (-2527 against -2469), so its label says nothing about its strength.",
@@ -1239,7 +1239,7 @@ RETIRED = {
     "opponent in the UCI_Elo calibration (the maintainer's decision, 2026-12-05; "
     "docs/proposals/baseline-4.md).",
     "Nostradamus 0.4": _LOW_RUNGS + "It is a Python program that runs on Windows only, reports "
-    "no score or depth, and fell 143 points in 0.4.0's calibration run and 221 in 0.2.0's "
+    "no score or depth, and fell 143 points in 0.4.0's calibration run and 221 in 0.3.0's "
     "when the calibration games were added to the round robin's.",
 }
 
