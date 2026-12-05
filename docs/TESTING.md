@@ -866,9 +866,11 @@ and not a calibration opponent), and eleven engines new in Ladder Baseline
 Velvet 1.0.0, Inanis 1.0.1, Tantabus 1.0.2 and 2.0.0; official downloads,
 added on 2026-11-22), less seven names retired for Ladder Baseline 4 on
 2026-12-05 (Arasan 26.1-1500, CT800 1.46-1200, -1500 and -1800,
-Nostradamus 0.4, and Rustic Alpha 1.5 and 2.4; see below), and the
-engines new in Ladder Baseline 4 (Inanis 1.6.0, Wahoo 4.0.0, Pounce 3.0.0, Simbelmyne 1.10.0, Svart 6, Mantissa 3.7.2, Carp 3.0.1, Black Marlin 9.0 and Koivisto 9.0; official downloads, added on
-2026-12-05), under
+Nostradamus 0.4, and Rustic Alpha 1.5 and 2.4; see below), and nine
+engines new in Ladder Baseline 4 (Inanis 1.6.0, Wahoo 4.0.0, Pounce
+3.0.0, Simbelmyne 1.10.0, Svart 6, Mantissa 3.7.2, Carp 3.0.1, Black
+Marlin 9.0 and Koivisto 9.0; official downloads, added on 2026-12-05),
+under
 `<prefix>/engines`, each in a directory of its own, outside the repository.
 **Vyvræl itself is not part of the installer**: build it with
 `cargo build --release` and keep released builds somewhere of your own.
@@ -913,7 +915,8 @@ engines new in Ladder Baseline 4 (Inanis 1.6.0, Wahoo 4.0.0, Pounce 3.0.0, Simbe
   IV's 7-Zip archive, which Windows' own `tar` unpacks (Windows 10 or
   later). Rodent IV's site serves plain HTTP only, so that one download is
   over HTTP, which its pin explains; its digest is checked like any other.
-  On Linux 26 engines are official binaries (six of Baseline 2's, the eleven new in Baseline 3 and nine new in Baseline 4). Six are built from source
+  On Linux 26 engines are official binaries (six of Baseline 2's, the
+  eleven new in Baseline 3 and nine new in Baseline 4). Six are built from source
   (Princhess, Weiss, Rodent IV, Vice, Fruit, CT800) with the project's own
   build command and need `gcc`,
   `g++` and `make` (`sudo apt install build-essential`); Princhess also
