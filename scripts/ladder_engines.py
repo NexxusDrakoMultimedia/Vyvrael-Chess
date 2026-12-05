@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Nexxus Drako Multimedia
 """The opponent engines of the ladder, pinned for Linux and Windows: Ladder
 Baseline 2's, less the names in RETIRED, and the engines new in Ladder
-Baseline 3 (NEW_IN_BASELINE_3).
+Baseline 3 (NEW_IN_BASELINE_3) and Ladder Baseline 4 (NEW_IN_BASELINE_4).
 
 Which engines, versions and names: docs/testing/ladder-Baseline-2.md and, for
 the engines new in Baseline 3, docs/testing/ladder-Baseline-3.md, with their
@@ -11,7 +11,7 @@ one comes from on Linux and how the names of the ladder map to binaries; the
 installer (install_tools.py) acts on it. Vyvræl itself is not in it.
 
 Every source was read on its project's own page or repository on 2026-11-21,
-those new in Baseline 3 on 2026-11-22.
+those new in Baseline 3 on 2026-11-22, those new in Baseline 4 on 2026-12-05.
 Target: x86-64 with AVX2 and BMI2. Nothing here is built for AVX-512 or for
 "the machine it is built on" (-march=native): a build names its architecture.
 
@@ -107,7 +107,6 @@ ENGINES = [
         "threads": True,
         "limit": (1000, 3450),
         "options": [("OwnBook", False), ("Use tablebases", False), ("Move overhead", 30)],
-        "variants": [1500],
         "notes": "One archive holds the avx2 build and the avx2-bmi2 build, whose sliding-"
         "piece attacks use PEXT (the project's Makefile: BUILD_TYPE=avx2-bmi2 adds -DBMI2), "
         "so the build only changes which file is installed. The avx2 file's name follows "
@@ -115,9 +114,8 @@ ENGINES = [
         "The archive also holds an AVX-512 binary, which is not used. The network "
         "file must sit beside the binary. The engine's own book (book.bin) is installed "
         "beside it too, as in Ladder Baseline 1, but switched off with OwnBook, as in "
-        "Ladder Baseline 2. UCI_Elo moves in steps of about 24.5: "
-        "1500 plays as 1490 on the engine's own scale. Its 1800 entry of Ladder Baseline "
-        "2 is retired (see RETIRED).",
+        "Ladder Baseline 2. It plays at full strength only: its limited entries (1800, "
+        "then 1500) are retired (see RETIRED).",
     },
     {
         "name": "Viridithas 20",
@@ -421,60 +419,6 @@ ENGINES = [
         "The small book the source ships with is installed beside the binary.",
     },
     {
-        "name": "Rustic Alpha 1.5",
-        "windows": {
-            "method": "download",
-            "url": "https://codeberg.org/mvanthoor/rustic/releases/download/"
-            "alpha-3.0.6/rustic-alpha.zip",
-            "sha256": "ac385c81fdc42a2fb1aaa9c8defb5150580990a5bcefbb8009aec4dae89664c6",
-            "archive": "zip",
-            "binary": "rustic-alpha-1.5-win64.exe",
-            "member_sha256": "2ee1c05f25380c9be12f4d2deeb3279fa66fe2e2b3f104f545a19aea7ed63c18",
-        },
-        "version": "1.5.0 (branch release/alpha-1/1.5)",
-        "source": "https://codeberg.org/mvanthoor/rustic",
-        "licence": "GPL-3.0",
-        "method": "download",
-        "url": "https://codeberg.org/mvanthoor/rustic/releases/download/"
-        "alpha-3.0.6/rustic-alpha.zip",
-        "sha256": "ac385c81fdc42a2fb1aaa9c8defb5150580990a5bcefbb8009aec4dae89664c6",
-        "archive": "zip",
-        "binary": "rustic-alpha-1.5-linux64",
-        "member_sha256": "9fd0e12691bdf929805d8d03163c737a4657eeb5c9ff17adb434990d9a429967",
-        "hash": False,
-        "threads": False,
-        "limit": None,
-        "notes": "One official archive holds all three Rustic Alpha versions. The files are "
-        "called linux64 with no processor level stated; they contain no AVX-512. This "
-        "version has no UCI options at all.",
-    },
-    {
-        "name": "Rustic Alpha 2.4",
-        "windows": {
-            "method": "download",
-            "url": "https://codeberg.org/mvanthoor/rustic/releases/download/"
-            "alpha-3.0.6/rustic-alpha.zip",
-            "sha256": "ac385c81fdc42a2fb1aaa9c8defb5150580990a5bcefbb8009aec4dae89664c6",
-            "archive": "zip",
-            "binary": "rustic-alpha-2.4-win64.exe",
-            "member_sha256": "0780316684b43af4666eec542b8e8670a79155ae0e6de87bb6e3c3b5d1600e53",
-        },
-        "version": "alpha-2.4.0",
-        "source": "https://codeberg.org/mvanthoor/rustic",
-        "licence": "GPL-3.0",
-        "method": "download",
-        "url": "https://codeberg.org/mvanthoor/rustic/releases/download/"
-        "alpha-3.0.6/rustic-alpha.zip",
-        "sha256": "ac385c81fdc42a2fb1aaa9c8defb5150580990a5bcefbb8009aec4dae89664c6",
-        "archive": "zip",
-        "binary": "rustic-alpha-2.4-linux64",
-        "member_sha256": "5109e9c3c2cab50d6096c4e1d9893457ec4d34635187824a72cba28a385aa923",
-        "hash": True,
-        "threads": False,
-        "limit": None,
-        "notes": "See Rustic Alpha 1.5.",
-    },
-    {
         "name": "Rustic Alpha 3.0.6",
         "windows": {
             "method": "download",
@@ -498,7 +442,9 @@ ENGINES = [
         "hash": True,
         "threads": False,
         "limit": None,
-        "notes": "See Rustic Alpha 1.5.",
+        "notes": "One official archive holds all three Rustic Alpha versions; the ladder "
+        "takes 3.0.6 only (1.5 and 2.4 are retired, see RETIRED). The files are called "
+        "linux64 and win64 with no processor level stated; they contain no AVX-512.",
     },
     {
         "name": "CT800 1.46",
@@ -533,7 +479,6 @@ ENGINES = [
         "hash": True,
         "threads": False,
         "limit": (1000, 2250),
-        "variants": [1200, 1500, 1800],
         "options": [("OwnBook", False), ("Keep Hash Tables", False),
                     ("Move Overhead [ms]", 30)],
         "notes": "The official zip holds the source, Windows binaries (its CT800_V1.46_x64.exe "
@@ -546,9 +491,9 @@ ENGINES = [
         "is off, the hash is cleared between games and the move overhead is 30 ms. UCI_Elo "
         "runs from 1000 to a top the engine works out from its speed at start-up: 2250 at "
         "its reference speed of 30,000 nodes a second or slower, more on a faster machine "
-        "(its source starts at 2300, rounds down to 50 and keeps 50 in hand). The "
-        "ladder's values are far below it. Its notes for 1.46 warn that the strength "
-        "limit can play up to 50 Elo stronger, not weaker, at under 15 seconds a move.",
+        "(its source starts at 2300, rounds down to 50 and keeps 50 in hand). It plays at "
+        "full strength only: its limited entries (1200, 1500, 1800) are retired (see "
+        "RETIRED), and the engine list sets UCI_LimitStrength off.",
     },
     {
         "name": "Blunder 4.0.0",
@@ -877,6 +822,301 @@ ENGINES = [
         "difference: it also offers Threads, a spin from 1 to 1 that does nothing, so it is "
         "still single-threaded; the ladder sends 1 as for every engine with the option.",
     },
+    # Engines new in Ladder Baseline 4 (NEW_IN_BASELINE_4).
+    {
+        "name": "Inanis 1.6.0",
+        "windows": {
+            "method": "download",
+            "url": "https://github.com/Tearth/Inanis/releases/download/"
+            "v1.6.0/inanis_1.6.0_windows_64bit_x86-64_popcnt.zip",
+            "sha256": "348661eb4e2d51aa9dc322ae52dee286dc28a56ef0ca16216af2c41a478b5cdc",
+            "archive": "zip",
+            "binary": "inanis.exe",
+            "member_sha256": "175b4ace28ba9a38dc90597f18d320886a5d9c8821b14d90ff9ade323cff916b",
+            "pext": {
+                "url": "https://github.com/Tearth/Inanis/releases/download/"
+                "v1.6.0/inanis_1.6.0_windows_64bit_x86-64_popcnt_bmi2.zip",
+                "sha256": "bb8166ceaf31a76586879ccbc152f4fe7deee92c156b0b1fc6df7dbed60eb342",
+                "member_sha256": "49263d0e678def89c051846e970ab681a0728bd8d8e5fe84c9aa8f81114e0d0e",
+            },
+        },
+        "version": "v1.6.0",
+        "source": "https://github.com/Tearth/Inanis",
+        "licence": "GPL-3.0",
+        "method": "download",
+        "url": "https://github.com/Tearth/Inanis/releases/download/"
+        "v1.6.0/inanis_1.6.0_linux_64bit_x86-64_popcnt.zip",
+        "sha256": "153c1494673eb8d1af33c3341cfb7914f1d94f363466ac527cf2c5dbee4de776",
+        "archive": "zip",
+        "binary": "inanis",
+        "member_sha256": "d0e1154ffd4dd98801822e9e41cbb57a320cad2091ba3d4579f2582a93ed2dcb",
+        "pext": {
+            "url": "https://github.com/Tearth/Inanis/releases/download/"
+            "v1.6.0/inanis_1.6.0_linux_64bit_x86-64_popcnt_bmi2.zip",
+            "sha256": "8f65b7e388c222eea8971298ee6aa9fa72052f447899c7e93f884f4a1c9a3650",
+            "member_sha256": "cd6788ceb172d9d7693f058cfa0a6131667827df1a293635647030f88a4e52d1",
+        },
+        "hash": True,
+        "threads": True,
+        "limit": None,
+        "options": [("Move Overhead", 30)],
+        "notes": "New in Ladder Baseline 4. A newer version of Inanis 1.0.1, packed the "
+        "same way: each official zip holds the program flat, beside an icon and the "
+        "licence; the popcnt file is the default build and the popcnt_bmi2 file the pext "
+        "build (its release workflow adds lzcnt, bmi1 and bmi2; llvm-objdump finds BMI2 "
+        "instructions in it but no PEXT instruction). A hand-crafted evaluation, no file "
+        "beside it. Its Hash is the total of its transposition and pawn tables. The "
+        "release is built with Syzygy support, which stays off with SyzygyPath empty, its "
+        "default. GitHub publishes no digest; these are what it served on 2026-12-05.",
+    },
+    {
+        "name": "Wahoo 4.0.0",
+        "windows": {
+            "method": "download",
+            "url": "https://github.com/spamdrew128/Wahoo/releases/download/"
+            "4.0.0/wahoo_v4-x86_64-win-v3.exe",
+            "sha256": "e5f95cd18d1498d9269cfa58cc42ae8dbda644f32ab9f625a90a61fa93aaa3b0",
+            "archive": "none",
+            "binary": "wahoo_v4-x86_64-win-v3.exe",
+        },
+        "version": "4.0.0",
+        "source": "https://github.com/spamdrew128/Wahoo",
+        "licence": "MIT",
+        "method": "download",
+        "url": "https://github.com/spamdrew128/Wahoo/releases/download/"
+        "4.0.0/wahoo_v4-x86_64-linux-v3",
+        "sha256": "4dd5b2377714ff36cb8da57bb695dc2fb1dbe07c57ab0104a4abfe1ef1e9aa88",
+        "archive": "none",
+        "binary": "wahoo_v4-x86_64-linux-v3",
+        "hash": True,
+        "threads": True,
+        "limit": None,
+        "options": [("Overhead", 30)],
+        "notes": "New in Ladder Baseline 4. A Rust engine with a hand-crafted evaluation, "
+        "no file beside it. Its v3 (x86-64-v3) files are used for both builds; the v4 "
+        "files need AVX-512. The Linux v1, v2, v3 and v4 files of the release are "
+        "byte for byte the same program, so the Linux file is in fact one build for "
+        "every level (llvm-objdump finds AVX2 code and no AVX-512 in it). Its move "
+        "overhead option is called Overhead; its Syzygy option exists only in builds "
+        "with tablebases. GitHub publishes no digest; these are what it served on "
+        "2026-12-05.",
+    },
+    {
+        "name": "Pounce 3.0.0",
+        "windows": {
+            "method": "download",
+            "url": "https://github.com/0xflick/pounce/releases/download/"
+            "v3.0.0/pounce-windows-x86_64-v3.0.0.exe",
+            "sha256": "052bb1962e45c8dcb847e73c28c560324714d02aa7fd1409bd55ca56b866a0e2",
+            "archive": "none",
+            "binary": "pounce-windows-x86_64-v3.0.0.exe",
+        },
+        "version": "v3.0.0",
+        "source": "https://github.com/0xflick/pounce",
+        "licence": "MIT",
+        "method": "download",
+        "url": "https://github.com/0xflick/pounce/releases/download/"
+        "v3.0.0/pounce-linux-x86_64-avx2-v3.0.0",
+        "sha256": "706f45dcf658a3e0a42c41006a319388deb2a0175abdc5462e08dfeff0594579",
+        "archive": "none",
+        "binary": "pounce-linux-x86_64-avx2-v3.0.0",
+        "hash": True,
+        "threads": True,
+        "limit": None,
+        "notes": "New in Ladder Baseline 4. A Rust engine whose small network is compiled "
+        "in, so nothing goes beside it. On Linux its avx2 file (built for x86-64-v3, "
+        "its .buildinfo says) is used for both builds. Its only Windows file is a "
+        "generic x86-64 build (CPU x86-64 in its .buildinfo, no AVX2 code), so it "
+        "searches more slowly on Windows than on Linux. It has Hash and Threads only: "
+        "its move overhead is fixed at 10 ms. Both digests are the ones GitHub and the "
+        "release's own .sha256 files publish, and matched the files on 2026-12-05.",
+    },
+    {
+        "name": "Simbelmyne 1.10.0",
+        "windows": {
+            "method": "download",
+            "url": "https://github.com/sroelants/simbelmyne/releases/download/"
+            "v1.10.0/simbelmyne-v1.10.0-x86_64-v3.exe",
+            "sha256": "9206b0437947edb38b422e71fd0989c249f4f2c9dfdd427868c491feda2d5d8a",
+            "archive": "none",
+            "binary": "simbelmyne-v1.10.0-x86_64-v3.exe",
+        },
+        "version": "v1.10.0",
+        "source": "https://github.com/sroelants/simbelmyne",
+        "licence": "GPL-3.0",
+        "method": "download",
+        "url": "https://github.com/sroelants/simbelmyne/releases/download/"
+        "v1.10.0/simbelmyne-v1.10.0-x86_64-v3",
+        "sha256": "46ebefca31f9af467999fea23f5aea07210fa2223bb8758d6c0ceeec3a93590e",
+        "archive": "none",
+        "binary": "simbelmyne-v1.10.0-x86_64-v3",
+        "hash": True,
+        "threads": True,
+        "limit": None,
+        "notes": "New in Ladder Baseline 4. A Rust engine with a tuned hand-crafted "
+        "evaluation, no file beside it. Its x86-64-v3 files are used for both builds "
+        "(the extensionless one is the Linux program). It offers Hash and Threads; "
+        "Threads runs from 1 to 1 and does nothing, so it is single-threaded, and the "
+        "ladder sends 1 as for every engine with the option. No move-overhead option. "
+        "Both digests are the ones in the release's own checksums.txt, and matched the "
+        "files on 2026-12-05.",
+    },
+    {
+        "name": "Svart 6",
+        "windows": {
+            "method": "download",
+            "url": "https://github.com/1337crisis/svart/releases/download/"
+            "v6.0.0/svart6-x86_64-win-v3.exe",
+            "sha256": "f97d898671e27af36c94115f8ad216389bbee9b345cf25cd00ad16869e4ef7b9",
+            "archive": "none",
+            "binary": "svart6-x86_64-win-v3.exe",
+        },
+        "version": "v6.0.0",
+        "source": "https://github.com/1337crisis/svart",
+        "licence": "MIT",
+        "method": "download",
+        "url": "https://github.com/1337crisis/svart/releases/download/"
+        "v6.0.0/svart6-x86_64-linux-v3",
+        "sha256": "e6cdf6af0167545e0f65bd6695d2c06397eee2e4564783bf3761ddf79ffda684",
+        "archive": "none",
+        "binary": "svart6-x86_64-linux-v3",
+        "hash": True,
+        "threads": True,
+        "limit": None,
+        "notes": "New in Ladder Baseline 4. A Rust engine whose network is compiled in, "
+        "so nothing goes beside it. Its v3 (x86-64-v3) files are used for both builds; "
+        "the v4 files need AVX-512. The Linux v1, v2, v3 and v4 files of the release "
+        "are byte for byte the same program (llvm-objdump finds AVX2 code and no "
+        "AVX-512 in it). Hash and Threads only: its move overhead is fixed at 5 ms, "
+        "and its source subtracts it from the clock without a check, so under 5 ms "
+        "left the time wraps around (a loss on time). GitHub publishes no digest; "
+        "these are what it served on 2026-12-05.",
+    },
+    {
+        "name": "Mantissa 3.7.2",
+        "windows": {
+            "method": "download",
+            "url": "https://github.com/jtheardw/mantissa/releases/download/"
+            "v3.7.2/mantissa-3.7.2-windows-avx2.exe",
+            "sha256": "bd6a2c7acb1a71919c91247325c864b8a757b49893b1890b22acac3c8d4c7463",
+            "archive": "none",
+            "binary": "mantissa-3.7.2-windows-avx2.exe",
+        },
+        "version": "v3.7.2",
+        "source": "https://github.com/jtheardw/mantissa",
+        "licence": "GPL-3.0",
+        "method": "download",
+        "url": "https://github.com/jtheardw/mantissa/releases/download/"
+        "v3.7.2/mantissa-3.7.2-linux-avx2",
+        "sha256": "d6a7bbe2c362533a700bb72bdbcc90ed441a906145f893c86a831f0311b189fb",
+        "archive": "none",
+        "binary": "mantissa-3.7.2-linux-avx2",
+        "hash": True,
+        "threads": True,
+        "limit": None,
+        "options": [("Move Overhead", 30)],
+        "notes": "New in Ladder Baseline 4. A Rust engine whose network is compiled in as "
+        "static arrays, so nothing goes beside it. Its avx2 files are used for both "
+        "builds. No book or tablebase option (its Syzygy code is commented out). Its "
+        "source looks the increment up under the wtime and btime keys, so it never "
+        "reads winc or binc and plays as if there were no increment: it spends less "
+        "time than it could, which is safe. GitHub publishes no digest; these are what "
+        "it served on 2026-12-05.",
+    },
+    {
+        "name": "Carp 3.0.1",
+        "windows": {
+            "method": "download",
+            "url": "https://github.com/dede1751/carp/releases/download/"
+            "v3.0.1/carp-v3.0.1-win-x86_64-V3.exe",
+            "sha256": "cf1d3426ad785cf34e8536d3051222fe1c1d2429459674b18b9e39f60d6bc8b9",
+            "archive": "none",
+            "binary": "carp-v3.0.1-win-x86_64-V3.exe",
+        },
+        "version": "v3.0.1",
+        "source": "https://github.com/dede1751/carp",
+        "licence": "GPL-3.0",
+        "method": "download",
+        "url": "https://github.com/dede1751/carp/releases/download/"
+        "v3.0.1/carp-v3.0.1-linux-x86_64-V3",
+        "sha256": "5060bda0458dd63ebdd38ee12eb411a37c2863c4193876982be2ce07cd6b0038",
+        "archive": "none",
+        "binary": "carp-v3.0.1-linux-x86_64-V3",
+        "hash": True,
+        "threads": True,
+        "limit": None,
+        "notes": "New in Ladder Baseline 4. A Rust engine whose network is compiled in, "
+        "so nothing goes beside it. Its V3 (x86-64-v3) files are used for both builds; "
+        "the V4 files need AVX-512. The Linux program is statically linked: its only "
+        "AVX-512 code is glibc's memmove and memset, which glibc picks at run time and "
+        "only on a processor with AVX-512. The release files have no Syzygy support, "
+        "so no tablebase option. Hash and Threads only: its move overhead is fixed at "
+        "50 ms, and with under about 90 ms left it plays its first generated move "
+        "without searching. Both digests are the ones in the release's own "
+        "checksums.txt, and matched the files on 2026-12-05.",
+    },
+    {
+        "name": "Black Marlin 9.0",
+        "windows": {
+            "method": "download",
+            "url": "https://github.com/jnlt3/blackmarlin/releases/download/"
+            "9.0/blackmarlin-windows-x86-64-v3.exe",
+            "sha256": "9fbc60c2b73fd68ca28fd357a3145c79844cd88fa0430918466147961a756748",
+            "archive": "none",
+            "binary": "blackmarlin-windows-x86-64-v3.exe",
+        },
+        "version": "9.0",
+        "source": "https://github.com/jnlt3/blackmarlin",
+        "licence": "GPL-3.0",
+        "method": "download",
+        "url": "https://github.com/jnlt3/blackmarlin/releases/download/"
+        "9.0/blackmarlin-linux-x86-64-v3",
+        "sha256": "980bd51860fc1cc61fd2216d5ca25fbcef1b5488bde1bce379d022b38b750642",
+        "archive": "none",
+        "binary": "blackmarlin-linux-x86-64-v3",
+        "hash": True,
+        "threads": True,
+        "limit": None,
+        "notes": "New in Ladder Baseline 4. A Rust engine whose network (about 29 MB) is "
+        "compiled in, so nothing goes beside it. Its x86-64-v3 files are used for both "
+        "builds; the v4 files need AVX-512. Hash and Threads (Lazy SMP), and "
+        "UCI_ShowWDL and UCI_Chess960 at their defaults; no move-overhead, book or "
+        "tablebase option. GitHub publishes no digest; these are what it served on "
+        "2026-12-05.",
+    },
+    {
+        "name": "Koivisto 9.0",
+        "windows": {
+            "method": "download",
+            "url": "https://github.com/Luecx/Koivisto/releases/download/"
+            "v9.0/Koivisto_9.0-windows-avx2-pgo.exe",
+            "sha256": "9fcea126ed7dc882718bd22804d6c1227377009cd24fb983a1694a6d625e443e",
+            "archive": "none",
+            "binary": "Koivisto_9.0-windows-avx2-pgo.exe",
+        },
+        "version": "v9.0",
+        "source": "https://github.com/Luecx/Koivisto",
+        "licence": "GPL-3.0-or-later",
+        "method": "download",
+        "url": "https://github.com/Luecx/Koivisto/releases/download/"
+        "v9.0/Koivisto_9.0-linux-avx2-pgo",
+        "sha256": "1c28f937c0dae37e7f3834f8d0ce318d77da33bf2d392b23597c4b4b67e99b36",
+        "archive": "none",
+        "binary": "Koivisto_9.0-linux-avx2-pgo",
+        "hash": True,
+        "threads": True,
+        "limit": None,
+        "options": [("OwnBook", False), ("MoveOverhead", 30)],
+        "notes": "New in Ladder Baseline 4. A C++ engine whose network is compiled in, so "
+        "nothing goes beside it. Its avx2-pgo files are used for both builds; its "
+        "release notes say PEXT and AVX-512 builds come from a third party, which the "
+        "installer does not use. The Linux program is statically linked: its only "
+        "AVX-512 code is glibc's memmove and memset, which glibc picks at run time and "
+        "only on a processor with AVX-512. Its Polyglot book (OwnBook, off by default) "
+        "is set off, as for every engine; SyzygyPath stays empty. The licence file is "
+        "the GPL v3 text and its source headers say 'or (at your option) any later "
+        "version'. GitHub publishes no digest; these are what it served on 2026-12-05.",
+    },
     # Engines with a Windows program only; NOT_INSTALLABLE["linux"] says why.
     {
         "name": "Ethereal 12.75",
@@ -931,29 +1171,6 @@ ENGINES = [
         "the default of its NN_FILE option and sits beside it. No digest is published; "
         "this one is what orionchess.com served on 2026-11-21.",
     },
-    {
-        "name": "Nostradamus 0.4",
-        "linux": None,
-        "windows": {
-            "method": "download",
-            "url": "https://github.com/david-carteau/nostradamus/releases/download/"
-            "v0.4/nostradamus-v0.4.exe",
-            "sha256": "485d3b606ad8784e6435b08f32e9a1f789562c7abc6064ce807868e64d1cb5e2",
-            "archive": "none",
-            "binary": "nostradamus-v0.4.exe",
-        },
-        "version": "v0.4",
-        "source": "https://github.com/david-carteau/nostradamus",
-        "licence": "MIT",
-        "hash": False,
-        "threads": False,
-        "limit": None,
-        "notes": "A Python program with a small PyTorch model, packed by PyInstaller into "
-        "one Windows file (about 156 MB) with its model inside; the digest is the one "
-        "GitHub publishes, and the file is the one of Ladder Baseline 2. It offers a Hash "
-        "option fixed at 0 and nothing else to set, and reports no score, depth or time. "
-        "Its first start unpacks itself and can be slow.",
-    },
 ]
 
 # Engines of the baseline that the installer cannot provide, per system, and why.
@@ -965,12 +1182,6 @@ NOT_INSTALLABLE = {"linux": {
     "alignment and allocates it with calloc, which does not provide that, so the engine "
     "crashes at the first `go` (seen with gcc 15.2 on 2026-11-21 at every optimisation "
     "level). Building it would mean patching the engine, which the installer does not do.",
-    "Nostradamus 0.4": "Not a compiled program: a Python program with a PyTorch model "
-    "(github.com/david-carteau/nostradamus, MIT). Its only release file is a Windows "
-    "executable, and the model's weights are not in the repository but in a zip on the "
-    "author's site that no page there links to and no digest covers. Installing it would "
-    "need a Python environment with PyTorch, which the installer does not set up (the "
-    "maintainer's decision, 2026-11-21).",
 }, "windows": {}}
 
 # Engines added for Ladder Baseline 3, beside Ladder Baseline 2's: real
@@ -985,14 +1196,51 @@ NEW_IN_BASELINE_3 = [
     "Velvet 1.0.0", "Inanis 1.0.1", "Tantabus 1.0.2", "Tantabus 2.0.0",
 ]
 
-# Names of Ladder Baseline 2 that the installer no longer provides, and why.
-# They stay in the baseline's record; they are left out of the ladder from
-# Ladder Baseline 3 on.
+# Why the low limited rungs left the ladder for Ladder Baseline 4.
+_LOW_RUNGS = ("Ladder Baseline 4 keeps only the controlled low rungs, Stockfish 19-1320 and "
+              "-1500 and Rodent IV-1600 and -2000 (the maintainer's decision, 2026-12-05; "
+              "docs/proposals/baseline-4.md). ")
+
+# Engines added for Ladder Baseline 4 (the maintainer, 2026-12-05;
+# docs/proposals/baseline-4.md): full-strength rungs near and above
+# Vyvrael 0.4.0, where Ladder Baseline 3 was thin. CCRL Blitz rates them
+# from about 3090 to 3630 (read on 2026-12-05; CCRL's ratings, not this
+# ladder's scale). They are not in Baseline 3's record.
+NEW_IN_BASELINE_4 = [
+    "Inanis 1.6.0", "Wahoo 4.0.0", "Pounce 3.0.0", "Simbelmyne 1.10.0", "Svart 6",
+    "Mantissa 3.7.2", "Carp 3.0.1", "Black Marlin 9.0", "Koivisto 9.0",
+]
+
+# Names of the baselines that the installer no longer provides, and why. They
+# stay in their baselines' records: Arasan 26.1-1800 is left out from Ladder
+# Baseline 3 on, the others from Ladder Baseline 4 on.
 RETIRED = {
     "Arasan 26.1-1800": "Too weak to tell Vyvrael builds apart: 13.5 points of 116 in Ladder "
     "Baseline 2, and not an opponent in the UCI_Elo calibration, unlike CT800 1.46-1200 "
-    "and Arasan 26.1-1500, which are kept as its lowest rungs (the maintainer's decision, "
-    "2026-11-22).",
+    "and Arasan 26.1-1500, which were kept as its lowest rungs until Ladder Baseline 4 (the "
+    "maintainer's decision, 2026-11-22).",
+    "Arasan 26.1-1500": _LOW_RUNGS + "It fell 152 points in 0.4.0's calibration run and 280 in "
+    "0.3.0's when the calibration games were added to the round robin's, so four games a "
+    "pairing could not place it.",
+    "CT800 1.46-1200": _LOW_RUNGS + "It fell 321 points in 0.4.0's calibration run and 357 in "
+    "0.3.0's when the calibration games were added to the round robin's, so four games a "
+    "pairing could not place it.",
+    "CT800 1.46-1500": _LOW_RUNGS + "It fell 248 points in 0.4.0's calibration run and 212 in "
+    "0.3.0's when the calibration games were added to the round robin's, so four games a "
+    "pairing could not place it.",
+    "CT800 1.46-1800": _LOW_RUNGS + "It rated below CT800 1.46-1500 in Ladder Baseline 3 and in "
+    "0.4.0's games (-2527 against -2469), so its label says nothing about its strength.",
+    "Rustic Alpha 1.5": "Left out of Ladder Baseline 4 as a duplicate rung: it rated within 6 "
+    "points of Blunder 4.0.0 in 0.4.0's games (-1829 against -1834) and was not an opponent "
+    "in the UCI_Elo calibration (the maintainer's decision, 2026-12-05; "
+    "docs/proposals/baseline-4.md).",
+    "Rustic Alpha 2.4": "Left out of Ladder Baseline 4 as a duplicate rung: it rated within 27 "
+    "points of Rustic Alpha 3.0.6 in 0.4.0's games (-1774 against -1748) and was not an "
+    "opponent in the UCI_Elo calibration (the maintainer's decision, 2026-12-05; "
+    "docs/proposals/baseline-4.md).",
+    "Nostradamus 0.4": _LOW_RUNGS + "It is a Python program that runs on Windows only, reports "
+    "no score or depth, and fell 143 points in 0.4.0's calibration run and 221 in 0.3.0's "
+    "when the calibration games were added to the round robin's.",
 }
 
 # What every engine of the ladder is given, as in the baselines. Each pin's

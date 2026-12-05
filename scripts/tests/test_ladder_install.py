@@ -496,19 +496,21 @@ class LadderInstallTest(unittest.TestCase):
         for engine in ladder_engines.pins("linux"):
             entries.extend(ladder_install.engine_entries(ctx, engine))
         self.assertEqual([entry["name"] for entry in entries], ladder_engines.ladder_names())
-        self.assertEqual(len(entries), 37)
+        self.assertEqual(len(entries), 40)
         by_name = {entry["name"]: {o["name"]: o["value"] for o in entry["options"]}
                    for entry in entries}
         self.assertEqual(by_name["Stockfish 19-1320"],
                          {"Hash": 64, "Threads": 1, "Move Overhead": 30,
                           "UCI_LimitStrength": True, "UCI_Elo": 1320})
-        self.assertEqual(by_name["Arasan 26.1-1500"]["UCI_Elo"], 1500)
-        self.assertNotIn("Arasan 26.1-1800", by_name)  # retired
+        for retired in ("Arasan 26.1-1800", "Arasan 26.1-1500", "CT800 1.46-1200",
+                        "CT800 1.46-1500", "CT800 1.46-1800", "Rustic Alpha 1.5",
+                        "Rustic Alpha 2.4", "Nostradamus 0.4"):
+            self.assertNotIn(retired, by_name)
         self.assertEqual(by_name["Rodent IV-1600"]["UCI_Elo"], 1600)
         # Rodent IV limits itself unless told not to.
         self.assertIs(by_name["Rodent IV"]["UCI_LimitStrength"], False)
         self.assertNotIn("UCI_Elo", by_name["Rodent IV"])
-        self.assertEqual(by_name["Rustic Alpha 1.5"], {})
+        self.assertEqual(by_name["Rustic Alpha 3.0.6"], {"Hash": 64})
         self.assertEqual(by_name["Vice 1.1"], {"Hash": 64, "Book": False})
         # Engines new in Ladder Baseline 3, with the same settings.
         self.assertEqual(by_name["Blunder 4.0.0"], {})
@@ -521,9 +523,23 @@ class LadderInstallTest(unittest.TestCase):
         self.assertEqual(by_name["Inanis 1.0.1"],
                          {"Hash": 64, "Threads": 1, "Move Overhead": 30})
         self.assertEqual(by_name["Viridithas 20"], {"Hash": 64, "Threads": 1})
+        # Engines new in Ladder Baseline 4, with the same settings.
+        self.assertEqual(by_name["Inanis 1.6.0"],
+                         {"Hash": 64, "Threads": 1, "Move Overhead": 30})
+        self.assertEqual(by_name["Wahoo 4.0.0"], {"Hash": 64, "Threads": 1, "Overhead": 30})
+        self.assertEqual(by_name["Pounce 3.0.0"], {"Hash": 64, "Threads": 1})
+        self.assertEqual(by_name["Simbelmyne 1.10.0"], {"Hash": 64, "Threads": 1})
+        self.assertEqual(by_name["Svart 6"], {"Hash": 64, "Threads": 1})
+        self.assertEqual(by_name["Mantissa 3.7.2"],
+                         {"Hash": 64, "Threads": 1, "Move Overhead": 30})
+        self.assertEqual(by_name["Carp 3.0.1"], {"Hash": 64, "Threads": 1})
+        self.assertEqual(by_name["Black Marlin 9.0"], {"Hash": 64, "Threads": 1})
+        self.assertEqual(by_name["Koivisto 9.0"],
+                         {"Hash": 64, "Threads": 1, "OwnBook": False, "MoveOverhead": 30})
         # Ladder Baseline 2's settings under each engine's own option names:
         # books off and 30 ms of move overhead.
-        self.assertEqual(by_name["Arasan 26.1-1500"]["OwnBook"], False)
+        self.assertEqual(by_name["Arasan 26.1"]["OwnBook"], False)
+        self.assertIs(by_name["Arasan 26.1"]["UCI_LimitStrength"], False)
         self.assertEqual(by_name["Arasan 26.1"]["Move overhead"], 30)
         self.assertEqual(by_name["Reckless 0.9.0"]["MoveOverhead"], 30)
         self.assertEqual(by_name["Stash 37.0"]["MoveOverhead"], 30)
@@ -536,8 +552,6 @@ class LadderInstallTest(unittest.TestCase):
         ct800 = {"Hash": 64, "OwnBook": False, "Keep Hash Tables": False,
                  "Move Overhead [ms]": 30}
         self.assertEqual(by_name["CT800 1.46"], dict(ct800, UCI_LimitStrength=False))
-        self.assertEqual(by_name["CT800 1.46-1200"],
-                         dict(ct800, UCI_LimitStrength=True, UCI_Elo=1200))
 
     def test_a_dry_run_writes_no_engine_list(self):
         ctx = self.ctx(dry_run=True)

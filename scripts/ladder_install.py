@@ -183,7 +183,7 @@ def install_engine(ctx, engine: dict, fetched: dict) -> dict | None:
     """Installs one engine and returns what to record, or None in a dry run.
 
     `fetched` maps an address to the file already downloaded in this run:
-    the three Rustic Alpha versions share one archive.
+    engines that name the same address share one download.
     """
     name = engine["name"]
     dest = engine_dir(ctx, engine)

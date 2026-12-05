@@ -45,12 +45,18 @@ class LadderEnginesTest(unittest.TestCase):
         new = list(ladder_engines.NEW_IN_BASELINE_3)
         # Every name of the baseline is either provided, listed as left out
         # with a reason or retired with a reason; besides them only the
-        # engines new in Ladder Baseline 3 are provided: no invented engines.
-        self.assertEqual(sorted(provided + left_out + retired), sorted(baseline + new))
+        # engines new in Ladder Baselines 3 and 4 are provided: no invented engines.
+        new4 = list(ladder_engines.NEW_IN_BASELINE_4)
+        self.assertEqual(sorted(provided + left_out + retired),
+                         sorted(baseline + new + new4))
         self.assertEqual(len(new), 11)
+        self.assertEqual(len(new4), 9)
         self.assertFalse(set(new) & set(baseline))
-        self.assertEqual(left_out, ["Orion 1.1", "Ethereal 12.75", "Nostradamus 0.4"])
-        self.assertEqual(retired, ["Arasan 26.1-1800"])
+        self.assertFalse(set(new4) & set(baseline + new))
+        self.assertEqual(left_out, ["Orion 1.1", "Ethereal 12.75"])
+        self.assertEqual(retired, ["Arasan 26.1-1800", "Arasan 26.1-1500", "CT800 1.46-1200",
+                                   "CT800 1.46-1500", "CT800 1.46-1800", "Rustic Alpha 1.5",
+                                   "Rustic Alpha 2.4", "Nostradamus 0.4"])
         for reason in [*ladder_engines.NOT_INSTALLABLE["linux"].values(),
                        *ladder_engines.RETIRED.values()]:
             self.assertGreater(len(reason), 40)
@@ -62,9 +68,10 @@ class LadderEnginesTest(unittest.TestCase):
         provided = ladder_engines.ladder_names("windows")
         self.assertEqual(len(set(provided)), len(provided), "a name is given twice")
         self.assertEqual(sorted(provided + list(ladder_engines.RETIRED)),
-                         sorted(baseline_names() + ladder_engines.NEW_IN_BASELINE_3))
+                         sorted(baseline_names() + ladder_engines.NEW_IN_BASELINE_3
+                                + ladder_engines.NEW_IN_BASELINE_4))
         self.assertEqual(ladder_engines.NOT_INSTALLABLE["windows"], {})
-        self.assertEqual(len(ladder_engines.pins("windows")), 28)
+        self.assertEqual(len(ladder_engines.pins("windows")), 34)
         # Windows takes official programs only; nothing is built there.
         for engine in ladder_engines.pins("windows"):
             self.assertEqual(engine["method"], "download", engine["name"])
@@ -82,17 +89,18 @@ class LadderEnginesTest(unittest.TestCase):
 
     def test_the_limited_entries_are_variants_not_binaries(self):
         binaries = [engine["name"] for engine in ladder_engines.pins("linux")]
-        self.assertEqual(len(binaries), 25)
+        self.assertEqual(len(binaries), 32)
         for name in binaries:
             self.assertIsNone(re.search(r"-\d{4}$", name), name)
         variants = {
             engine["name"]: engine.get("variants", []) for engine in ladder_engines.pins("linux")
         }
         self.assertEqual(variants["Stockfish 19"], [1320, 1500, 1800, 2000, 2200, 2400])
-        self.assertEqual(variants["Arasan 26.1"], [1500])
         self.assertEqual(variants["Rodent IV"], [1600, 2000])
-        self.assertEqual(variants["CT800 1.46"], [1200, 1500, 1800])
-        self.assertEqual(sum(len(elos) for elos in variants.values()), 12)
+        # Retired for Ladder Baseline 4: these two play at full strength only.
+        self.assertEqual(variants["Arasan 26.1"], [])
+        self.assertEqual(variants["CT800 1.46"], [])
+        self.assertEqual(sum(len(elos) for elos in variants.values()), 8)
 
     def test_a_variant_needs_an_engine_that_can_be_limited_that_far(self):
         for engine in all_pins():
@@ -189,11 +197,25 @@ class LadderEnginesTest(unittest.TestCase):
         linux_avx2 = {p["name"]: p for p in ladder_engines.pins("linux", "avx2")}
         linux_pext = {p["name"]: p for p in ladder_engines.pins("linux", "pext")}
         changed = sorted(n for n in linux_avx2 if linux_avx2[n] != linux_pext[n])
-        self.assertEqual(changed, ["Arasan 26.1", "Inanis 1.0.1", "Stash 37.0", "Weiss 2.0"])
+        self.assertEqual(changed, ["Arasan 26.1", "Inanis 1.0.1", "Inanis 1.6.0", "Stash 37.0",
+                                   "Weiss 2.0"])
         self.assertEqual(linux_pext["Arasan 26.1"]["binary"], "arasanx-64-avx2-bmi2")
         self.assertIn("-DUSE_PEXT", " ".join(linux_pext["Weiss 2.0"]["build"]["command"]))
         self.assertTrue(linux_pext["Stash 37.0"]["binary"].endswith("-bmi2"))
         self.assertTrue(linux_pext["Inanis 1.0.1"]["url"].endswith("_popcnt_bmi2.zip"))
+        self.assertTrue(linux_pext["Inanis 1.6.0"]["url"].endswith("_popcnt_bmi2.zip"))
+        # On Windows Ethereal has a PEXT file too.
+        win_avx2 = {p["name"]: p for p in ladder_engines.pins("windows", "avx2")}
+        win_pext = {p["name"]: p for p in ladder_engines.pins("windows", "pext")}
+        changed = sorted(n for n in win_avx2 if win_avx2[n] != win_pext[n])
+        self.assertEqual(changed, ["Arasan 26.1", "Ethereal 12.75", "Inanis 1.0.1",
+                                   "Inanis 1.6.0", "Stash 37.0", "Weiss 2.0"])
+        self.assertEqual(win_pext["Arasan 26.1"]["binary"], "arasanx-64-avx2-bmi2.exe")
+        self.assertIn("-pext-", win_pext["Ethereal 12.75"]["binary"])
+        self.assertTrue(win_pext["Inanis 1.0.1"]["url"].endswith("_popcnt_bmi2.zip"))
+        self.assertTrue(win_pext["Inanis 1.6.0"]["url"].endswith("_popcnt_bmi2.zip"))
+        self.assertTrue(win_pext["Stash 37.0"]["binary"].endswith("-bmi2.exe"))
+        self.assertEqual(win_pext["Weiss 2.0"]["binary"], "weiss-pext.exe")
 
     def test_a_pin_is_resolved_per_system_and_build(self):
         engine = {

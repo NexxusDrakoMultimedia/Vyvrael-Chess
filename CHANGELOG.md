@@ -8,6 +8,31 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ## [Unreleased]
 
+### Added
+
+- **Opponents for Ladder Baseline 4 in the engine installer:**
+  Inanis 1.6.0, Wahoo 4.0.0, Pounce 3.0.0, Simbelmyne 1.10.0, Svart 6,
+  Mantissa 3.7.2, Carp 3.0.1, Black Marlin 9.0 and Koivisto 9.0.
+  Full-strength engines near and above Vyvræl 0.4.0, where Ladder
+  Baseline 3 was thin (CCRL Blitz rates them from about 3090 to 3630,
+  CCRL's ratings and not this ladder's scale). Official Linux and
+  Windows downloads, pinned by SHA-256.
+
+### Changed
+
+- **The ladder installer no longer provides the low limited rungs:**
+  Arasan 26.1-1500, CT800 1.46-1200, -1500 and -1800, and Nostradamus
+  0.4 are retired for Ladder Baseline 4. Four of them fell 143 to 447
+  points whenever `UCI_Elo`'s calibration games were added (0.2.0's,
+  0.3.0's and 0.4.0's runs), so four games a pairing could not place
+  them, and CT800 1.46-1800 rated below CT800 1.46-1500. The controlled low rungs stay: Stockfish
+  19-1320 and -1500 and Rodent IV-1600 and -2000. Arasan 26.1 and CT800
+  1.46 stay at full strength. The names stay in their baselines' records;
+  `--only "<name>"` says why.
+- **Rustic Alpha 1.5 and 2.4 leave the ladder installer** as duplicate
+  rungs: each rated within 30 points of a neighbour in 0.4.0's games and
+  neither is a `UCI_Elo` calibration opponent. Rustic Alpha 3.0.6 stays.
+
 ## [0.4.0] - 2026-12-05
 
 A neural evaluation. The engine now evaluates positions with a small
