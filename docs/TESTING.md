@@ -864,7 +864,9 @@ On Windows the commands are the same with `python` for `python3`.
 and not a calibration opponent), and eleven engines new in Ladder Baseline
 3 (Blunder 4.0.0, 5.0.0, 7.1.0 and 7.6.0, MinimalChess 0.4.1, 0.5 and 0.6,
 Velvet 1.0.0, Inanis 1.0.1, Tantabus 1.0.2 and 2.0.0; official downloads,
-added on 2026-11-22), under
+added on 2026-11-22), less seven names retired for Ladder Baseline 4 on
+2026-12-05 (Arasan 26.1-1500, CT800 1.46-1200, -1500 and -1800,
+Nostradamus 0.4, and Rustic Alpha 1.5 and 2.4; see below), under
 `<prefix>/engines`, each in a directory of its own, outside the repository.
 **Vyvræl itself is not part of the installer**: build it with
 `cargo build --release` and keep released builds somewhere of your own.
