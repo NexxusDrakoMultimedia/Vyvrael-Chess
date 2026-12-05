@@ -496,7 +496,7 @@ class LadderInstallTest(unittest.TestCase):
         for engine in ladder_engines.pins("linux"):
             entries.extend(ladder_install.engine_entries(ctx, engine))
         self.assertEqual([entry["name"] for entry in entries], ladder_engines.ladder_names())
-        self.assertEqual(len(entries), 35)
+        self.assertEqual(len(entries), 36)
         by_name = {entry["name"]: {o["name"]: o["value"] for o in entry["options"]}
                    for entry in entries}
         self.assertEqual(by_name["Stockfish 19-1320"],
@@ -529,6 +529,7 @@ class LadderInstallTest(unittest.TestCase):
         self.assertEqual(by_name["Wahoo 4.0.0"], {"Hash": 64, "Threads": 1, "Overhead": 30})
         self.assertEqual(by_name["Pounce 3.0.0"], {"Hash": 64, "Threads": 1})
         self.assertEqual(by_name["Simbelmyne 1.10.0"], {"Hash": 64, "Threads": 1})
+        self.assertEqual(by_name["Svart 6"], {"Hash": 64, "Threads": 1})
         # Ladder Baseline 2's settings under each engine's own option names:
         # books off and 30 ms of move overhead.
         self.assertEqual(by_name["Arasan 26.1"]["OwnBook"], False)

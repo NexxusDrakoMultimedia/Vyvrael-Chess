@@ -961,6 +961,37 @@ ENGINES = [
         "Both digests are the ones in the release's own checksums.txt, and matched the "
         "files on 2026-12-05.",
     },
+    {
+        "name": "Svart 6",
+        "windows": {
+            "method": "download",
+            "url": "https://github.com/1337crisis/svart/releases/download/"
+            "v6.0.0/svart6-x86_64-win-v3.exe",
+            "sha256": "f97d898671e27af36c94115f8ad216389bbee9b345cf25cd00ad16869e4ef7b9",
+            "archive": "none",
+            "binary": "svart6-x86_64-win-v3.exe",
+        },
+        "version": "v6.0.0",
+        "source": "https://github.com/1337crisis/svart",
+        "licence": "MIT",
+        "method": "download",
+        "url": "https://github.com/1337crisis/svart/releases/download/"
+        "v6.0.0/svart6-x86_64-linux-v3",
+        "sha256": "e6cdf6af0167545e0f65bd6695d2c06397eee2e4564783bf3761ddf79ffda684",
+        "archive": "none",
+        "binary": "svart6-x86_64-linux-v3",
+        "hash": True,
+        "threads": True,
+        "limit": None,
+        "notes": "New in Ladder Baseline 4. A Rust engine whose network is compiled in, "
+        "so nothing goes beside it. Its v3 (x86-64-v3) files are used for both builds; "
+        "the v4 files need AVX-512. The Linux v1, v2, v3 and v4 files of the release "
+        "are byte for byte the same program (llvm-objdump finds AVX2 code and no "
+        "AVX-512 in it). Hash and Threads only: its move overhead is fixed at 5 ms, "
+        "and its source subtracts it from the clock without a check, so under 5 ms "
+        "left the time wraps around (a loss on time). GitHub publishes no digest; "
+        "these are what it served on 2026-12-05.",
+    },
     # Engines with a Windows program only; NOT_INSTALLABLE["linux"] says why.
     {
         "name": "Ethereal 12.75",
@@ -1051,7 +1082,7 @@ _LOW_RUNGS = ("Ladder Baseline 4 keeps only the controlled low rungs, Stockfish 
 # from about 3090 to 3630 (read on 2026-12-05; CCRL's ratings, not this
 # ladder's scale). They are not in Baseline 3's record.
 NEW_IN_BASELINE_4 = [
-    "Inanis 1.6.0", "Wahoo 4.0.0", "Pounce 3.0.0", "Simbelmyne 1.10.0",
+    "Inanis 1.6.0", "Wahoo 4.0.0", "Pounce 3.0.0", "Simbelmyne 1.10.0", "Svart 6",
 ]
 
 # Names of the baselines that the installer no longer provides, and why. They
