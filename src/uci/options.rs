@@ -57,9 +57,9 @@ pub struct Options {
     /// `UCI_LimitStrength`: whether to play below full strength.
     pub limit_strength: bool,
     /// `UCI_Elo`: the rating to play at when `UCI_LimitStrength` is on.
-    /// On the scale of the reference ladder, calibrated provisionally and
-    /// with the hand-crafted evaluation only: see
-    /// `search::Weakening::for_elo`.
+    /// On the scale of the reference ladder, calibrated provisionally with
+    /// the network on (`UseNNUE`, the default); with it off a rating plays
+    /// below itself: see `search::Weakening::for_elo`.
     pub elo: u32,
     /// `Move Overhead`: milliseconds set aside for delays the engine cannot
     /// measure (GUI, network, operating system): taken off a `movetime`, and
