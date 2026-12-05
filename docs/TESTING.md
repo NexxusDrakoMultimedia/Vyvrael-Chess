@@ -1406,9 +1406,10 @@ games, Elo 549.7 +/- 257.1, LLR 2.96 (-2.94, 2.94): H1 accepted. Run
 [`testing/sprt-history.md`](testing/sprt-history.md), where the row is
 dated 2026-12-04 because the recorder takes the run's start in UTC. The
 Elo figure is a rough estimate with its margin, not the size of the
-gain, and 74 games against one opponent are not a rating: the engine
-with the network has not been measured on the ladder, and the figures
-measured for 0.3.0 apply to 0.3.0 only. With that result the net was
+gain, and 74 games against one opponent are not a rating: at that point
+the engine with the network had not been measured on the ladder (it was
+for 0.4.0, see [testing/results-0.4.0.md](testing/results-0.4.0.md)),
+and the figures measured for 0.3.0 apply to 0.3.0 only. With that result the net was
 compiled into the engine and `UseNNUE` went on by default (see "What
 every match uses, and why" for what that means for a match). GPU
 training is not bit-for-bit reproducible, so the net is identified by
