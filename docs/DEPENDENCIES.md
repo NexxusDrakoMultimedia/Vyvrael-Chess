@@ -166,7 +166,8 @@ not pinned by this project.
 
 The engines of the reference ladder, Ladder Baseline 3 (Ladder Baseline
 2's less Arasan 26.1-1800, and the eleven added for Baseline 3), less the
-names retired for Ladder Baseline 4 (listed below the Linux table), as
+names retired for Ladder Baseline 4 (listed below the Linux table), and
+the engines added for Baseline 4 (the last rows of each table), as
 `scripts/install_tools.py --engines` installs them on Linux and on Windows
 (the Windows table follows the Linux one). They are separate programs, run
 only as opponents in matches:
@@ -174,8 +175,9 @@ none is linked into Vyvræl, vendored or redistributed by this project. The
 full pins (addresses, complete SHA-256 digests, build commands and notes)
 are in `scripts/ladder_engines.py`, which is the place to change them.
 Sources and licences were read on each project's own page or repository on
-2026-11-21, and for the eleven engines new in Ladder Baseline 3 (the last
-rows of each table) on 2026-11-22. The limited entries of the ladder (for example "Stockfish
+2026-11-21, for the eleven engines new in Ladder Baseline 3 on
+2026-11-22, and for the engines new in Ladder Baseline 4 (the last rows
+of each table) on 2026-12-05. The limited entries of the ladder (for example "Stockfish
 19-1500") are the same binary with `UCI_LimitStrength` on.
 
 | Engine | Version | Licence | How | Source | SHA-256 of the download |
@@ -203,6 +205,7 @@ rows of each table) on 2026-11-22. The limited entries of the ladder (for exampl
 | Inanis 1.0.1 | v1.0.1 | GPL-3.0 | official binary (zip; popcnt, popcnt_bmi2 for `pext`) | <https://github.com/Tearth/Inanis> | `e29d2e0ffad2dad4...` (`pext`: `397b2c76f5774b11...`) |
 | Tantabus 1.0.2 | v1.0.2 | MPL-2.0 | official binary (x86-64-v3) | <https://github.com/analog-hors/tantabus> | `01ba05307ea56175...` |
 | Tantabus 2.0.0 | v2.0.0 | MPL-2.0 | official binary (x86-64-v3) | <https://github.com/analog-hors/tantabus> | `3ef81dfde621b47f...` |
+| Inanis 1.6.0 | v1.6.0 | GPL-3.0 | official binary (zip; popcnt, popcnt_bmi2 for `pext`) | <https://github.com/Tearth/Inanis> | `153c1494673eb8d1...` (`pext`: `8f65b7e388c222ee...`) |
 
 Licences are as each repository's licence file states them. Arasan's is the
 MIT licence with further terms for its GUI, which is not used here. All of
@@ -264,6 +267,7 @@ the day it was downloaded.
 | Inanis 1.0.1 | `inanis.exe` in the popcnt zip; in the popcnt_bmi2 zip | GPL-3.0 | GitHub release v1.0.1 | `3be5b6cecebb64df...`; `4e3ed4dafd1c39a6...` |
 | Tantabus 1.0.2 | `tantabus-windows-2019-x86-64-v3.exe` | MPL-2.0 | GitHub release v1.0.2 | `5da552a4459e52e0...` |
 | Tantabus 2.0.0 | `tantabus-windows-2019-x86-64-v3.exe` | MPL-2.0 | GitHub release v2.0.0 | `8c343ed1797c923b...` |
+| Inanis 1.6.0 | `inanis.exe` in the popcnt zip; in the popcnt_bmi2 zip | GPL-3.0 | GitHub release v1.6.0 | `175b4ace28ba9a38...`; `49263d0e678def89...` |
 
 Fruit 2.1 has no official Windows download (the author's site is gone);
 its file is taken from `github.com/Warpten/Fruit-2.1` at a fixed commit, as
@@ -292,6 +296,16 @@ Velvet and Tantabus of Ladder Baseline 3; Blunder 7.6.0's `UseBook` is set
 off. Of the new engines only Inanis and Tantabus 2.0.0 have a Threads
 option (Tantabus's runs from 1 to 1 and does nothing). The book files that
 Arasan, Fruit and Rodent IV ship are still installed beside them, unused.
+
+The engines new in Ladder Baseline 4 get the same settings, under the
+option names read from each project's source at its tag on 2026-12-05
+(none of their programs was run to read them). Each file was downloaded
+once that day, its SHA-256 recorded and its code checked with
+`llvm-objdump` for AVX-512 and PEXT instructions. None of them has a
+strength limit, and each has its network or tables compiled in, so
+nothing goes beside it:
+
+- **Inanis 1.6.0:** `Move Overhead` 30, Threads 1 (it has Lazy SMP); no book; Syzygy off (SyzygyPath empty, the default). Its popcnt zip is the default build and its popcnt_bmi2 zip the `pext` build, which uses BMI2 but no PEXT instruction. Hand-crafted evaluation.
 
 CT800's zip also holds the Windows binary of Ladder Baseline 2, identical by
 SHA-256, but no Linux binary: its readme says to build with

@@ -866,7 +866,9 @@ and not a calibration opponent), and eleven engines new in Ladder Baseline
 Velvet 1.0.0, Inanis 1.0.1, Tantabus 1.0.2 and 2.0.0; official downloads,
 added on 2026-11-22), less seven names retired for Ladder Baseline 4 on
 2026-12-05 (Arasan 26.1-1500, CT800 1.46-1200, -1500 and -1800,
-Nostradamus 0.4, and Rustic Alpha 1.5 and 2.4; see below), under
+Nostradamus 0.4, and Rustic Alpha 1.5 and 2.4; see below), and the
+engines new in Ladder Baseline 4 (Inanis 1.6.0; official downloads, added on
+2026-12-05), under
 `<prefix>/engines`, each in a directory of its own, outside the repository.
 **Vyvræl itself is not part of the installer**: build it with
 `cargo build --release` and keep released builds somewhere of your own.
@@ -875,11 +877,11 @@ Nostradamus 0.4, and Rustic Alpha 1.5 and 2.4; see below), under
   of engines, versions, sources, licences and methods is in
   [DEPENDENCIES.md](DEPENDENCIES.md). An entry such as "Stockfish 19-1500"
   is Stockfish 19 with `UCI_LimitStrength` on.
-  - **Windows: 25 programs for the 33 names**, every one an official
+  - **Windows: 26 programs for the 34 names**, every one an official
     Windows binary (or, for Fruit 2.1, the distribution the maintainer
     chose). For Baseline 2's engines each is the very file of Ladder
     Baseline 2 by SHA-256 in the `pext` build, except Stash (see below). Nothing is compiled on Windows.
-  - **Linux: 23 programs for 31 of the 33 names.** Two are left out:
+  - **Linux: 24 programs for 32 of the 34 names.** Two are left out:
     Orion 1.1, which exists for Windows only, and Ethereal 12.75, whose
     source crashes when built with a current compiler.
   - **Retired for Ladder Baseline 4** (the maintainer, 2026-12-05):
@@ -911,7 +913,7 @@ Nostradamus 0.4, and Rustic Alpha 1.5 and 2.4; see below), under
   IV's 7-Zip archive, which Windows' own `tar` unpacks (Windows 10 or
   later). Rodent IV's site serves plain HTTP only, so that one download is
   over HTTP, which its pin explains; its digest is checked like any other.
-  On Linux 17 engines are official binaries (six of Baseline 2's and the eleven new in Baseline 3). Six are built from source
+  On Linux 18 engines are official binaries (six of Baseline 2's, the eleven new in Baseline 3 and one new in Baseline 4). Six are built from source
   (Princhess, Weiss, Rodent IV, Vice, Fruit, CT800) with the project's own
   build command and need `gcc`,
   `g++` and `make` (`sudo apt install build-essential`); Princhess also

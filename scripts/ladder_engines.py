@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Nexxus Drako Multimedia
 """The opponent engines of the ladder, pinned for Linux and Windows: Ladder
 Baseline 2's, less the names in RETIRED, and the engines new in Ladder
-Baseline 3 (NEW_IN_BASELINE_3).
+Baseline 3 (NEW_IN_BASELINE_3) and Ladder Baseline 4 (NEW_IN_BASELINE_4).
 
 Which engines, versions and names: docs/testing/ladder-Baseline-2.md and, for
 the engines new in Baseline 3, docs/testing/ladder-Baseline-3.md, with their
@@ -11,7 +11,7 @@ one comes from on Linux and how the names of the ladder map to binaries; the
 installer (install_tools.py) acts on it. Vyvræl itself is not in it.
 
 Every source was read on its project's own page or repository on 2026-11-21,
-those new in Baseline 3 on 2026-11-22.
+those new in Baseline 3 on 2026-11-22, those new in Baseline 4 on 2026-12-05.
 Target: x86-64 with AVX2 and BMI2. Nothing here is built for AVX-512 or for
 "the machine it is built on" (-march=native): a build names its architecture.
 
@@ -822,6 +822,53 @@ ENGINES = [
         "difference: it also offers Threads, a spin from 1 to 1 that does nothing, so it is "
         "still single-threaded; the ladder sends 1 as for every engine with the option.",
     },
+    # Engines new in Ladder Baseline 4 (NEW_IN_BASELINE_4).
+    {
+        "name": "Inanis 1.6.0",
+        "windows": {
+            "method": "download",
+            "url": "https://github.com/Tearth/Inanis/releases/download/"
+            "v1.6.0/inanis_1.6.0_windows_64bit_x86-64_popcnt.zip",
+            "sha256": "348661eb4e2d51aa9dc322ae52dee286dc28a56ef0ca16216af2c41a478b5cdc",
+            "archive": "zip",
+            "binary": "inanis.exe",
+            "member_sha256": "175b4ace28ba9a38dc90597f18d320886a5d9c8821b14d90ff9ade323cff916b",
+            "pext": {
+                "url": "https://github.com/Tearth/Inanis/releases/download/"
+                "v1.6.0/inanis_1.6.0_windows_64bit_x86-64_popcnt_bmi2.zip",
+                "sha256": "bb8166ceaf31a76586879ccbc152f4fe7deee92c156b0b1fc6df7dbed60eb342",
+                "member_sha256": "49263d0e678def89c051846e970ab681a0728bd8d8e5fe84c9aa8f81114e0d0e",
+            },
+        },
+        "version": "v1.6.0",
+        "source": "https://github.com/Tearth/Inanis",
+        "licence": "GPL-3.0",
+        "method": "download",
+        "url": "https://github.com/Tearth/Inanis/releases/download/"
+        "v1.6.0/inanis_1.6.0_linux_64bit_x86-64_popcnt.zip",
+        "sha256": "153c1494673eb8d1af33c3341cfb7914f1d94f363466ac527cf2c5dbee4de776",
+        "archive": "zip",
+        "binary": "inanis",
+        "member_sha256": "d0e1154ffd4dd98801822e9e41cbb57a320cad2091ba3d4579f2582a93ed2dcb",
+        "pext": {
+            "url": "https://github.com/Tearth/Inanis/releases/download/"
+            "v1.6.0/inanis_1.6.0_linux_64bit_x86-64_popcnt_bmi2.zip",
+            "sha256": "8f65b7e388c222eea8971298ee6aa9fa72052f447899c7e93f884f4a1c9a3650",
+            "member_sha256": "cd6788ceb172d9d7693f058cfa0a6131667827df1a293635647030f88a4e52d1",
+        },
+        "hash": True,
+        "threads": True,
+        "limit": None,
+        "options": [("Move Overhead", 30)],
+        "notes": "New in Ladder Baseline 4. A newer version of Inanis 1.0.1, packed the "
+        "same way: each official zip holds the program flat, beside an icon and the "
+        "licence; the popcnt file is the default build and the popcnt_bmi2 file the pext "
+        "build (its release workflow adds lzcnt, bmi1 and bmi2; llvm-objdump finds BMI2 "
+        "instructions in it but no PEXT instruction). A hand-crafted evaluation, no file "
+        "beside it. Its Hash is the total of its transposition and pawn tables. The "
+        "release is built with Syzygy support, which stays off with SyzygyPath empty, its "
+        "default. GitHub publishes no digest; these are what it served on 2026-12-05.",
+    },
     # Engines with a Windows program only; NOT_INSTALLABLE["linux"] says why.
     {
         "name": "Ethereal 12.75",
@@ -905,6 +952,13 @@ NEW_IN_BASELINE_3 = [
 _LOW_RUNGS = ("Ladder Baseline 4 keeps only the controlled low rungs, Stockfish 19-1320 and "
               "-1500 and Rodent IV-1600 and -2000 (the maintainer's decision, 2026-12-05; "
               "docs/proposals/baseline-4.md). ")
+
+# Engines added for Ladder Baseline 4 (the maintainer, 2026-12-05;
+# docs/proposals/baseline-4.md): full-strength rungs near and above
+# Vyvrael 0.4.0, where Ladder Baseline 3 was thin. CCRL Blitz rates them
+# from about 3090 to 3630 (read on 2026-12-05; CCRL's ratings, not this
+# ladder's scale). They are not in Baseline 3's record.
+NEW_IN_BASELINE_4 = ["Inanis 1.6.0"]
 
 # Names of the baselines that the installer no longer provides, and why. They
 # stay in their baselines' records: Arasan 26.1-1800 is left out from Ladder

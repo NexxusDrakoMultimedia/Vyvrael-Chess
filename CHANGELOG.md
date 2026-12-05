@@ -8,6 +8,14 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ## [Unreleased]
 
+### Added
+
+- **Opponents for Ladder Baseline 4 in the engine installer:**
+  Inanis 1.6.0. Full-strength engines near and above Vyvræl 0.4.0,
+  where Ladder Baseline 3 was thin (CCRL Blitz rates them from about
+  3090 to 3630, CCRL's ratings and not this ladder's scale). Official
+  Linux and Windows downloads, pinned by SHA-256.
+
 ### Changed
 
 - **The ladder installer no longer provides the low limited rungs:**
