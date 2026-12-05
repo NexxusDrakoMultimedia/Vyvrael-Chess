@@ -35,8 +35,8 @@ engine in every build, and `UseNNUE` is on by default, so the engine
 searches with it unless told otherwise (see "The embedded network").
 0.4.0 is the first release with the net, in preparation on
 `release/0.4.0` since 2026-12-05. The engine with the network is not yet measured on the
-opponent ladder, and `UCI_LimitStrength` / `UCI_Elo` are no longer
-calibrated (see "Acceptance"). The sections below marked "planned"
+opponent ladder; `UCI_LimitStrength` / `UCI_Elo` are calibrated with
+it (930 to 2020; see "Acceptance"). The sections below marked "planned"
 keep their names; what they describe is implemented, as each says.
 The decisions behind them are in [ROADMAP.md](ROADMAP.md), "Milestone
 9: neural evaluation (NNUE)".
@@ -698,12 +698,12 @@ recipe, say which net it is.
 
 What the acceptance leaves open:
 
-- **`UCI_LimitStrength` / `UCI_Elo`.** The calibration (730 to 1690)
-  was measured with the hand-crafted evaluation of 0.3.0. With the
-  network on by default, limited-strength play is no longer
-  calibrated: it plays above the number it is given. It is to be
-  calibrated again while 0.4.0 is prepared; the maintainer runs the
-  matches. Known issue KI-8 in [ROADMAP.md](ROADMAP.md).
+- **`UCI_LimitStrength` / `UCI_Elo`.** Calibrated again with the
+  network on, for 0.4.0 (2026-12-05): 930 to 2020, default 1360, every
+  setting 200 to 400 above its number with the hand-crafted evaluation
+  of 0.3.0 (730 to 1690). With `UseNNUE` off the same numbers play well
+  below themselves. See [TESTING.md](TESTING.md), "Calibration of
+  `UCI_Elo` (0.4.0)", and known issue KI-8 in [ROADMAP.md](ROADMAP.md).
 - **The ladder.** The full-strength figure measured for 0.3.0 is
   0.3.0's only. The engine with the network is not yet measured on
   the opponent ladder and has no rating.

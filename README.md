@@ -56,9 +56,8 @@ hand-crafted evaluation, with 69 wins, 1 loss and 4 draws in 74 games:
 a comparison of two builds and not a rating
 ([docs/testing/sprt-history.md](docs/testing/sprt-history.md), run
 `63e0b41589cb`). The engine with the network has not played on the
-ladder yet. `UCI_Elo` was calibrated with the hand-crafted evaluation
-of 0.3.0, so limited-strength play is not calibrated with the network
-on until I measure it again while I prepare 0.4.0. See
+ladder yet. I measured `UCI_Elo` again with the network on: it now runs
+from 930 to 2020, with 1360 as the default. See
 [docs/NNUE.md](docs/NNUE.md) for the network,
 [docs/ROADMAP.md](docs/ROADMAP.md) for the milestone plan
 and [CHANGELOG.md](CHANGELOG.md) for what has landed.

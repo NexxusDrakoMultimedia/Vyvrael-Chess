@@ -1076,33 +1076,30 @@ happen: the engine may prefer the second-best quiet move, but it does not
 leave a queen hanging unless the noise is that large. Forced mates are
 judged exactly, for and against.
 
-`Weakening::for_elo(elo)` maps a rating from `ELO_MIN` (730) to
-`ELO_MAX` (1690) to a depth and a noise through a table of thirteen
-weakenings measured for 0.3.0 (`CALIBRATION` in `search/weaken.rs`). The
-points are grouped by depth, and some groups' rating ranges touch or
-overlap, because a deeper search with much noise rated level with or
-below a shallower one with little: two plies 730 to 1020, three 1090 to
-1330, four 1340 to 1500, five 1500 to 1630, six 1590 to 1690. A rating
-gets the depth of the deepest group whose range holds it (five plies
-from 1500, six from 1590) and a noise interpolated in a straight line
-between the two points of that group around it, rounded towards more
-noise. From 1021 to 1089 and from 1331 to 1339 no group's range holds
-the rating, and it gets the weakening of the point below (two plies and
-112 centipawns, three plies and 20). A higher rating never gets a
+`Weakening::for_elo(elo)` maps a rating from `ELO_MIN` (930) to
+`ELO_MAX` (2020) to a depth and a noise through a table of thirteen
+weakenings measured for 0.4.0 with the network on (`CALIBRATION` in
+`search/weaken.rs`). The points are grouped by depth: two plies 930 to
+1260, three 1350 to 1660, four 1680 to 1780, five 1870 to 1960, six 1990
+to 2020. A rating gets the depth of the deepest group whose range holds
+it and a noise interpolated in a straight line between the two points of
+that group around it, rounded towards more noise. The deepest-group rule
+matters only when ranges overlap, as they did in earlier calibrations (a
+deeper search with much noise rating below a shallower one with little);
+in this one they do not. Between the ranges (1261 to 1349, 1661 to 1679,
+1781 to 1869, 1961 to 1989) no group's range holds the rating, and it
+gets the weakening of the point below. A higher rating never gets a
 shallower depth, nor more noise at the same depth, and nothing is
 extrapolated. `ELO_MIN` and `ELO_MAX` are read from the table;
-`ELO_DEFAULT` is 1100 (three plies, 145 centipawns). The ratings are on
+`ELO_DEFAULT` is 1360 (three plies, 146 centipawns). The ratings are on
 the reference ladder's scale (see [UCI.md](UCI.md), "Limited
-strength"). **The calibration is provisional and now out of date:** it
-was measured for the search of 0.3.0 with the hand-crafted evaluation
-(KI-8 in [ROADMAP.md](ROADMAP.md)), with a calibration build of that
-source in which three spare ratings selected the points no rating
-reaches (TESTING.md, "Calibration of `UCI_Elo` (0.3.0)"). Since the
-first net was accepted (2026-12-05) weakened play searches with the
-network in use when `UseNNUE` is on (the default), as the full-strength
-search does, so a rating plays above the level the table was measured
-for. The table holds only with `UseNNUE` off, and is to be made again
-while 0.4.0 is prepared.
+strength"). **The calibration is provisional:** it was measured for the
+search of 0.4.0 with the network `vyvrael-40`, with a calibration build
+of that source in which two spare ratings selected the points 0.3.0's
+table could not reach (TESTING.md, "Calibration of `UCI_Elo` (0.4.0)").
+Weakened play searches with the evaluation in use, as the full-strength
+search does, so with `UseNNUE` off it uses the hand-crafted evaluation
+and plays well below the table's numbers (not measured for 0.4.0).
 
 The generator is handed in by the caller, and one error is drawn from it
 per root move before any searching, so the errors are a function of the position and the

@@ -1570,13 +1570,13 @@ mod tests {
         let high = weakened(3, &[&strongest, GO]);
         assert!(high[1].starts_with("info depth 6 "), "{}", high[1]);
         // A rating out of range is refused and the old one kept, the old
-        // lowest setting included.
-        for out in ["3000", "400"] {
+        // lowest settings included (400 up to 0.1.0, 730 in 0.3.0).
+        for out in ["3000", "400", "730"] {
             let refused = weakened(3, &[&format!("setoption name UCI_Elo value {out}"), GO]);
             assert_eq!(
                 refused[1],
                 format!(
-                    "info string UCI_Elo: expected a whole number from 730 to 1690, got `{out}`"
+                    "info string UCI_Elo: expected a whole number from 930 to 2020, got `{out}`"
                 )
             );
             assert_eq!(

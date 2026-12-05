@@ -27,6 +27,10 @@ and exports a network. Release notes:
   ([docs/testing/sprt-history.md](docs/testing/sprt-history.md), run
   `63e0b41589cb`).
 - **New options:** `UseNNUE` (on by default) and `EvalFile`.
+- **Breaking for GUI settings:** `UCI_Elo`, calibrated with the network, runs
+  from 930 to 2020 with the default 1360 (730 to 1690 and 1100 in
+  0.3.0). A value saved from 0.3.0 plays weaker than before, or is
+  refused below 930.
 - **New tools:** `vyvrael-data datagen` and `records`, and
   `vyvrael-train train` and `export`.
 - **Fixed:** the quiescence search keeps its scores out of the range
@@ -112,12 +116,23 @@ and exports a network. Release notes:
   hand-crafted speed on the Windows workstation (about 3,330,000 nodes a
   second against about 4,930,000, measured 2026-12-05); the plain and
   `pext` builds are not measured with it.
-- **`UCI_LimitStrength` and `UCI_Elo` are not calibrated for the
-  network.** Their numbers (730 to 1690) were measured with the
-  hand-crafted evaluation of 0.3.0. With the network on by default,
-  limited-strength play is better than the number says. It will be
-  calibrated again while 0.4.0 is prepared (known issue KI-8 in
-  `docs/ROADMAP.md`).
+- **`UCI_Elo` is calibrated again, with the network, and its numbers
+  changed:** it runs from 930 to 2020 (it was 730 to 1690) and defaults
+  to 1360 (it was 1100). The thirteen weakenings are the same; with the
+  network each plays 200 to 400 points stronger on the ladder's scale,
+  so each has a new number (by plies, 930/1040/1120/1260 |
+  1350/1470/1660 | 1680/1780 | 1870/1960 | 1990/2020). The default
+  keeps the old default's weakening (three plies, 146 centipawns against
+  145), which now plays stronger. All thirteen can now be chosen, as no
+  depth's range overlaps the next; 1261 to 1349, 1661 to 1679, 1781 to
+  1869 and 1961 to 1989 play as the strongest setting below them. **A
+  saved setting from 0.3.0 changes meaning:** 930 to 1690 is accepted
+  but plays weaker than it did (1100 now plays two plies with 186
+  centipawns), and 730 to 929 is refused, keeping the old value. With
+  `UseNNUE` off a number plays well below itself (not measured). Full
+  strength is about 2,590 on the same scale, so nothing can be chosen
+  between 2020 and it (known issue KI-14). The measurement is in
+  `docs/TESTING.md`, "Calibration of `UCI_Elo` (0.4.0)".
 - `vyvrael-data datagen` still plays with the hand-crafted evaluation,
   which it now names itself, so the recorded run of training data can
   still be made again. A test checks that the first game is the
