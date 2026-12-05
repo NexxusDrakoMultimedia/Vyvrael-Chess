@@ -2608,6 +2608,354 @@ misjudgement interpolated between that group's points):
   | `h2h-Vyvrael-0.3.0-D5N5` (against D6N30) | 40 | `43d753fb42a55b77983c270b33270644d2c9c449cdfa8571df7dfe995f5a1876` |
   | `h2h-Vyvrael-0.3.0-D6N30` (against D6N5) | 40 | `f0018ea8bef6db9ef25d611aca8989b66740ea79348dd829545713f1436e28db` |
 
+### Calibration of `UCI_Elo` (0.4.0, 2026-12-05)
+
+0.4.0 evaluates with the network `vyvrael-40` by default, and the
+weakened search uses the evaluation in use, so the thirteen weakenings
+of 0.3.0's table were measured again with the network on, in the same
+way and against the same opponents as for 0.3.0. Five of them scored so
+heavily against those opponents that the maintainer chose to play them
+again against stronger ones (2026-12-05), and all the games were rated
+together in one Ordo run. `UCI_Elo` takes its numbers from that run:
+930 to 2020.
+
+- **Build:** `vyvrael-0.4.0-cal-avx2.exe` (SHA-256
+  `3b62bd27c80229cd3f8ccd2a8038a4598232d007d165768fc5c9265efd357534`),
+  an `avx2` build (`-C target-cpu=x86-64-v3`) of `release/0.4.0` at
+  commit `f350bec`, the source of the release build
+  `vyvrael-0.4.0-avx2-f350bec.exe` (SHA-256
+  `dd8561bf772a77772bb1568cd2b52d3868df3b5c43aeaf927ee1f46f347bb545`,
+  built by hand with the local GNU toolchain), with one temporary change
+  that was not committed (the patch is kept outside the repository). Its
+  bench counts 4,345,701 nodes, as the release build's does: full
+  strength is unchanged. `UseNNUE` was at its default, on.
+- **Why the change:** in 0.3.0's lookup the strongest points of four and
+  five plies (1500 and 1630) are played by the next depth, so no
+  `UCI_Elo` reached those two measured weakenings. The change made
+  `UCI_Elo` 1021 and 1022, numbers inside the gap 1021 to 1089 that
+  otherwise plays as 1020, select them. Every other point was reached
+  through its own 0.3.0 number. `UCI_LimitStrength=true`, `Seed`
+  822286742, `Variety` 0, one thread:
+
+  | Name in the games | Plies | Largest misjudgement (cp) | `UCI_Elo` used |
+  | --- | --: | --: | --: |
+  | `Vyvrael 0.4.0-D2N300` | 2 | 300 | 730 |
+  | `Vyvrael 0.4.0-D2N230` | 2 | 230 | 820 |
+  | `Vyvrael 0.4.0-D2N171` | 2 | 171 | 920 |
+  | `Vyvrael 0.4.0-D2N112` | 2 | 112 | 1020 |
+  | `Vyvrael 0.4.0-D3N151` | 3 | 151 | 1090 |
+  | `Vyvrael 0.4.0-D3N90` | 3 | 90 | 1180 |
+  | `Vyvrael 0.4.0-D3N20` | 3 | 20 | 1330 |
+  | `Vyvrael 0.4.0-D4N60` | 4 | 60 | 1340 |
+  | `Vyvrael 0.4.0-D4N10` | 4 | 10 | 1021 (temporary) |
+  | `Vyvrael 0.4.0-D5N40` | 5 | 40 | 1500 |
+  | `Vyvrael 0.4.0-D5N5` | 5 | 5 | 1022 (temporary) |
+  | `Vyvrael 0.4.0-D6N30` | 6 | 30 | 1590 |
+  | `Vyvrael 0.4.0-D6N5` | 6 | 5 | 1690 |
+
+- **Games, played by the maintainer on the Windows workstation** with
+  `match.ps1`, in two runs (the file names carry the local date,
+  2026-12-05):
+  - **The first run,** from the clean commit `f350bec`, 2026-12-04
+    19:52 to 22:08 UTC, in the same run as the strength games of
+    [results-0.4.0.md](testing/results-0.4.0.md), with 0.3.0's
+    opponents and seeds, so every point met the same opponents in the
+    same openings as in 0.3.0:
+    - one gauntlet per two- and three-ply point, 20 rounds (40 games)
+      against each of CT800 1.46-1200, Arasan 26.1-1500, CT800
+      1.46-1500, Nostradamus 0.4, Stockfish 19-1320, Stockfish 19-1500
+      and Rodent IV-2000 (`-Seed 20261129`); 280 games each;
+    - one gauntlet per four- to six-ply point, 20 rounds against each
+      of Stockfish 19-1500, Rodent IV-2000, Blunder 4.0.0, Stockfish
+      19-1800, Rustic Alpha 3.0.6, MinimalChess 0.4.1, Vice 1.1 and
+      Stockfish 19-2000 (`-Seed 20261204`); 320 games each;
+    - twelve head-to-head runs of 40 games along the chain D2N300,
+      D2N230, D2N171, D2N112, D3N151, D3N90, D3N20, D4N60, D4N10,
+      D5N40, D5N5, D6N30, D6N5 (`-Seed 20261130` for the six pairs up
+      to D3N90 against D3N20, `-Seed 20261205` for the six from D3N20
+      against D4N60).
+
+    4,360 games.
+  - **The extra games,** from the clean commit `0d9e7ac` (no source
+    change since `f350bec`), 2026-12-04 23:23 to 2026-12-05 00:23 UTC.
+    In the first run D3N90 and D3N20 scored 87.9% and 93.8% against
+    their gauntlet, and D5N5, D6N30 and D6N5 80.6%, 85.8% and 86.1%
+    against theirs; scores that high place a point poorly, as the
+    rating then rests on the few games it did not win. So:
+    - D3N90 and D3N20 played the four- to six-ply set above, 20 rounds
+      against each, with its seed (`-Seed 20261204`), so they met the
+      openings D4N60 met; 320 games each;
+    - D5N5, D6N30 and D6N5 played the six engines above that set in the
+      ladder, 20 rounds against each of Blunder 5.0.0, MinimalChess 0.5,
+      Stockfish 19-2200, Stockfish 19-2400, Tantabus 1.0.2 and
+      MinimalChess 0.6 (`-Seed 20261206`); 240 games each.
+
+    1,360 games.
+  - Baseline 3's fixed settings otherwise (10+0.1, Hash 64, one thread,
+    `UHO_Lichess_4852_v1.epd`, six games at a time), and its engine
+    list. 5,720 games in all.
+- **Failures:** no illegal move, crash, stall, disconnection or loss on
+  time by any engine; every game ended by mate, a draw rule or
+  adjudication, and every notes file says `status: 0` and `outcome:
+  finished`. Around the games `cutechess-cli` printed "Destroyed while
+  process is still running" 35 times, all in the seven two- and
+  three-ply gauntlets of the first run (31 in 0.3.0's), and ended three
+  engine processes by force at the end of a game (in the gauntlets of
+  D2N300, D3N20 and D6N30), with no result affected. It also warned in
+  every four- to six-ply gauntlet game against Blunder 4.0.0 and
+  MinimalChess 0.4.1 that they have no Hash option (80 lines in each
+  such gauntlet, the two extra three-ply ones included), as before.
+- **Rating:** the extra run's script rated everything once its last
+  match was over (`rate.ps1`, Ordo 1.2.6, `-a 0 -A "Stockfish 19" -W -s
+  500`) over Baseline 3's PGN (3,784 games), the two strength files of
+  0.4.0 (720), the 25 calibration files of the first run (4,360) and the
+  five extra files (1,360): 10,224 games, none discarded. Ordo put the
+  white advantage at 11.64 ± 3.52. Ordo's table:
+  [`calibration-0.4.0-ratings.txt`](testing/calibration-0.4.0-ratings.txt),
+  copied with its line endings changed to LF. Each point's number is
+  its rating plus 3,500, rounded to tens:
+
+| Point | Plies, misjudgement (cp) | Gauntlet points | Ordo rating | On the scale | Rounded | 0.3.0 | Moved |
+| --- | --- | --: | --: | --: | --: | --: | --: |
+| D2N300 | 2, 300 | 136.5 of 280 | -2,569.3 ± 190.5 | 930.7 | 930 | 730 | +200 |
+| D2N230 | 2, 230 | 154.5 of 280 | -2,464.4 ± 189.5 | 1,035.6 | 1040 | 820 | +220 |
+| D2N171 | 2, 171 | 173.0 of 280 | -2,378.8 ± 188.7 | 1,121.2 | 1120 | 920 | +200 |
+| D2N112 | 2, 112 | 210.5 of 280 | -2,242.3 ± 187.7 | 1,257.7 | 1260 | 1020 | +240 |
+| D3N151 | 3, 151 | 211.5 of 280 | -2,154.8 ± 188.4 | 1,345.2 | 1350 | 1090 | +260 |
+| D3N90 | 3, 90 | 246.0 of 280, 91.0 of 320 | -2,027.7 ± 187.4 | 1,472.3 | 1470 | 1180 | +290 |
+| D3N20 | 3, 20 | 262.5 of 280, 153.0 of 320 | -1,837.0 ± 186.2 | 1,663.0 | 1660 | 1330 | +330 |
+| D4N60 | 4, 60 | 163.0 of 320 | -1,824.6 ± 185.2 | 1,675.4 | 1680 | 1340 | +340 |
+| D4N10 | 4, 10 | 199.0 of 320 | -1,717.9 ± 184.1 | 1,782.1 | 1780 | 1500 | +280 |
+| D5N40 | 5, 40 | 230.5 of 320 | -1,632.8 ± 184.5 | 1,867.2 | 1870 | 1500 | +370 |
+| D5N5 | 5, 5 | 258.0 of 320, 109.5 of 240 | -1,537.8 ± 183.8 | 1,962.2 | 1960 | 1630 | +330 |
+| D6N30 | 6, 30 | 274.5 of 320, 109.0 of 240 | -1,510.0 ± 183.5 | 1,990.0 | 1990 | 1590 | +400 |
+| D6N5 | 6, 5 | 275.5 of 320, 129.0 of 240 | -1,475.5 ± 183.7 | 2,024.5 | 2020 | 1690 | +330 |
+
+Where a point has two gauntlet scores, the second is its extra games.
+The 0.3.0 column is the number each point had in 0.3.0's table, with
+the hand-crafted evaluation. Every point moved up, by 200 to 400: the
+network makes each weakening play much stronger. Full strength in the
+same run: `Vyvrael 0.4.0` is at -910.9, about 2,590 on the scale
+(2,589.1).
+
+Without the extra games (the first run's own Ordo run, 8,864 games,
+kept outside the repository) every point rated 23.1 to 51.2 points
+higher. Three of the five points that played extra games moved down
+most (D6N30 by 51.2, D3N20 by 40.2, D6N5 by 30.5); the other ten,
+D3N90 and D5N5 among them, by 23.1 to 25.7, which is the whole scale
+settling with the new games. Rounded, the first run would have given
+numbers 20 to 50 higher. The numbers above are from the merged run
+only.
+
+Gauntlet points by opponent, of 40 (two and three plies, the first
+run):
+
+| Point | CT800-1200 | Arasan-1500 | CT800-1500 | Nostradamus | SF-1320 | SF-1500 | Rodent-2000 |
+| --- | --: | --: | --: | --: | --: | --: | --: |
+| D2N300 | 40.0 | 33.0 | 28.5 | 19.5 | 10.5 | 5.0 | 0.0 |
+| D2N230 | 40.0 | 38.0 | 33.5 | 23.5 | 11.5 | 7.0 | 1.0 |
+| D2N171 | 39.0 | 38.0 | 36.0 | 26.5 | 22.0 | 6.5 | 5.0 |
+| D2N112 | 40.0 | 39.0 | 38.0 | 31.0 | 32.0 | 19.5 | 11.0 |
+| D3N151 | 40.0 | 39.5 | 39.0 | 30.5 | 27.0 | 22.5 | 13.0 |
+| D3N90 | 40.0 | 39.0 | 40.0 | 38.0 | 39.0 | 27.0 | 23.0 |
+| D3N20 | 40.0 | 40.0 | 40.0 | 38.5 | 39.0 | 32.5 | 32.5 |
+
+Four to six plies (the first run), and the two three-ply points'
+extra games against the same set:
+
+| Point | SF-1500 | Rodent-2000 | Blunder 4 | SF-1800 | Rustic 3.0.6 | MinimalChess 0.4.1 | Vice | SF-2000 |
+| --- | --: | --: | --: | --: | --: | --: | --: | --: |
+| D3N90 (extra) | 27.0 | 20.5 | 10.0 | 9.5 | 4.0 | 4.0 | 4.5 | 11.5 |
+| D3N20 (extra) | 36.0 | 31.0 | 13.5 | 15.0 | 15.5 | 13.5 | 8.0 | 20.5 |
+| D4N60 | 31.5 | 36.5 | 17.5 | 16.5 | 17.0 | 15.0 | 13.5 | 15.5 |
+| D4N10 | 36.0 | 36.0 | 25.0 | 25.5 | 26.5 | 14.0 | 17.5 | 18.5 |
+| D5N40 | 35.0 | 39.5 | 34.5 | 31.0 | 26.0 | 23.5 | 24.0 | 17.0 |
+| D5N5 | 38.0 | 39.5 | 30.5 | 28.5 | 33.5 | 34.0 | 30.0 | 24.0 |
+| D6N30 | 39.0 | 40.0 | 34.5 | 36.0 | 33.0 | 29.5 | 30.0 | 32.5 |
+| D6N5 | 37.5 | 40.0 | 36.5 | 31.5 | 36.0 | 29.0 | 36.0 | 29.0 |
+
+The extra games of the strongest three, against the six engines above
+that set:
+
+| Point | Blunder 5.0.0 | MinimalChess 0.5 | SF-2200 | SF-2400 | Tantabus 1.0.2 | MinimalChess 0.6 |
+| --- | --: | --: | --: | --: | --: | --: |
+| D5N5 | 24.5 | 22.5 | 23.5 | 16.0 | 8.5 | 14.5 |
+| D6N30 | 24.5 | 22.0 | 18.5 | 13.0 | 20.5 | 10.5 |
+| D6N5 | 25.5 | 26.5 | 21.0 | 21.0 | 21.5 | 13.5 |
+
+With the extra games every point has at least one gauntlet it scored
+between 28.4% and 75.5% in (D3N90's extra games and D3N151's
+gauntlet).
+
+Head to head, the first-named point's points of 40, beside the same
+pair in 0.3.0:
+
+| Pair | Points | 0.3.0 |
+| --- | --: | --: |
+| D2N300 against D2N230 | 10.5 | 12.5 |
+| D2N230 against D2N171 | 12.5 | 13.0 |
+| D2N171 against D2N112 | 11.0 | 13.0 |
+| D2N112 against D3N151 | 6.0 | 7.5 |
+| D3N151 against D3N90 | 12.5 | 13.0 |
+| D3N90 against D3N20 | 4.5 | 6.0 |
+| D3N20 against D4N60 | 17.5 | 18.5 |
+| D4N60 against D4N10 | 10.0 | 8.0 |
+| D4N10 against D5N40 | 13.5 | 14.0 |
+| D5N40 against D5N5 | 14.0 | 9.0 |
+| D5N5 against D6N30 | 18.5 | 25.5 |
+| D6N30 against D6N5 | 19.0 | 14.0 |
+
+Every head-to-head result points the same way as the table: in each
+pair the point rated lower scored less than half. Two of them are
+close: D5N5 against D6N30 (18.5, 27.8 points apart) and D6N30 against
+D6N5 (19.0, 34.5 apart).
+
+**Depth reached and time per move** in the gauntlets, counted from the
+points' own moves. The two-, three- and four-ply points reached their
+full depth on every move (6,545 to 13,583 moves a gauntlet), with a
+median of 0.003 s a move at two plies, 0.008 to 0.009 s at three and
+0.015 to 0.016 s at four (0.001, 0.004 and 0.009 to 0.012 s in 0.3.0):
+the network costs more time a node. The deeper points:
+
+| Point, gauntlet | Full depth reached | Shallower moves | Median s/move | Max s/move |
+| --- | --- | --- | --: | --: |
+| D5N40 | 13,472 of 13,540 (99.5%) | 67 at 4, 1 at 3 | 0.061 | 0.43 |
+| D5N5 | 12,064 of 12,140 (99.4%) | 76 at 4 | 0.070 | 0.50 |
+| D5N5, extra | 11,352 of 11,436 (99.3%) | 84 at 4 | 0.059 | 0.48 |
+| D6N30 | 10,373 of 12,912 (80.3%) | 2,297 at 5, 239 at 4, 3 at 3 | 0.180 | 0.43 |
+| D6N30, extra | 10,082 of 12,167 (82.9%) | 1,921 at 5, 162 at 4, 2 lower | 0.150 | 0.62 |
+| D6N5 | 10,141 of 12,598 (80.5%) | 2,230 at 5, 225 at 4, 2 at 3 | 0.170 | 0.45 |
+| D6N5, extra | 9,320 of 11,752 (79.3%) | 2,168 at 5, 262 at 4, 2 at 3 | 0.160 | 0.43 |
+
+In 0.3.0 the six-ply points reached six plies in 94 to 95% of their
+moves; with the network they fall back to a shallower pass in about one
+move in five at 10+0.1.
+
+**How the opponents moved.** As before, the calibration games move the
+ladder's rungs, and the points take their numbers from the merged run.
+From the run without the calibration games (Baseline 3 and the 720
+strength games of 0.4.0,
+[`results-0.4.0-ratings.txt`](testing/results-0.4.0-ratings.txt)) to the
+merged run, beside the same move in 0.3.0:
+
+| Opponent | Without calibration | Merged | Change | 0.3.0's change |
+| --- | --: | --: | --: | --: |
+| CT800 1.46-1200 | -2,832.6 | -3,154.0 | -321.4 | -356.7 |
+| Arasan 26.1-1500 | -2,731.4 | -2,883.1 | -151.7 | -279.5 |
+| CT800 1.46-1500 | -2,469.3 | -2,716.8 | -247.5 | -212.1 |
+| Nostradamus 0.4 | -2,337.8 | -2,480.9 | -143.1 | -220.7 |
+| Stockfish 19-1320 | -2,395.6 | -2,403.0 | -7.4 | -15.5 |
+| Stockfish 19-1500 | -2,177.7 | -2,157.3 | +20.4 | +16.1 |
+| Rodent IV-2000 | -2,027.9 | -2,073.3 | -45.4 | -17.4 |
+| Blunder 4.0.0 | -1,834.1 | -1,816.3 | +17.8 | +30.8 |
+| Stockfish 19-1800 | -1,801.0 | -1,789.7 | +11.3 | -79.1 |
+| Rustic Alpha 3.0.6 | -1,747.6 | -1,773.8 | -26.2 | +61.8 |
+| MinimalChess 0.4.1 | -1,711.2 | -1,702.1 | +9.1 | +51.3 |
+| Vice 1.1 | -1,660.2 | -1,693.4 | -33.2 | +70.6 |
+| Stockfish 19-2000 | -1,615.0 | -1,694.5 | -79.5 | -122.0 |
+| Blunder 5.0.0 | -1,600.0 | -1,599.9 | +0.1 | (not played) |
+| MinimalChess 0.5 | -1,535.1 | -1,561.5 | -26.4 | (not played) |
+| Stockfish 19-2200 | -1,520.0 | -1,525.7 | -5.7 | (not played) |
+| Stockfish 19-2400 | -1,494.8 | -1,467.4 | +27.4 | (not played) |
+| Tantabus 1.0.2 | -1,489.7 | -1,467.4 | +22.3 | (not played) |
+| MinimalChess 0.6 | -1,422.8 | -1,394.9 | +27.9 | (not played) |
+
+The weakest rungs fell most, as before, and each of the four weakest
+fell by more than 140 points; the rest moved by 80 points or less, the
+six engines added for the extra games by 28 or less. Full strength did
+not move (-910.3 without, -910.9 with).
+
+**What it shows.** The network lifts every weakening by 200 to 400
+points, the deeper ones most. The order of the points is the same as in
+0.3.0, and the groups by depth no longer overlap: misjudgement still
+costs about as much as a ply gains (D3N20 rates 12.4 below D4N60), but
+no deeper point now rates below a shallower one.
+
+**The table that follows from it** (`search::Weakening::for_elo`). Each
+point keeps its plies and misjudgement and takes its rounded number. The
+groups by depth, and the ratings each plays under the same lookup as
+0.3.0's (the deepest group whose measured range holds the rating, the
+misjudgement interpolated between that group's points, a rating in no
+group's range played as the point below it):
+
+| Plies | Points (rating/cp) | Measured range | Ratings it plays |
+| --: | --- | --- | --- |
+| 2 | 930/300, 1040/230, 1120/171, 1260/112 | 930 to 1260 | 930 to 1349 |
+| 3 | 1350/151, 1470/90, 1660/20 | 1350 to 1660 | 1350 to 1679 |
+| 4 | 1680/60, 1780/10 | 1680 to 1780 | 1680 to 1869 |
+| 5 | 1870/40, 1960/5 | 1870 to 1960 | 1870 to 1989 |
+| 6 | 1990/30, 2020/5 | 1990 to 2020 | 1990 to 2020 |
+
+- **Range and default:** `UCI_Elo` runs from 930 to 2020 (0.3.0: 730 to
+  1690). The default is 1360 (three plies, 146 centipawns), the round
+  number whose play is nearest the old default's (three plies, 145
+  centipawns); the maintainer chose it, 2026-12-05.
+- **Every point is selectable,** since no ranges overlap: 1780 plays
+  four plies with 10 centipawns and 1960 five plies with 5.
+- **Gaps:** 1261 to 1349 play as 1260 (two plies, 112 centipawns) and
+  1781 to 1869 as 1780 (four plies, 10 centipawns), each up to 89
+  points weak for the number; 1661 to 1679 play as 1660 and 1961 to
+  1989 as 1960.
+- **Full strength is about 2,590,** so nothing can be played between
+  2020 and it, a hole of about 570 points (about 530 in 0.3.0): known
+  issue KI-14 in [ROADMAP.md](ROADMAP.md).
+
+**How far to trust it:**
+
+- **The error against the anchor is 183.5 to 190.5** (198.4 to 209.1 in
+  0.3.0). The distances between points are better known, but not well:
+  D3N20 and D4N60 are 12.4 points apart, D5N5 and D6N30 27.8.
+- **Only the thirteen points were played.** No game checked an
+  interpolated rating, nor play in a gap.
+- **The six-ply levels depend on the time control** more than before.
+  They were measured at 10+0.1, where they reached six plies in 79 to
+  83% of their moves. At slower time controls they reach six plies more
+  often and play stronger than their number; at faster ones they fall
+  back more and play weaker. Check this before trusting the six-ply
+  numbers at another time control.
+- **Each number holds with the network on,** the default. With
+  `UseNNUE` off the weakened search evaluates with the hand-crafted
+  evaluation, which plays as in 0.3.0 (the bench with `--hand-crafted`
+  still counts 5,248,883 nodes), so each setting plays well below its
+  number here, about where 0.3.0's table put it. That is not measured
+  for 0.4.0.
+- **The merged run is not Baseline 3's table,** as shown above; the
+  numbers are from the merged run.
+- **SHA-256 of the PGNs** (not committed; kept locally with their notes):
+
+  | File (`2026-12-05-...`) | Games | SHA-256 |
+  | --- | --: | --- |
+  | `gauntlet-Vyvrael-0.4.0-D2N300-cal040` | 280 | `3457f65f8361b01550b1b798339e2365753abfe3cdc82d5e1bb7b0b4fe002721` |
+  | `gauntlet-Vyvrael-0.4.0-D2N230-cal040` | 280 | `39cd9bff1d6b8ef041f969b4920fc23318298f08a0d577dd24b1acc6c0e6d874` |
+  | `gauntlet-Vyvrael-0.4.0-D2N171-cal040` | 280 | `2a225e87e83c30b339a9bac912c1d9d97c91d9b3336a5f01dcec37a396e132ff` |
+  | `gauntlet-Vyvrael-0.4.0-D2N112-cal040` | 280 | `2b5d0e2ff25252d1bc643e7b782a4c95cec6ccba616f7a687c7152169d7494fa` |
+  | `gauntlet-Vyvrael-0.4.0-D3N151-cal040` | 280 | `f1665e6ee1d62cf54d62f92829be0b4121e36411f50c8ce3195a77fc825c4a59` |
+  | `gauntlet-Vyvrael-0.4.0-D3N90-cal040` | 280 | `bf709e70bf345dcedc40bb4540e5d1f4ad8cd15be8a8d730af605b9af89fb91c` |
+  | `gauntlet-Vyvrael-0.4.0-D3N20-cal040` | 280 | `9a210e158db734d1364133530fba9c65b602db9925b7833135408e31b3b1959e` |
+  | `gauntlet-Vyvrael-0.4.0-D4N60-cal040` | 320 | `0e49b38f3c6fe47cd02d62ccb2b6b0cf40baec55afeabb44afe92321a1312ee3` |
+  | `gauntlet-Vyvrael-0.4.0-D4N10-cal040` | 320 | `fac546bbaaf0792f79934008fc02ff35cd00e9076a9b1b581dcdf0943b8b5ee1` |
+  | `gauntlet-Vyvrael-0.4.0-D5N40-cal040` | 320 | `d3ab4e420a4f1181800abb1afa3f8c5f8069bcc2c4bfde08471007df724c7cc3` |
+  | `gauntlet-Vyvrael-0.4.0-D5N5-cal040` | 320 | `9d84d559607ed45982143b284a1aa836ac1af7dcc59d66cc3ce7e46959f158f7` |
+  | `gauntlet-Vyvrael-0.4.0-D6N30-cal040` | 320 | `856d15fc095528a264f60e428b38a4b8ee1872fb6bae2bffd7aea164523a8ea9` |
+  | `gauntlet-Vyvrael-0.4.0-D6N5-cal040` | 320 | `02b8894c8bf58a4ae4a3a830a0267d51b9458ccd838b0be713bcc245a9bb6c2e` |
+  | `h2h-Vyvrael-0.4.0-D2N300-cal040` (against D2N230) | 40 | `60207ade54fb639c2eada78111c2ad69a41fbde14a6f26d381232f9bf054ec45` |
+  | `h2h-Vyvrael-0.4.0-D2N230-cal040` (against D2N171) | 40 | `86b50926afc2a2c8121f9c192ff76bb56fee10970d8df12239ec375a2ef3edf8` |
+  | `h2h-Vyvrael-0.4.0-D2N171-cal040` (against D2N112) | 40 | `6621c10a1732d8e77b4830e508ec70b2d9f3619aca71d88d1eddfb83d8764d2c` |
+  | `h2h-Vyvrael-0.4.0-D2N112-cal040` (against D3N151) | 40 | `8dd60d6f0ed45fad98e0601cd609e2bd4dc25ba8b5fdafbb1bdfdf07b5a4eb7f` |
+  | `h2h-Vyvrael-0.4.0-D3N151-cal040` (against D3N90) | 40 | `1f6c220f430780c753a22c4e5610573c4c414d843e82724c4f87613f45e42a52` |
+  | `h2h-Vyvrael-0.4.0-D3N90-cal040` (against D3N20) | 40 | `53e55cf174ee7c8354f10d3ff92c4f6f98050b7ed7c4b512605d74a8f8a77e49` |
+  | `h2h-Vyvrael-0.4.0-D3N20-cal040` (against D4N60) | 40 | `187adbe634f7b19956035e9d0e0f2b357c57f2f0c44402d102e7cb4babcbad1d` |
+  | `h2h-Vyvrael-0.4.0-D4N60-cal040` (against D4N10) | 40 | `28c288a66f71d7b032c8085ada6bfc0b9ff35dc42a89e0245dbe276f34938b5f` |
+  | `h2h-Vyvrael-0.4.0-D4N10-cal040` (against D5N40) | 40 | `aee9ddb302bb7ada247c22cf010539ea919e9e99d4a10a80d958ba3cbf61e664` |
+  | `h2h-Vyvrael-0.4.0-D5N40-cal040` (against D5N5) | 40 | `5c53024a61f256fdaa348697db3efb8991715e7b45c0a2ee92df7554eb48fe67` |
+  | `h2h-Vyvrael-0.4.0-D5N5-cal040` (against D6N30) | 40 | `9fc68e061ad3395c1cd406092b7bdbd0e6e67cb43ea2ed81eb2a7c514df9ca16` |
+  | `h2h-Vyvrael-0.4.0-D6N30-cal040` (against D6N5) | 40 | `f15acc6cfd1380b58d1c6712d9b87bd23c0173bb7f3698f7e259d5866139e990` |
+  | `gauntlet-Vyvrael-0.4.0-D3N90-cal040x` | 320 | `fe6b3cb3479ece0a15a521732d1735136f346cfe4797b0210d1f26870be43bd4` |
+  | `gauntlet-Vyvrael-0.4.0-D3N20-cal040x` | 320 | `85e1bb7dc98772634c680beb3f5e8e98c430c78d4ef1be65635c5284281f2394` |
+  | `gauntlet-Vyvrael-0.4.0-D5N5-cal040x` | 240 | `a73fc80148d218a5551a8aef44b5f1745491a1b0782b1b762a613a9d1071d619` |
+  | `gauntlet-Vyvrael-0.4.0-D6N30-cal040x` | 240 | `14f73c951fbedaddb651f1cc1ab3d9248c39098b927987787be82967b755e99a` |
+  | `gauntlet-Vyvrael-0.4.0-D6N5-cal040x` | 240 | `2164fc300c3e31f383b6688646b865479bd966469092136c0b6df11fec8bc27d` |
+
 ### `UCI_Elo` checked after queued task 2 (Windows workstation, 2026-11-29)
 
 Queued task 2 made the search about 55% faster without changing a node
