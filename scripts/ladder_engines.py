@@ -1055,6 +1055,35 @@ ENGINES = [
         "without searching. Both digests are the ones in the release's own "
         "checksums.txt, and matched the files on 2026-12-05.",
     },
+    {
+        "name": "Black Marlin 9.0",
+        "windows": {
+            "method": "download",
+            "url": "https://github.com/jnlt3/blackmarlin/releases/download/"
+            "9.0/blackmarlin-windows-x86-64-v3.exe",
+            "sha256": "9fbc60c2b73fd68ca28fd357a3145c79844cd88fa0430918466147961a756748",
+            "archive": "none",
+            "binary": "blackmarlin-windows-x86-64-v3.exe",
+        },
+        "version": "9.0",
+        "source": "https://github.com/jnlt3/blackmarlin",
+        "licence": "GPL-3.0",
+        "method": "download",
+        "url": "https://github.com/jnlt3/blackmarlin/releases/download/"
+        "9.0/blackmarlin-linux-x86-64-v3",
+        "sha256": "980bd51860fc1cc61fd2216d5ca25fbcef1b5488bde1bce379d022b38b750642",
+        "archive": "none",
+        "binary": "blackmarlin-linux-x86-64-v3",
+        "hash": True,
+        "threads": True,
+        "limit": None,
+        "notes": "New in Ladder Baseline 4. A Rust engine whose network (about 29 MB) is "
+        "compiled in, so nothing goes beside it. Its x86-64-v3 files are used for both "
+        "builds; the v4 files need AVX-512. Hash and Threads (Lazy SMP), and "
+        "UCI_ShowWDL and UCI_Chess960 at their defaults; no move-overhead, book or "
+        "tablebase option. GitHub publishes no digest; these are what it served on "
+        "2026-12-05.",
+    },
     # Engines with a Windows program only; NOT_INSTALLABLE["linux"] says why.
     {
         "name": "Ethereal 12.75",
@@ -1146,7 +1175,7 @@ _LOW_RUNGS = ("Ladder Baseline 4 keeps only the controlled low rungs, Stockfish 
 # ladder's scale). They are not in Baseline 3's record.
 NEW_IN_BASELINE_4 = [
     "Inanis 1.6.0", "Wahoo 4.0.0", "Pounce 3.0.0", "Simbelmyne 1.10.0", "Svart 6",
-    "Mantissa 3.7.2", "Carp 3.0.1",
+    "Mantissa 3.7.2", "Carp 3.0.1", "Black Marlin 9.0",
 ]
 
 # Names of the baselines that the installer no longer provides, and why. They
