@@ -419,60 +419,6 @@ ENGINES = [
         "The small book the source ships with is installed beside the binary.",
     },
     {
-        "name": "Rustic Alpha 1.5",
-        "windows": {
-            "method": "download",
-            "url": "https://codeberg.org/mvanthoor/rustic/releases/download/"
-            "alpha-3.0.6/rustic-alpha.zip",
-            "sha256": "ac385c81fdc42a2fb1aaa9c8defb5150580990a5bcefbb8009aec4dae89664c6",
-            "archive": "zip",
-            "binary": "rustic-alpha-1.5-win64.exe",
-            "member_sha256": "2ee1c05f25380c9be12f4d2deeb3279fa66fe2e2b3f104f545a19aea7ed63c18",
-        },
-        "version": "1.5.0 (branch release/alpha-1/1.5)",
-        "source": "https://codeberg.org/mvanthoor/rustic",
-        "licence": "GPL-3.0",
-        "method": "download",
-        "url": "https://codeberg.org/mvanthoor/rustic/releases/download/"
-        "alpha-3.0.6/rustic-alpha.zip",
-        "sha256": "ac385c81fdc42a2fb1aaa9c8defb5150580990a5bcefbb8009aec4dae89664c6",
-        "archive": "zip",
-        "binary": "rustic-alpha-1.5-linux64",
-        "member_sha256": "9fd0e12691bdf929805d8d03163c737a4657eeb5c9ff17adb434990d9a429967",
-        "hash": False,
-        "threads": False,
-        "limit": None,
-        "notes": "One official archive holds all three Rustic Alpha versions. The files are "
-        "called linux64 with no processor level stated; they contain no AVX-512. This "
-        "version has no UCI options at all.",
-    },
-    {
-        "name": "Rustic Alpha 2.4",
-        "windows": {
-            "method": "download",
-            "url": "https://codeberg.org/mvanthoor/rustic/releases/download/"
-            "alpha-3.0.6/rustic-alpha.zip",
-            "sha256": "ac385c81fdc42a2fb1aaa9c8defb5150580990a5bcefbb8009aec4dae89664c6",
-            "archive": "zip",
-            "binary": "rustic-alpha-2.4-win64.exe",
-            "member_sha256": "0780316684b43af4666eec542b8e8670a79155ae0e6de87bb6e3c3b5d1600e53",
-        },
-        "version": "alpha-2.4.0",
-        "source": "https://codeberg.org/mvanthoor/rustic",
-        "licence": "GPL-3.0",
-        "method": "download",
-        "url": "https://codeberg.org/mvanthoor/rustic/releases/download/"
-        "alpha-3.0.6/rustic-alpha.zip",
-        "sha256": "ac385c81fdc42a2fb1aaa9c8defb5150580990a5bcefbb8009aec4dae89664c6",
-        "archive": "zip",
-        "binary": "rustic-alpha-2.4-linux64",
-        "member_sha256": "5109e9c3c2cab50d6096c4e1d9893457ec4d34635187824a72cba28a385aa923",
-        "hash": True,
-        "threads": False,
-        "limit": None,
-        "notes": "See Rustic Alpha 1.5.",
-    },
-    {
         "name": "Rustic Alpha 3.0.6",
         "windows": {
             "method": "download",
@@ -496,7 +442,9 @@ ENGINES = [
         "hash": True,
         "threads": False,
         "limit": None,
-        "notes": "See Rustic Alpha 1.5.",
+        "notes": "One official archive holds all three Rustic Alpha versions; the ladder "
+        "takes 3.0.6 only (1.5 and 2.4 are retired, see RETIRED). The files are called "
+        "linux64 and win64 with no processor level stated; they contain no AVX-512.",
     },
     {
         "name": "CT800 1.46",
@@ -977,6 +925,14 @@ RETIRED = {
     "pairing could not place it.",
     "CT800 1.46-1800": _LOW_RUNGS + "It rated below CT800 1.46-1500 in Ladder Baseline 3 and in "
     "0.4.0's games (-2527 against -2469), so its label says nothing about its strength.",
+    "Rustic Alpha 1.5": "Left out of Ladder Baseline 4 as a duplicate rung: it rated within 6 "
+    "points of Blunder 4.0.0 in 0.4.0's games (-1829 against -1834) and was not an opponent "
+    "in the UCI_Elo calibration (the maintainer's decision, 2026-12-05; "
+    "docs/proposals/baseline-4.md).",
+    "Rustic Alpha 2.4": "Left out of Ladder Baseline 4 as a duplicate rung: it rated within 27 "
+    "points of Rustic Alpha 3.0.6 in 0.4.0's games (-1774 against -1748) and was not an "
+    "opponent in the UCI_Elo calibration (the maintainer's decision, 2026-12-05; "
+    "docs/proposals/baseline-4.md).",
     "Nostradamus 0.4": _LOW_RUNGS + "It is a Python program that runs on Windows only, reports "
     "no score or depth, and fell 143 points in 0.4.0's calibration run and 221 in 0.2.0's "
     "when the calibration games were added to the round robin's.",

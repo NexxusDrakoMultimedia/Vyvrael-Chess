@@ -873,17 +873,18 @@ added on 2026-11-22), under
   of engines, versions, sources, licences and methods is in
   [DEPENDENCIES.md](DEPENDENCIES.md). An entry such as "Stockfish 19-1500"
   is Stockfish 19 with `UCI_LimitStrength` on.
-  - **Windows: 27 programs for the 35 names**, every one an official
+  - **Windows: 25 programs for the 33 names**, every one an official
     Windows binary (or, for Fruit 2.1, the distribution the maintainer
     chose). For Baseline 2's engines each is the very file of Ladder
     Baseline 2 by SHA-256 in the `pext` build, except Stash (see below). Nothing is compiled on Windows.
-  - **Linux: 25 programs for 33 of the 35 names.** Two are left out:
+  - **Linux: 23 programs for 31 of the 33 names.** Two are left out:
     Orion 1.1, which exists for Windows only, and Ethereal 12.75, whose
     source crashes when built with a current compiler.
   - **Retired for Ladder Baseline 4** (the maintainer, 2026-12-05):
     Arasan 26.1-1500, CT800 1.46-1200, -1500 and -1800, and Nostradamus
     0.4. The ladder keeps only the controlled low rungs (Stockfish
-    19-1320 and -1500, Rodent IV-1600 and -2000); see
+    19-1320 and -1500, Rodent IV-1600 and -2000). Rustic Alpha 1.5 and
+    2.4 go too, as duplicates of their neighbours. See
     [proposals/baseline-4.md](proposals/baseline-4.md). `--only` with a
     retired name says why.
 - **Supported machines:** x86-64 Linux with AVX2 and BMI2 (any Intel
@@ -908,7 +909,7 @@ added on 2026-11-22), under
   IV's 7-Zip archive, which Windows' own `tar` unpacks (Windows 10 or
   later). Rodent IV's site serves plain HTTP only, so that one download is
   over HTTP, which its pin explains; its digest is checked like any other.
-  On Linux 19 engines are official binaries (eight of Baseline 2's and the eleven new in Baseline 3). Six are built from source
+  On Linux 17 engines are official binaries (six of Baseline 2's and the eleven new in Baseline 3). Six are built from source
   (Princhess, Weiss, Rodent IV, Vice, Fruit, CT800) with the project's own
   build command and need `gcc`,
   `g++` and `make` (`sudo apt install build-essential`); Princhess also
@@ -1586,7 +1587,7 @@ one.
 scripts/linux/match.sh gauntlet \
   --test target/release/vyvrael --test-name "Vyvrael 0.1.0-a1" \
   --opponent "Stockfish 19-1320" --opponent "Vice 1.1" \
-  --opponent "Rustic Alpha 1.5" --rounds 20 --dry-run
+  --opponent "Rustic Alpha 3.0.6" --rounds 20 --dry-run
 ```
 
 Opponents are named exactly as in the engine list (`ENGINES_JSON`, in Cute

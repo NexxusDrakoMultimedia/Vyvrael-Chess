@@ -496,20 +496,21 @@ class LadderInstallTest(unittest.TestCase):
         for engine in ladder_engines.pins("linux"):
             entries.extend(ladder_install.engine_entries(ctx, engine))
         self.assertEqual([entry["name"] for entry in entries], ladder_engines.ladder_names())
-        self.assertEqual(len(entries), 33)
+        self.assertEqual(len(entries), 31)
         by_name = {entry["name"]: {o["name"]: o["value"] for o in entry["options"]}
                    for entry in entries}
         self.assertEqual(by_name["Stockfish 19-1320"],
                          {"Hash": 64, "Threads": 1, "Move Overhead": 30,
                           "UCI_LimitStrength": True, "UCI_Elo": 1320})
         for retired in ("Arasan 26.1-1800", "Arasan 26.1-1500", "CT800 1.46-1200",
-                        "CT800 1.46-1500", "CT800 1.46-1800", "Nostradamus 0.4"):
+                        "CT800 1.46-1500", "CT800 1.46-1800", "Rustic Alpha 1.5",
+                        "Rustic Alpha 2.4", "Nostradamus 0.4"):
             self.assertNotIn(retired, by_name)
         self.assertEqual(by_name["Rodent IV-1600"]["UCI_Elo"], 1600)
         # Rodent IV limits itself unless told not to.
         self.assertIs(by_name["Rodent IV"]["UCI_LimitStrength"], False)
         self.assertNotIn("UCI_Elo", by_name["Rodent IV"])
-        self.assertEqual(by_name["Rustic Alpha 1.5"], {})
+        self.assertEqual(by_name["Rustic Alpha 3.0.6"], {"Hash": 64})
         self.assertEqual(by_name["Vice 1.1"], {"Hash": 64, "Book": False})
         # Engines new in Ladder Baseline 3, with the same settings.
         self.assertEqual(by_name["Blunder 4.0.0"], {})

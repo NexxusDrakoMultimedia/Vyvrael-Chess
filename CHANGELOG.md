@@ -18,6 +18,9 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   19-1320 and -1500 and Rodent IV-1600 and -2000. Arasan 26.1 and CT800
   1.46 stay at full strength. The names stay in their baselines' records;
   `--only "<name>"` says why.
+- **Rustic Alpha 1.5 and 2.4 leave the ladder installer** as duplicate
+  rungs: each rated within 30 points of a neighbour in 0.4.0's games and
+  neither is a `UCI_Elo` calibration opponent. Rustic Alpha 3.0.6 stays.
 
 ## [0.4.0] - 2026-12-05
 

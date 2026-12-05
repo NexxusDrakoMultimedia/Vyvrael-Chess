@@ -190,8 +190,6 @@ rows of each table) on 2026-11-22. The limited entries of the ladder (for exampl
 | Rodent IV (also limited to 1600, 2000) | 0.33 (commit e8d84c8) | GPL-3.0 | built from official source | <https://github.com/nescitus/rodent-iv> | `db372b48a8ccf22d...` |
 | Vice 1.1 | 1.1 (commit 7d4fe19) | MIT | built from official source | <https://github.com/bluefeversoft/vice> | `4bcd7995ab932bd7...` |
 | Fruit 2.1 | 2.1 (Debian's original tarball, 2.1.dfsg) | GPL-2.0 | built from source kept by Debian | <https://deb.debian.org/debian/pool/main/f/fruit/> | `9bf6364a15f697ed...` |
-| Rustic Alpha 1.5 | 1.5.0 (branch release/alpha-1/1.5) | GPL-3.0 | official binary | <https://codeberg.org/mvanthoor/rustic> | `ac385c81fdc42a2f...` |
-| Rustic Alpha 2.4 | alpha-2.4.0 | GPL-3.0 | official binary | <https://codeberg.org/mvanthoor/rustic> | `ac385c81fdc42a2f...` |
 | Rustic Alpha 3.0.6 | alpha-3.0.6 | GPL-3.0 | official binary | <https://codeberg.org/mvanthoor/rustic> | `ac385c81fdc42a2f...` |
 | CT800 1.46 | V1.46 | GPL-3.0-or-later | built from official source (zip) | <https://www.ct800.net/> | `61647c7146fd8b32...` |
 | Blunder 4.0.0 | v4.0.0 | MIT | official binary (zip) | <https://github.com/deanmchris/blunder> | `2c3ad87d3ed70158...` |
@@ -231,6 +229,7 @@ baselines' records; `--only "<name>"` says why):
 
 - **Arasan 26.1-1800**, from Ladder Baseline 3 on: too weak to tell Vyvræl builds apart (2026-11-22).
 - **Arasan 26.1-1500, CT800 1.46-1200, -1500 and -1800, and Nostradamus 0.4**, from Ladder Baseline 4 on: the ladder keeps only the controlled low rungs, Stockfish 19-1320 and -1500 and Rodent IV-1600 and -2000 (the maintainer's decision, 2026-12-05; [proposals/baseline-4.md](proposals/baseline-4.md)). These fell 140 to 360 points whenever `UCI_Elo`'s calibration games were added, so four games a pairing could not place them. Arasan 26.1 and CT800 1.46 stay at full strength. Nostradamus 0.4 was a Windows-only Python program with a PyTorch model that reports no score or depth.
+- **Rustic Alpha 1.5 and 2.4**, from Ladder Baseline 4 on: duplicate rungs, each within 30 points of a neighbour in 0.4.0's games (Blunder 4.0.0 and Rustic Alpha 3.0.6) and neither a `UCI_Elo` calibration opponent (2026-12-05). Rustic Alpha 3.0.6 stays, from the same archive.
 
 On Windows every engine of the ladder is installed, all from official
 Windows files except Fruit 2.1 (below), and nothing is compiled. Each file
@@ -256,7 +255,7 @@ the day it was downloaded.
 | Rodent IV (and its two) | `rodent-iv-x64.exe` in `FinalRodent.7z`, its personalities and books beside it | GPL-3.0 | the author's site, <http://pkoziol.cal24.pl/rodent/rodent.htm> (plain HTTP only) | `39c879b2dfdaf025...` |
 | Vice 1.1 | `vice11_win32.exe` in `Vice11.zip` (a 32-bit program) | MIT | <https://www.bluefeversoft.com/> | `92827b547b32b7a7...` |
 | Fruit 2.1 | `fruit_21.exe` | GPL-2.0 | <https://github.com/Warpten/Fruit-2.1>, commit `09627df` | `7f321a960887af6c...` |
-| Rustic Alpha 1.5, 2.4, 3.0.6 | `rustic-alpha-<version>-win64.exe` in the same zip as on Linux | GPL-3.0 | Codeberg release alpha-3.0.6 | `2ee1c05f...`, `07803166...`, `fa8c6511...` |
+| Rustic Alpha 3.0.6 | `rustic-alpha-3.0.6-win64.exe` in the same zip as on Linux | GPL-3.0 | Codeberg release alpha-3.0.6 | `fa8c651196c05bfd...` |
 | CT800 1.46 | `CT800_V1.46_x64.exe` in the same zip as on Linux | GPL-3.0-or-later | <https://www.ct800.net/> | `dc0c1f6e49c56898...` |
 | Blunder 4.0.0, 5.0.0, 7.1.0 | `blunder.exe` in the same zip as on Linux | MIT | GitHub releases | `3af0456d...`, `715d196e...`, `f9ac2cf2...` |
 | Blunder 7.6.0 | `blunder-windows.exe` in the same zip as on Linux | MIT | GitHub release v7.6.0 | `15c76fe1bf16d1f3...` |
