@@ -901,6 +901,36 @@ ENGINES = [
         "with tablebases. GitHub publishes no digest; these are what it served on "
         "2026-12-05.",
     },
+    {
+        "name": "Pounce 3.0.0",
+        "windows": {
+            "method": "download",
+            "url": "https://github.com/0xflick/pounce/releases/download/"
+            "v3.0.0/pounce-windows-x86_64-v3.0.0.exe",
+            "sha256": "052bb1962e45c8dcb847e73c28c560324714d02aa7fd1409bd55ca56b866a0e2",
+            "archive": "none",
+            "binary": "pounce-windows-x86_64-v3.0.0.exe",
+        },
+        "version": "v3.0.0",
+        "source": "https://github.com/0xflick/pounce",
+        "licence": "MIT",
+        "method": "download",
+        "url": "https://github.com/0xflick/pounce/releases/download/"
+        "v3.0.0/pounce-linux-x86_64-avx2-v3.0.0",
+        "sha256": "706f45dcf658a3e0a42c41006a319388deb2a0175abdc5462e08dfeff0594579",
+        "archive": "none",
+        "binary": "pounce-linux-x86_64-avx2-v3.0.0",
+        "hash": True,
+        "threads": True,
+        "limit": None,
+        "notes": "New in Ladder Baseline 4. A Rust engine whose small network is compiled "
+        "in, so nothing goes beside it. On Linux its avx2 file (built for x86-64-v3, "
+        "its .buildinfo says) is used for both builds. Its only Windows file is a "
+        "generic x86-64 build (CPU x86-64 in its .buildinfo, no AVX2 code), so it "
+        "searches more slowly on Windows than on Linux. It has Hash and Threads only: "
+        "its move overhead is fixed at 10 ms. Both digests are the ones GitHub and the "
+        "release's own .sha256 files publish, and matched the files on 2026-12-05.",
+    },
     # Engines with a Windows program only; NOT_INSTALLABLE["linux"] says why.
     {
         "name": "Ethereal 12.75",
@@ -991,7 +1021,7 @@ _LOW_RUNGS = ("Ladder Baseline 4 keeps only the controlled low rungs, Stockfish 
 # from about 3090 to 3630 (read on 2026-12-05; CCRL's ratings, not this
 # ladder's scale). They are not in Baseline 3's record.
 NEW_IN_BASELINE_4 = [
-    "Inanis 1.6.0", "Wahoo 4.0.0",
+    "Inanis 1.6.0", "Wahoo 4.0.0", "Pounce 3.0.0",
 ]
 
 # Names of the baselines that the installer no longer provides, and why. They
