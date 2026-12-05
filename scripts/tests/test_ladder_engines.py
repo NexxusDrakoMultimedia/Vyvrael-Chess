@@ -204,6 +204,18 @@ class LadderEnginesTest(unittest.TestCase):
         self.assertTrue(linux_pext["Stash 37.0"]["binary"].endswith("-bmi2"))
         self.assertTrue(linux_pext["Inanis 1.0.1"]["url"].endswith("_popcnt_bmi2.zip"))
         self.assertTrue(linux_pext["Inanis 1.6.0"]["url"].endswith("_popcnt_bmi2.zip"))
+        # On Windows Ethereal has a PEXT file too.
+        win_avx2 = {p["name"]: p for p in ladder_engines.pins("windows", "avx2")}
+        win_pext = {p["name"]: p for p in ladder_engines.pins("windows", "pext")}
+        changed = sorted(n for n in win_avx2 if win_avx2[n] != win_pext[n])
+        self.assertEqual(changed, ["Arasan 26.1", "Ethereal 12.75", "Inanis 1.0.1",
+                                   "Inanis 1.6.0", "Stash 37.0", "Weiss 2.0"])
+        self.assertEqual(win_pext["Arasan 26.1"]["binary"], "arasanx-64-avx2-bmi2.exe")
+        self.assertIn("-pext-", win_pext["Ethereal 12.75"]["binary"])
+        self.assertTrue(win_pext["Inanis 1.0.1"]["url"].endswith("_popcnt_bmi2.zip"))
+        self.assertTrue(win_pext["Inanis 1.6.0"]["url"].endswith("_popcnt_bmi2.zip"))
+        self.assertTrue(win_pext["Stash 37.0"]["binary"].endswith("-bmi2.exe"))
+        self.assertEqual(win_pext["Weiss 2.0"]["binary"], "weiss-pext.exe")
 
     def test_a_pin_is_resolved_per_system_and_build(self):
         engine = {
