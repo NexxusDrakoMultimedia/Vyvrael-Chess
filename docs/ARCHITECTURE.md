@@ -1092,8 +1092,8 @@ gets the weakening of the point below. A higher rating never gets a
 shallower depth, nor more noise at the same depth, and nothing is
 extrapolated. `ELO_MIN` and `ELO_MAX` are read from the table;
 `ELO_DEFAULT` is 1360 (three plies, 146 centipawns). The ratings are on
-the reference ladder's scale (see [UCI.md](UCI.md), "Limited
-strength"). **The calibration is provisional:** it was measured for the
+the scale of Ladder Baseline 3, the reference ladder of their
+calibration (see [UCI.md](UCI.md), "Limited strength"). **The calibration is provisional:** it was measured for the
 search of 0.4.0 with the network `vyvrael-40`, with a calibration build
 of that source in which two spare ratings selected the points 0.3.0's
 table could not reach (TESTING.md, "Calibration of `UCI_Elo` (0.4.0)").

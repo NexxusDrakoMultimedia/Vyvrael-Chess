@@ -32,6 +32,12 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 - **Rustic Alpha 1.5 and 2.4 leave the ladder installer** as duplicate
   rungs: each rated within 30 points of a neighbour in 0.4.0's games and
   neither is a `UCI_Elo` calibration opponent. Rustic Alpha 3.0.6 stays.
+- **Ladder Baseline 4 is the reference ladder**, in place of Ladder
+  Baseline 3: 46 engines, three rounds, with the four released Vyvræl
+  builds from 0.1.0 to 0.4.0 among them. 0.4.0 finished 20th, an
+  ordering on the project's own ladder, not an Elo
+  (`docs/testing/ladder-Baseline-4.md`). `UCI_Elo`'s numbers stay on
+  Baseline 3's scale until they are calibrated against Baseline 4.
 
 ## [0.4.0] - 2026-12-05
 
