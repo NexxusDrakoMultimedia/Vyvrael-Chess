@@ -25,10 +25,10 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   0.4 are retired for Ladder Baseline 4. Four of them fell 143 to 447
   points whenever `UCI_Elo`'s calibration games were added (0.2.0's,
   0.3.0's and 0.4.0's runs), so four games a pairing could not place
-  them, and CT800 1.46-1800 rated below CT800 1.46-1500. The controlled low rungs stay: Stockfish
-  19-1320 and -1500 and Rodent IV-1600 and -2000. Arasan 26.1 and CT800
-  1.46 stay at full strength. The names stay in their baselines' records;
-  `--only "<name>"` says why.
+  them, and CT800 1.46-1800 rated below CT800 1.46-1500. The controlled
+  low rungs stay: Stockfish 19-1320 and -1500 and Rodent IV-1600 and
+  -2000. Arasan 26.1 and CT800 1.46 stay at full strength. The names stay
+  in their baselines' records; `--only "<name>"` says why.
 - **Rustic Alpha 1.5 and 2.4 leave the ladder installer** as duplicate
   rungs: each rated within 30 points of a neighbour in 0.4.0's games and
   neither is a `UCI_Elo` calibration opponent. Rustic Alpha 3.0.6 stays.
