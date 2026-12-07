@@ -7,6 +7,12 @@ Baseline 4 has all nine additions, keeps Rodent IV-1600, keeps the toy
 list as proposed and uses the suggested thresholds. The maintainer runs
 the round robin.
 
+**Played on 2026-12-06** (6,210 games): the record is
+[`testing/ladder-Baseline-4.md`](../testing/ladder-Baseline-4.md), and
+Baseline 4 is the reference ladder from 2026-12-08. The option 3 check
+below waits for the calibration games; the maintainer chose to play all
+thirteen settings of `UCI_Elo` (2026-12-08).
+
 ## Why a new baseline
 
 [Ladder Baseline 3](../testing/ladder-Baseline-3.md) was built for 0.2.0.

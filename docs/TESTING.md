@@ -998,16 +998,30 @@ archives have not been fetched by the script. The Cute Chess and Ordo on
 the Windows workstation were installed by hand by the maintainer
 (confirmed 2026-11-23).
 
-## Opponent ladder (Ladder Baselines 2 and 3)
+## Opponent ladder (Ladder Baselines 2 to 4)
 
-The reference ladder is **Ladder Baseline 3 (current, from 0.2.0 on);
-Ladder Baselines 1 and 2 are kept as history.** Baseline 3 (2026-11-28)
-is the round robin run again with more engines and with Vyvræl in it. It
-measured 0.2.0, and gauntlets from 0.2.0 on are played against its rungs
-and rated with its games (the maintainer, 2026-11-28). Ladder Baseline 2
-is the ladder of the results up to 0.1.0, and the scale the `UCI_Elo`
-settings were on up to 0.1.0; from 0.2.0 they are on Baseline 3's scale
-(see "The scale of `UCI_Elo`").
+The reference ladder is **Ladder Baseline 4 (current, from 2026-12-08
+on); Ladder Baselines 1 to 3 are kept as history.** Baseline 4
+(2026-12-06) is the round robin run again with nine engines added near
+and above Vyvræl, the low limited rungs retired and three rounds; it
+replaces Baseline 3 as the ladder gauntlets are played against and rated
+with (the maintainer, 2026-12-08). Baseline 3 (2026-11-28) was the
+reference from 0.2.0 to 0.4.0, and `UCI_Elo`'s numbers are still on its
+scale until they are calibrated against Baseline 4 (see "The scale of
+`UCI_Elo`"). Ladder Baseline 2 is the ladder of the results up to 0.1.0,
+and the scale the `UCI_Elo` settings were on up to 0.1.0.
+
+- [`docs/testing/ladder-Baseline-4.md`](testing/ladder-Baseline-4.md)
+  records a round robin between 46 engines, played by the maintainer on
+  2026-12-06 with `match.ps1 roundrobin`: 42 ladder entries (33 of
+  Baseline 3's and nine new ones) and the four released Vyvræl builds
+  0.1.0, 0.2.0, 0.3.0 and 0.4.0, 6,210 games, 270 per engine, at
+  Baseline 3's settings with three rounds. Ordo's ratings are in
+  [`ladder-Baseline-4-ratings.txt`](testing/ladder-Baseline-4-ratings.txt)
+  and
+  [`ladder-Baseline-4-ratings.csv`](testing/ladder-Baseline-4-ratings.csv).
+  Its numbers are on its own scale: they cannot be compared with
+  Baseline 3's.
 
 - [`docs/testing/ladder-Baseline-3.md`](testing/ladder-Baseline-3.md)
   records a round robin between 44 engines, played by the maintainer on
@@ -1044,8 +1058,8 @@ relative to the anchor engine (Stockfish 19 = 0) and describe only those
 engines. Against them Vyvræl's strength was measured (milestone 6, known
 issue KI-8) by gauntlets against the lower rungs, with a separate results
 file; it must not be inserted into those baseline files or inferred from
-them. Ladder Baseline 3 has Vyvræl's builds among its players by design. A first snapshot of 0.1.0-alpha.1, from before
-milestone 6 and against Ladder Baseline 1, is in
+them. Ladder Baselines 3 and 4 have Vyvræl's builds among their players
+by design. A first snapshot of 0.1.0-alpha.1, from before milestone 6 and against Ladder Baseline 1, is in
 [`results-0.1.0-alpha.1.md`](testing/results-0.1.0-alpha.1.md); the
 milestone 6 measurement of 0.1.0-alpha.2, against Ladder Baseline 2, is in
 [`results-0.1.0-alpha.2.md`](testing/results-0.1.0-alpha.2.md).
@@ -1077,7 +1091,7 @@ with no illegal move, crash, stall or loss on time. Run them with the
 match scripts (see "Strength matches, SPRT and ratings") after
 `cargo build --release`: `h2h` with the build on both sides under two
 names for self-play, and `gauntlet` against opponents of the reference
-ladder, Ladder Baseline 3. For example, twenty games of self-play and eight
+ladder, Ladder Baseline 4. For example, twenty games of self-play and eight
 against each of two opponents:
 
 ```sh
@@ -1115,7 +1129,7 @@ cutechess-cli \
 For games against other engines, add `-tournament gauntlet`, keep Vyvræl as
 the first engine, and replace the second with one `-engine conf="<name>"`
 per opponent, where the name is the one in Cute Chess's own `engines.json`
-(the names of the reference ladder, Ladder Baseline 3). `-rounds 4` then
+(the names of the reference ladder, Ladder Baseline 4). `-rounds 4` then
 gives eight games against each. Every flag above was checked against
 `cutechess-cli --help` of version 1.5.1.
 
@@ -1702,8 +1716,8 @@ baseline's settings: the anchor "Stockfish 19" fixed at 0, the white
 advantage estimated from the games, and 500 simulations for the error
 bars. Several PGN files may be given. The anchor must have played in the
 games; for a gauntlet without Stockfish 19 give another, for example
-`--anchor "Vice 1.1" --anchor-rating -1599.3` to place it where the
-reference ladder, Ladder Baseline 3, has it.
+`--anchor "Vice 1.1" --anchor-rating -1597.1` to place it where the
+reference ladder, Ladder Baseline 4, has it.
 
 ### Reading an SPRT result
 
@@ -1812,8 +1826,8 @@ Draw rate (equal opponents) = 50.00 % +/- 0.00
   players and games of that run: a rating from one list cannot be put next
   to a rating from another, unless both runs share the anchor and enough of
   the same games. That is why a Vyvræl build is rated **together with
-  the reference ladder's games** in one run (Baseline 3's from 0.2.0 on,
-  Baseline 2's before).
+  the reference ladder's games** in one run (Baseline 4's from
+  2026-12-08 on, Baseline 3's from 0.2.0 to 0.4.0, Baseline 2's before).
 - **Ratings are not CCRL, FIDE or Lichess ratings**, and a nominal
   `UCI_Elo` in an engine's name is a label, not its strength.
 
@@ -1907,6 +1921,14 @@ default since 2026-12-05; see "Calibration of `UCI_Elo` (0.4.0,
 with the hand-crafted evaluation of 0.3.0. The scale is unchanged,
 Baseline 3's; the play behind each number changed. With `UseNNUE` off a
 number plays well below itself (not measured for 0.4.0).
+
+**Ladder Baseline 4 is the reference ladder from 2026-12-08,** but
+`UCI_Elo`'s numbers stay on Baseline 3's scale until they are calibrated
+again against it: the thirteen settings of 0.4.0's table played by the
+released 0.4.0 file against Baseline 4's rungs and rated with its games
+(the maintainer chose all thirteen, 2026-12-08). That run is also the
+check of option 3 in
+[`proposals/baseline-4.md`](proposals/baseline-4.md).
 
 ### Calibration of `UCI_Elo` (0.1.0-alpha.2, 2026-11-22)
 
