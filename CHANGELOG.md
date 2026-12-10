@@ -36,8 +36,15 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   Baseline 3: 46 engines, three rounds, with the four released Vyvræl
   builds from 0.1.0 to 0.4.0 among them. 0.4.0 finished 20th, an
   ordering on the project's own ladder, not an Elo
-  (`docs/testing/ladder-Baseline-4.md`). `UCI_Elo`'s numbers stay on
-  Baseline 3's scale until they are calibrated against Baseline 4.
+  (`docs/testing/ladder-Baseline-4.md`).
+- **`UCI_Elo` is on Ladder Baseline 4's scale: it runs from 850 to 2030**
+  (was 930 to 2020, on Baseline 3's). The weakenings are 0.4.0's; only
+  their numbers moved, measured again with the released 0.4.0 file
+  against Baseline 4 (4,880 games, `docs/TESTING.md`). From 1350 up a
+  number plays within 50 points of what it did; the two-ply settings
+  are 40 to 80 points lower, so a setting from 930 to 1259, or from
+  1980 to 2004, now plays a stronger weakening than before. The default stays 1360 (three plies, 147
+  centipawns instead of 146). Full-strength play is unchanged.
 
 ## [0.4.0] - 2026-12-05
 

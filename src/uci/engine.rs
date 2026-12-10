@@ -1576,7 +1576,7 @@ mod tests {
             assert_eq!(
                 refused[1],
                 format!(
-                    "info string UCI_Elo: expected a whole number from 930 to 2020, got `{out}`"
+                    "info string UCI_Elo: expected a whole number from 850 to 2030, got `{out}`"
                 )
             );
             assert_eq!(

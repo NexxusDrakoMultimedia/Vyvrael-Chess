@@ -63,8 +63,9 @@ In Ladder Baseline 4, my new reference ladder of 46 engines with the
 four releases from 0.1.0 to 0.4.0 in it, 0.4.0 finished 20th, between
 Rodent IV and CT800 1.46: again an ordering, not a rating
 ([docs/testing/ladder-Baseline-4.md](docs/testing/ladder-Baseline-4.md)).
-I measured `UCI_Elo` again with the network on: it now runs from 930 to
-2020, with 1360 as the default. See
+I measured `UCI_Elo` again with the network on, and then once more
+against Ladder Baseline 4: it now runs from 850 to 2030 on that
+ladder's scale, with 1360 as the default. See
 [docs/NNUE.md](docs/NNUE.md) for the network,
 [docs/ROADMAP.md](docs/ROADMAP.md) for the milestone plan
 and [CHANGELOG.md](CHANGELOG.md) for what has landed.

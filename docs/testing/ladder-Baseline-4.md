@@ -5,8 +5,8 @@ and four released Vyvræl builds (0.1.0, 0.2.0, 0.3.0 and 0.4.0) in one
 round robin of three rounds. It replaces [Ladder Baseline 3](ladder-Baseline-3.md)
 as the reference ladder from 2026-12-08 (the maintainer, 2026-12-08):
 gauntlets of the next builds are played against its rungs and rated with
-its games. The numbers of `UCI_Elo` stay on Baseline 3's scale until they
-are calibrated again against this ladder (see "What comes next"). The
+its games. The numbers of `UCI_Elo` are on this ladder's scale since they
+were calibrated against it on 2026-12-10 (see "What comes next"). The
 plan, its removals and its additions are in
 [`proposals/baseline-4.md`](../proposals/baseline-4.md), accepted on
 2026-12-05.
@@ -181,8 +181,8 @@ A gauntlet, for a later build or for a `UCI_Elo` setting, keeps Hash, Threads, t
 
 ## What comes next
 
-- **The option 3 check** ([`proposals/baseline-4.md`](../proposals/baseline-4.md), "Pass or fail for option 3"): the thirteen settings of `UCI_Elo` in 0.4.0's table are played again by the released 0.4.0 file against this ladder, and rated together with this run. Option 3 passes when each low setting scores 10% to 90% against at least two rungs, and Stockfish 19-1320 and -1500 each move 80 points or less when the calibration games are added. The maintainer chose to play all thirteen settings, not only the low ones, so that every number of `UCI_Elo` can move to this ladder's scale (2026-12-08).
-- **Until then** `UCI_Elo`'s numbers are on Baseline 3's scale, as [UCI.md](../UCI.md) says.
+- **The option 3 check passed** ([`proposals/baseline-4.md`](../proposals/baseline-4.md), "Pass or fail for option 3"): the thirteen settings of `UCI_Elo` in 0.4.0's table were played again by the released 0.4.0 file against this ladder on 2026-12-08 (4,880 games) and rated together with this run. Every setting scored 10% to 90% against three or more opponents, and Stockfish 19-1320 and -1500 moved -1.2 and +31.1 points. The maintainer chose to play all thirteen settings, not only the low ones, so that every number of `UCI_Elo` could move to this ladder's scale (2026-12-08).
+- **`UCI_Elo` is on this ladder's scale from 2026-12-10:** 850 to 2030, default 1360 ([`TESTING.md`](../TESTING.md), "Calibration of `UCI_Elo` against Ladder Baseline 4 (2026-12-08)"; [UCI.md](../UCI.md)).
 
 ## Engine binaries
 

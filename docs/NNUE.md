@@ -36,7 +36,8 @@ searches with it unless told otherwise (see "The embedded network").
 0.4.0 is the first release with the net, released on 2026-12-05.
 Its build was measured on the
 opponent ladder (10th of 46; see "Acceptance"); `UCI_LimitStrength` / `UCI_Elo` are calibrated with
-it (930 to 2020; see "Acceptance"). The sections below marked "planned"
+it (930 to 2020 on Ladder Baseline 3's scale; 850 to 2030 since they moved
+to Ladder Baseline 4's on 2026-12-10; see "Acceptance"). The sections below marked "planned"
 keep their names; what they describe is implemented, as each says.
 The decisions behind them are in [ROADMAP.md](ROADMAP.md), "Milestone
 9: neural evaluation (NNUE)".

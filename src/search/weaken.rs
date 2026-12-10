@@ -34,12 +34,14 @@ use crate::rng::Rng;
 pub const ELO_MIN: u32 = CALIBRATION[0].elo;
 /// Highest rating that can be asked for: the strongest setting measured.
 pub const ELO_MAX: u32 = CALIBRATION[CALIBRATION.len() - 1].elo;
-/// The rating used when none is chosen: three plies and 146 centipawns.
+/// The rating used when none is chosen: three plies and 147 centipawns.
 /// It is the round number nearest to what the default played before the
 /// calibration of 0.4.0 (1100 then: three plies and 145 centipawns, itself
 /// kept from 0.1.0's 1360 through 0.2.0's 1080), so a GUI that never sets
 /// `UCI_Elo` gets nearly the same weakening as before. With the network,
-/// the default since 0.4.0, that weakening plays stronger than it did.
+/// the default since 0.4.0, that weakening plays stronger than it did. On
+/// Ladder Baseline 4's scale it is still 1360, one centipawn noisier than
+/// on Baseline 3's (146).
 pub const ELO_DEFAULT: u32 = 1360;
 
 /// One point of the calibration: a rating on the `UCI_Elo` scale and the
@@ -50,11 +52,12 @@ struct Point {
     noise: Score,
 }
 
-/// The calibration of `UCI_Elo`: thirteen weakenings measured with the
-/// calibration build of 0.4.0 on 2026-12-05, with the network
-/// `vyvrael-40` on (`docs/TESTING.md`, "Calibration of `UCI_Elo`
-/// (0.4.0)"), their ratings on the scale of Ladder Baseline 3, rounded to
-/// tens.
+/// The calibration of `UCI_Elo`: thirteen weakenings of 0.4.0's search,
+/// with the network `vyvrael-40` on, chosen with the calibration build of
+/// 0.4.0 on 2026-12-05 and measured again with the released file on
+/// 2026-12-08 against Ladder Baseline 4 (`docs/TESTING.md`, "Calibration
+/// of `UCI_Elo` against Ladder Baseline 4"), their ratings on Baseline 4's
+/// scale, rounded to tens.
 ///
 /// The points are grouped by depth, the depths in rising order, and within
 /// a depth sorted by rating, with the misjudgement falling as the rating
@@ -64,8 +67,8 @@ struct Point {
 /// rating to the deepest group whose measured range holds it.
 ///
 /// Between the last point of one depth and the first of the next no
-/// group's range holds a rating, so 1,261 to 1,349 play as 1,260, 1,661
-/// to 1,679 as 1,660, 1,781 to 1,869 as 1,780 and 1,961 to 1,989 as
+/// group's range holds a rating, so 1,211 to 1,349 play as 1,210, 1,691
+/// to 1,699 as 1,690, 1,831 to 1,879 as 1,830 and 1,961 to 1,979 as
 /// 1,960: weak for the number, never stronger than a higher one.
 ///
 /// **Provisional:** measured for one build of the search, with the
@@ -74,22 +77,22 @@ struct Point {
 /// ratings (not measured for 0.4.0).
 const CALIBRATION: [Point; 13] = [
     Point {
-        elo: 930,
+        elo: 850,
         depth: 2,
         noise: 300,
     },
     Point {
-        elo: 1040,
+        elo: 980,
         depth: 2,
         noise: 230,
     },
     Point {
-        elo: 1120,
+        elo: 1080,
         depth: 2,
         noise: 171,
     },
     Point {
-        elo: 1260,
+        elo: 1210,
         depth: 2,
         noise: 112,
     },
@@ -99,27 +102,27 @@ const CALIBRATION: [Point; 13] = [
         noise: 151,
     },
     Point {
-        elo: 1470,
+        elo: 1480,
         depth: 3,
         noise: 90,
     },
     Point {
-        elo: 1660,
+        elo: 1690,
         depth: 3,
         noise: 20,
     },
     Point {
-        elo: 1680,
+        elo: 1700,
         depth: 4,
         noise: 60,
     },
     Point {
-        elo: 1780,
+        elo: 1830,
         depth: 4,
         noise: 10,
     },
     Point {
-        elo: 1870,
+        elo: 1880,
         depth: 5,
         noise: 40,
     },
@@ -129,12 +132,12 @@ const CALIBRATION: [Point; 13] = [
         noise: 5,
     },
     Point {
-        elo: 1990,
+        elo: 1980,
         depth: 6,
         noise: 30,
     },
     Point {
-        elo: 2020,
+        elo: 2030,
         depth: 6,
         noise: 5,
     },
@@ -882,19 +885,19 @@ mod tests {
     /// noise): written out here rather than read from the table, so that a
     /// change to the table has to change this test too.
     const MEASURED: [(u32, u32, Score); 13] = [
-        (930, 2, 300),
-        (1040, 2, 230),
-        (1120, 2, 171),
-        (1260, 2, 112),
+        (850, 2, 300),
+        (980, 2, 230),
+        (1080, 2, 171),
+        (1210, 2, 112),
         (1350, 3, 151),
-        (1470, 3, 90),
-        (1660, 3, 20),
-        (1680, 4, 60),
-        (1780, 4, 10),
-        (1870, 5, 40),
+        (1480, 3, 90),
+        (1690, 3, 20),
+        (1700, 4, 60),
+        (1830, 4, 10),
+        (1880, 5, 40),
         (1960, 5, 5),
-        (1990, 6, 30),
-        (2020, 6, 5),
+        (1980, 6, 30),
+        (2030, 6, 5),
     ];
 
     #[test]
@@ -922,16 +925,16 @@ mod tests {
         for (elo, depth, noise) in MEASURED {
             assert_eq!(Weakening::for_elo(elo), Weakening { depth, noise }, "{elo}");
         }
-        assert_eq!(ELO_MIN, 930);
-        assert_eq!(ELO_MAX, 2020);
+        assert_eq!(ELO_MIN, 850);
+        assert_eq!(ELO_MAX, 2030);
         assert_eq!(ELO_DEFAULT, 1360);
-        // 10 of the 120 points from 1,350 (151) to 1,470 (90): 145.92,
+        // 10 of the 130 points from 1,350 (151) to 1,480 (90): 146.31,
         // rounded towards more noise.
         assert_eq!(
             Weakening::for_elo(ELO_DEFAULT),
             Weakening {
                 depth: 3,
-                noise: 146
+                noise: 147
             }
         );
         // Out of range is clamped.
@@ -942,7 +945,7 @@ mod tests {
 
     #[test]
     fn between_the_points_the_misjudgement_is_interpolated() {
-        // Halfway from 1,990 (30) to 2,020 (5): 17.5, rounded towards more
+        // Halfway from 1,980 (30) to 2,030 (5): 17.5, rounded towards more
         // noise.
         assert_eq!(
             Weakening::for_elo(2005),
@@ -951,18 +954,18 @@ mod tests {
                 noise: 18
             }
         );
-        // 7 of the 80 points from 1,040 (230) to 1,120 (171): 224.84,
+        // 27 of the 100 points from 980 (230) to 1,080 (171): 214.07,
         // rounded towards more noise.
         assert_eq!(
-            Weakening::for_elo(1047),
+            Weakening::for_elo(1007),
             Weakening {
                 depth: 2,
-                noise: 225
+                noise: 215
             }
         );
-        // 95 of the 190 points from 1,470 (90) to 1,660 (20).
+        // 105 of the 210 points from 1,480 (90) to 1,690 (20).
         assert_eq!(
-            Weakening::for_elo(1565),
+            Weakening::for_elo(1585),
             Weakening {
                 depth: 3,
                 noise: 55
@@ -990,10 +993,10 @@ mod tests {
         // one depth and the first of the next, so they play as the point
         // below rather than as anything unmeasured.
         const GAPS: [(u32, u32, u32, Score); 4] = [
-            (1261, 1350, 2, 112),
-            (1661, 1680, 3, 20),
-            (1781, 1870, 4, 10),
-            (1961, 1990, 5, 5),
+            (1211, 1350, 2, 112),
+            (1691, 1700, 3, 20),
+            (1831, 1880, 4, 10),
+            (1961, 1980, 5, 5),
         ];
         for (first, next, depth, noise) in GAPS {
             for elo in first..next {
@@ -1007,10 +1010,10 @@ mod tests {
     fn a_higher_rating_never_plays_weaker() {
         // Deeper, or as deep with no more misjudgement. The noise rises
         // at each step to a deeper group (from 112 at 1,349 to 151 at
-        // 1,350, from 20 at 1,679 to 60 at 1,680, and so on). Both sides
+        // 1,350, from 20 at 1,699 to 60 at 1,700, and so on). Both sides
         // of each step are measured settings: the deeper side is the
         // deeper group's first point, and the shallower side plays as the
-        // last point of its depth (1,349 as 1,260, 1,679 as 1,660), which
+        // last point of its depth (1,349 as 1,210, 1,699 as 1,690), which
         // rated below it.
         let mut previous = Weakening::for_elo(ELO_MIN);
         for elo in ELO_MIN..=ELO_MAX {

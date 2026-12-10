@@ -6,8 +6,8 @@ engines. It replaces [Ladder Baseline 2](ladder-Baseline-2.md), which had
 30 other engines and no Vyvræl, as the reference ladder: gauntlets from
 0.2.0 on are played against its rungs and rated with its games (the
 maintainer, 2026-11-28). [Ladder Baseline 4](ladder-Baseline-4.md)
-replaced it as the reference ladder on 2026-12-08; `UCI_Elo`'s numbers
-stay on its scale until they are calibrated against Baseline 4.
+replaced it as the reference ladder on 2026-12-08, and `UCI_Elo`'s
+numbers moved to Baseline 4's scale on 2026-12-10.
 
 > **Read this as an ordering, not a rating.** The Ordo numbers below are
 > relative to the anchor engine (Stockfish 19 = 0) on a scale stretched by

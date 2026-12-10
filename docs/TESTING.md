@@ -94,10 +94,10 @@ Unit tests live next to the code in `#[cfg(test)]` modules.
 | `uci` win, draw and loss | The module's exponential agrees with the standard one to twelve digits from -40 to 40; the model's figures at six scores, worked out by hand; for every score from -3000 to 3000 the three add up to 1000, mirror those of the opposite score, and the win never falls as the score rises; a forced mate is a certain win or loss. |
 | `uci` time management | No clock and no move time means no time limit, also when only the other side's clock is sent; `movetime` is used less the overhead and takes precedence over a clock; the overhead is the one passed in (six values from 0 to 60 s, for a move time and for the last move before a time control), caps the time without shortening an ordinary share, and moves the deadline; each side uses its own clock and increment, and a clock sent without increments works and does not borrow the other side's; `movestogo` divides the time, and 1 or 0 allows all that is left less the overhead; the plan never exceeds the clock for 96 combinations of time, increment and moves to go, including a large increment on an almost empty clock (1 ms); limits combine the deadline with depth and nodes; `infinite` switches the clock off. A clock at or below the overhead gets no time, whatever the increment, and one millisecond more gets that millisecond. For known issue KI-12 (kept after 0.2.0 as an accepted limit; see "Move Overhead taken off first") a game without increment is played out against the plan alone: the flag never falls (before the fix it fell on move 150 from one second and on move 77 from a tenth of a second), and with half a millisecond a move unaccounted for it falls on moves 162 and 94 (before: 123 and 55) |
 | `uci` engine | These tests run on an engine started with `UseNNUE` off (the helper `engine()`), so they pin what the hand-crafted search answers (moves, scores, node counts) and a new network does not move them; `default_engine()` is the engine as it starts, with the network on, and the tests of the network use it or switch `UseNNUE` on. `uci` and `isready` are answered; `go depth` makes exactly the search a direct call makes (same nodes, line and best move), which is the check that the protocol layer changes nothing; a new engine is at the start position; `position` with moves equals the same position as a FEN; an illegal move (five kinds) or a bad FEN refuses the whole command and keeps the position; the game history reaches the search (a repetition found only with it); `ucinewgame` resets; no legal move gives `bestmove 0000`; mates are reported in moves; node and move-time limits end the search; an infinite search and a bare `go` answer only after `stop`, and `isready` is answered meanwhile; `go ponder` answers only after `stop` too, even when its search is over, ignores the clock it is sent (with a millisecond left it reaches depth 5 at full strength, and the deepest weakening completes every pass, where a plain `go` stops after the first depth or pass), and every way out of it (a new `go`, `position`, `ucinewgame`, `quit`, the end of the input) gives one `bestmove`, drawing no random numbers at full strength; `ponderhit` starts the clock then (a 400 ms move answered at least 300 ms after a `ponderhit` sent 300 ms into the ponder search), a ponder search that is over answers at `ponderhit` at once, one limited only by depth, nodes or a mate answers after `ponderhit` without `stop`, one with no time limit (`infinite`, a bare `go ponder`) still waits for `stop`, after it a weakened search and a varied one answer once without `stop` (the varied one, with no depth limit, only because the clock reaches it), and `ponderhit` with no ponder search (none, an ordinary one, after `stop`, a second time) is reported and changes nothing; with `Ponder` on, `go depth 3` from the start position answers `bestmove` with the first move of the library search's line and `ponder` with the second, legal after it, its `info` lines unchanged, while off it answers as before and weakened it names no reply; with `Variety` it names none in the first twelve full moves, whether it keeps the best move (`Variety` 1 with a hanging queen to take, which names its reply without `Variety`) or plays another (100 from the start position), five seeds each, and names one again later in the game; `stop` ends a long search within two seconds, and says nothing without a search; `position` and `ucinewgame` end a running search before they act; `go infinite depth 1` searches one depth and still waits for `stop`; `go` thinks on the clock of the side to move, for both sides; `Move Overhead` reaches the clock (five seconds kept back from a five-second move time answers at once, and none kept back lets the search past the first depth); limited strength is given the game's history and the limits of `go`; full strength draws no random numbers; weakened play draws from the strength stream of the seed, checked against the library for six seeds; a second `go` ends the first; `quit` ends the search and the loop; what is not understood is reported with `info string`; every output line is a protocol line; at the end of input a search is allowed to finish and an infinite one is stopped; lines that are not valid UTF-8 are reported and the commands after them still obeyed, with the running search still reporting; a read error ends the loop only after the search has reported. `d` sends the board, FEN, hash key and checking pieces (both pieces of a double check) and `eval` the seven lines of `eval::report` and then the three of the network that comes with the engine (ten in all, the same with `UseNNUE` on or off), every line as `info string`; sent during a search they arrive as whole blocks and the search prints what it prints without them. With `UCI_ShowWDL` on, every `info` line of a full-strength and of a weakened search has `wdl` and three numbers adding up to 1000 straight after the score, and without them the output is the plain search's, move included. With `SearchStats` on, a depth-3 search of the start position sends six `info string stats` lines between its last `info` line and `bestmove` (21, 74 and 574 nodes; the two count lines equal those of the library's own search) and is otherwise unchanged; a weakened search sends none. The table lasts a game: the same `go depth 5` again takes less than a quarter of the nodes with the same move, and after `ucinewgame` the output is the first search's line for line. `Hash` sizes the table from the next search on (2 MiB is 131,072 slots); the same size named again keeps the table, another size empties it, a refused value changes nothing. `Clear Hash` makes the next search the first search of the game again, line for line, in any letter case and with a value sent along, once per press; it says nothing and changes no option; pressed during a search, it leaves that search its table and empties it before the next. `go searchmoves`: the answer and the first move of every line shown are among the moves named, in either order of the parameters, and the next search is free again; a word that is no legal move (unknown, of the other side, leaving the king in check, or a repeat) is reported and left out, and if none is left all moves are searched; with `UCI_LimitStrength` it is not used and says so. |
-| `uci` options | Every declared option can be set to its declared default, which changes nothing (so the declaration and the real default agree); option names ignore letter case, for every option in three spellings, but must match in full, and `true` and `false` must be lower case; an unknown option is refused; `Hash` accepts 1 to 65536 and refuses eight kinds of bad value and a missing one, keeping the old value; `Threads` accepts 1 and refuses anything else; `Seed` is 0 by default, accepts 0 to 2147483647 in decimal and refuses larger numbers, negative ones and hexadecimal; the old `DeterministicRNG` and `RngSeed` are unknown options; `Variety` is 0 by default, accepts 0 to 100 and refuses five kinds of bad value; `UCI_LimitStrength` is off by default; `UCI_Elo` is 1360 by default, accepts 930 to 2020 and 1100 (0.3.0's default), refuses the numbers next to its ends (929 and 2021) and the lower ends of the earlier ranges (400, 720 and 730), and does not switch limiting on; `Move Overhead` accepts 0 to 5000, refuses six kinds of bad value and a missing one, and is not known under four near-miss spellings of its two-word name; the declared options are exactly the thirteen, in order, `Ponder` tenth, `UseNNUE` and `EvalFile` after it and `Clear Hash` last; `UseNNUE` is declared on (`option name UseNNUE type check default true`) and is on in the default options, reads `true` and `false` and refuses five other values; `EvalFile` is declared as a string with the default `<empty>`, keeps a path as sent (a space, backslashes), reads an empty value and `<empty>` as no file and refuses a missing value; `UCI_ShowWDL` is declared off, reads `true` and `false` in any letter case of its name and refuses anything else. In the engine: `uci` lists the options after the `id` lines and before `uciok`; `setoption` changes the option silently, and a refused value is reported with `info string`; the seed comes from system entropy by default, lies from 1 to 2147483647 and is logged in reply to `uci`; `Seed` sets the seed with a log line, the same value again says nothing, a refused value keeps the seed, and 0 goes back to an entropy seed with a log line; every `ucinewgame` logs the seed, given or from entropy. No test relies on two entropy seeds differing. `Variety`: at 0, explicit or default, the output is exactly the plain search's for every seed, and the move is the best; at 60 with a fixed `Seed` and `go depth` each game is reproducible, the search's own `info` lines are exactly the plain search's (root only), some of twelve seeds play another move than the best, each says so in an `info string`, an independent exact search puts the move played within 60 of the best, and the last `info` line is for the move played; after the twelfth full move it changes nothing; under `UCI_LimitStrength` it changes nothing over three moves, so it draws nothing; every `ucinewgame` adds a seed line of its own. With `UCI_LimitStrength` on: one `info` line at the weakened depth and a legal move, whatever depth `go` asked for; a chosen seed makes a two-move game reproducible; twenty seeds do not all open the same way; `ucinewgame` restarts the sequence of a chosen seed, while without it the same position is not always answered the same; in a session without a chosen seed each of three games logs its seed, and replaying with that seed reproduces that game's moves, the second and third games included; switching the option on and off again leaves full-strength play exactly as it was; the lowest and the highest `UCI_Elo` (930 and 2020) look 2 and 6 plies ahead, a rating out of range (3000, or the old lowest 400 and 730) is refused and the default kept, and without `UCI_LimitStrength` the rating changes nothing. `SearchStats` is declared off and reads `true` and `false` only; so is `Ponder`. `Clear Hash` is declared as a button without a default, is recognised in any letter case and only in full, and cannot be set like a value; the options with a value are not taken for buttons. |
+| `uci` options | Every declared option can be set to its declared default, which changes nothing (so the declaration and the real default agree); option names ignore letter case, for every option in three spellings, but must match in full, and `true` and `false` must be lower case; an unknown option is refused; `Hash` accepts 1 to 65536 and refuses eight kinds of bad value and a missing one, keeping the old value; `Threads` accepts 1 and refuses anything else; `Seed` is 0 by default, accepts 0 to 2147483647 in decimal and refuses larger numbers, negative ones and hexadecimal; the old `DeterministicRNG` and `RngSeed` are unknown options; `Variety` is 0 by default, accepts 0 to 100 and refuses five kinds of bad value; `UCI_LimitStrength` is off by default; `UCI_Elo` is 1360 by default, accepts 850 to 2030 and 1100 (0.3.0's default), refuses the numbers next to its ends (849 and 2031) and the lower ends of the earlier ranges (400, 720 and 730), and does not switch limiting on; `Move Overhead` accepts 0 to 5000, refuses six kinds of bad value and a missing one, and is not known under four near-miss spellings of its two-word name; the declared options are exactly the thirteen, in order, `Ponder` tenth, `UseNNUE` and `EvalFile` after it and `Clear Hash` last; `UseNNUE` is declared on (`option name UseNNUE type check default true`) and is on in the default options, reads `true` and `false` and refuses five other values; `EvalFile` is declared as a string with the default `<empty>`, keeps a path as sent (a space, backslashes), reads an empty value and `<empty>` as no file and refuses a missing value; `UCI_ShowWDL` is declared off, reads `true` and `false` in any letter case of its name and refuses anything else. In the engine: `uci` lists the options after the `id` lines and before `uciok`; `setoption` changes the option silently, and a refused value is reported with `info string`; the seed comes from system entropy by default, lies from 1 to 2147483647 and is logged in reply to `uci`; `Seed` sets the seed with a log line, the same value again says nothing, a refused value keeps the seed, and 0 goes back to an entropy seed with a log line; every `ucinewgame` logs the seed, given or from entropy. No test relies on two entropy seeds differing. `Variety`: at 0, explicit or default, the output is exactly the plain search's for every seed, and the move is the best; at 60 with a fixed `Seed` and `go depth` each game is reproducible, the search's own `info` lines are exactly the plain search's (root only), some of twelve seeds play another move than the best, each says so in an `info string`, an independent exact search puts the move played within 60 of the best, and the last `info` line is for the move played; after the twelfth full move it changes nothing; under `UCI_LimitStrength` it changes nothing over three moves, so it draws nothing; every `ucinewgame` adds a seed line of its own. With `UCI_LimitStrength` on: one `info` line at the weakened depth and a legal move, whatever depth `go` asked for; a chosen seed makes a two-move game reproducible; twenty seeds do not all open the same way; `ucinewgame` restarts the sequence of a chosen seed, while without it the same position is not always answered the same; in a session without a chosen seed each of three games logs its seed, and replaying with that seed reproduces that game's moves, the second and third games included; switching the option on and off again leaves full-strength play exactly as it was; the lowest and the highest `UCI_Elo` (850 and 2030) look 2 and 6 plies ahead, a rating out of range (3000, or the old lowest 400 and 730) is refused and the default kept, and without `UCI_LimitStrength` the rating changes nothing. `SearchStats` is declared off and reads `true` and `false` only; so is `Ponder`. `Clear Hash` is declared as a button without a default, is recognised in any letter case and only in full, and cannot be set like a value; the options with a value are not taken for buttons. |
 | `rng` entropy and streams | The stream indices are 0, 1 and 2 and are never renumbered; the first three outputs of the strength stream of the default seed are pinned (computed with an independent implementation); every entropy seed is a valid `Seed`, from 1 to 2147483647 and never 0, and any 64 random bits map to such a seed, the same every time; no test relies on two entropy seeds differing, which chance could break. |
 | `search` variety | It applies only above 0 and up to the twelfth full move; never with a mate for or against; over three opening positions, three `Variety` values and eight seeds every choice is within `Variety` of the best and has the score an exact search of it gives; a move that leaves the queen to be taken is never chosen over twenty seeds, while other queen moves are; a rook move that allows a back-rank mate passes the cheap filter (checked) and the second check still never lets it be played, while other safe moves are; the same seed gives the same choice and twenty seeds play more than one move; the weight is largest for the best move and falls with every centipawn of loss; one number is drawn per choice; with `stop` already raised, a budget of one node, or a passed deadline in the cell `ponderhit` sets, only the best move is offered; the budget is split two thirds to the search (`split_deadline` gives the same moment as `split_limits`), a depth limit stays with the search. |
-| `search` weakening | Without noise it finds exactly the move and score of the ordinary search at the same depth, on seven positions including mates for and against; the same seed gives the same move; with noise the choice varies over seeds (at least five different legal first moves in forty); a mistake larger than twice the noise is never made (a hanging queen is always taken, and the reported score is the true one); a mate in one is played whatever the noise; errors are bounded, centred and mostly small, and a mate draws the same random numbers as any other move; no legal move; the game history is used (a repetition); with the deadline already passed or `stop` already raised it still takes a hanging queen and makes exactly the one-ply choice for the same seed, on 25 seeds, never the first generated move; a passed deadline in the cell `ponderhit` sets does the same as one in the limits (the one-ply choice for each of five seeds, at depth 1); a pass cut short by a node limit is discarded whole and the answer is the previous pass's, and a limit smaller than the first pass does not stop it; where the first pass is very long (nine queens a side, even its first move generated longer than 65,536 nodes), a raised stop flag and a passed deadline end it at exactly 65,536 nodes, with depth 0, the move the ordinary search tries first (a capture, not the first move generated), the static evaluation as its score and a line of that move alone; where the first pass is long but each move short (five queens a side, 73 moves of under 65,536 nodes each), they end it between moves, right after the move that takes the count past 65,536, with depth 0 and, for eight seeds, exactly the choice the seed's errors make among the moves scored so far, with that move's searched score (not every seed choosing the same move); exactly one error is drawn per root move whatever the position holds; the fifty-move rule is honoured (a mate too late is a draw, one just in time is a mate); the table is the thirteen measured settings of the calibration, in groups by depth, the depths rising, and within a depth the ratings rising and the misjudgement falling; each measured rating gives exactly its measured weakening; the range is 930 to 2020 and out-of-range ratings (the old 400 included) are clamped, the default 1360 gives three plies and 146 centipawns; between points of the same depth the misjudgement is interpolated, rounded towards more noise (2005, 1047 and 1565); the ranges of the depths do not overlap, and each depth begins exactly at its first point (the rating before it plays the depth below); the ratings in the four gaps between the depths (1261 to 1349, 1661 to 1679, 1781 to 1869, 1961 to 1989) play as the strongest point below them; a higher rating never looks less far, and at the same depth never errs more, over the whole range. |
+| `search` weakening | Without noise it finds exactly the move and score of the ordinary search at the same depth, on seven positions including mates for and against; the same seed gives the same move; with noise the choice varies over seeds (at least five different legal first moves in forty); a mistake larger than twice the noise is never made (a hanging queen is always taken, and the reported score is the true one); a mate in one is played whatever the noise; errors are bounded, centred and mostly small, and a mate draws the same random numbers as any other move; no legal move; the game history is used (a repetition); with the deadline already passed or `stop` already raised it still takes a hanging queen and makes exactly the one-ply choice for the same seed, on 25 seeds, never the first generated move; a passed deadline in the cell `ponderhit` sets does the same as one in the limits (the one-ply choice for each of five seeds, at depth 1); a pass cut short by a node limit is discarded whole and the answer is the previous pass's, and a limit smaller than the first pass does not stop it; where the first pass is very long (nine queens a side, even its first move generated longer than 65,536 nodes), a raised stop flag and a passed deadline end it at exactly 65,536 nodes, with depth 0, the move the ordinary search tries first (a capture, not the first move generated), the static evaluation as its score and a line of that move alone; where the first pass is long but each move short (five queens a side, 73 moves of under 65,536 nodes each), they end it between moves, right after the move that takes the count past 65,536, with depth 0 and, for eight seeds, exactly the choice the seed's errors make among the moves scored so far, with that move's searched score (not every seed choosing the same move); exactly one error is drawn per root move whatever the position holds; the fifty-move rule is honoured (a mate too late is a draw, one just in time is a mate); the table is the thirteen measured settings of the calibration, in groups by depth, the depths rising, and within a depth the ratings rising and the misjudgement falling; each measured rating gives exactly its measured weakening; the range is 850 to 2030 and out-of-range ratings (the old 400 included) are clamped, the default 1360 gives three plies and 147 centipawns; between points of the same depth the misjudgement is interpolated, rounded towards more noise (2005, 1007 and 1585); the ranges of the depths do not overlap, and each depth begins exactly at its first point (the rating before it plays the depth below); the ratings in the four gaps between the depths (1211 to 1349, 1691 to 1699, 1831 to 1879, 1961 to 1979) play as the strongest point below them; a higher rating never looks less far, and at the same depth never errs more, over the whole range. |
 | `vyvrael-data` command line | `help` (three spellings) prints the usage text to stdout; no arguments, and an unknown command, exit with status 2 and the usage text on stderr, the first naming the tool's version and the engine's. |
 | `vyvrael-data` PGN | Tag pairs with quotes and backslashes escaped and an empty value; eight lines that are not one tag pair refused. Movetext: the main line read through comments (with `[%eval]` and `[%clk]`, a `;` comment, a comment over several lines holding brackets), nested variations, an annotation glyph, marks, and move numbers written apart, with dots for Black and run into the move; each of the four results and none; an escape line starting with `%` passed over; refused: an unclosed comment, a `}` that closes none, a null move (`--`), a variation left open or closed twice, a move or a variation after the result (a comment there is read), variations nested too deep, a token or a comment over its limit. |
 | `vyvrael-data` games | The Opera Game read as Lichess writes a game, its tags found, played out to its 33 plies (from the start position, ending with the mating rook move) or to fewer when asked. Five games in a row, after a byte-order mark and blank lines: each starting line counted (3, 13, 17, 22, 25), a bad tag skipped with its line and reason, a comment holding blank lines and a line that starts with `[` read through, an open variation skipped, and the game after it read; empty input has no games. A game that is not UTF-8 is skipped and the next one read; an over-long line skips its game; damage inside an open comment (a line that is not UTF-8, or one too long) skips its game alone and the two games after it are read; three games without tags are told apart by the blank line after each result (a blank line before the result, or inside a comment, does not end one), and a tagless game follows a tagged one; a move that is not legal is reported at its ply, and plays out up to it; a `SetUp` game starts from its `FEN`, and a bad one is reported. |
@@ -1005,10 +1005,10 @@ on); Ladder Baselines 1 to 3 are kept as history.** Baseline 4
 (2026-12-06) is the round robin run again with nine engines added near
 and above Vyvræl, the low limited rungs retired and three rounds; it
 replaces Baseline 3 as the ladder gauntlets are played against and rated
-with (the maintainer, 2026-12-08). Baseline 3 (2026-11-28) was the
-reference from 0.2.0 to 0.4.0, and `UCI_Elo`'s numbers are still on its
-scale until they are calibrated against Baseline 4 (see "The scale of
-`UCI_Elo`"). Ladder Baseline 2 is the ladder of the results up to 0.1.0,
+with (the maintainer, 2026-12-08), and `UCI_Elo`'s numbers are on its
+scale since 2026-12-10 (see "The scale of `UCI_Elo`"). Baseline 3
+(2026-11-28) was the reference from 0.2.0 to 0.4.0, and the scale of
+0.4.0's release. Ladder Baseline 2 is the ladder of the results up to 0.1.0,
 and the scale the `UCI_Elo` settings were on up to 0.1.0.
 
 - [`docs/testing/ladder-Baseline-4.md`](testing/ladder-Baseline-4.md)
@@ -1922,13 +1922,14 @@ with the hand-crafted evaluation of 0.3.0. The scale is unchanged,
 Baseline 3's; the play behind each number changed. With `UseNNUE` off a
 number plays well below itself (not measured for 0.4.0).
 
-**Ladder Baseline 4 is the reference ladder from 2026-12-08,** but
-`UCI_Elo`'s numbers stay on Baseline 3's scale until they are calibrated
-again against it: the thirteen settings of 0.4.0's table played by the
-released 0.4.0 file against Baseline 4's rungs and rated with its games
-(the maintainer chose all thirteen, 2026-12-08). That run is also the
-check of option 3 in
-[`proposals/baseline-4.md`](proposals/baseline-4.md).
+**From 2026-12-10 the scale is Ladder Baseline 4's,** the reference
+ladder from 2026-12-08: the thirteen settings of 0.4.0's table were
+played by the released 0.4.0 file against Baseline 4's rungs and rated
+with its games (the maintainer chose all thirteen, 2026-12-08; see
+"Calibration of `UCI_Elo` against Ladder Baseline 4 (2026-12-08)"). The
+weakenings are 0.4.0's; their numbers are now 850 to 2030. That run was
+also the check of option 3 in
+[`proposals/baseline-4.md`](proposals/baseline-4.md), which passed.
 
 ### Calibration of `UCI_Elo` (0.1.0-alpha.2, 2026-11-22)
 
@@ -2705,6 +2706,11 @@ misjudgement interpolated between that group's points):
 
 ### Calibration of `UCI_Elo` (0.4.0, 2026-12-05)
 
+**Replaced on 2026-12-10** by the calibration against Ladder Baseline 4
+below, which moved the same weakenings to Baseline 4's scale. It is the
+calibration 0.4.0 was released with, on Ladder Baseline 3's scale, and
+is kept as the record.
+
 0.4.0 evaluates with the network `vyvrael-40` by default, and the
 weakened search uses the evaluation in use, so the thirteen weakenings
 of 0.3.0's table were measured again with the network on, in the same
@@ -3051,6 +3057,168 @@ group's range played as the point below it):
   | `gauntlet-Vyvrael-0.4.0-D5N5-cal040x` | 240 | `a73fc80148d218a5551a8aef44b5f1745491a1b0782b1b762a613a9d1071d619` |
   | `gauntlet-Vyvrael-0.4.0-D6N30-cal040x` | 240 | `14f73c951fbedaddb651f1cc1ab3d9248c39098b927987787be82967b755e99a` |
   | `gauntlet-Vyvrael-0.4.0-D6N5-cal040x` | 240 | `2164fc300c3e31f383b6688646b865479bd966469092136c0b6df11fec8bc27d` |
+
+### Calibration of `UCI_Elo` against Ladder Baseline 4 (2026-12-08)
+
+Ladder Baseline 4 became the reference ladder on 2026-12-08, so the
+thirteen weakenings of 0.4.0's table were played again, by the released
+0.4.0 file, against Baseline 4's rungs, and rated in one Ordo run with
+Baseline 4's games. The maintainer chose all thirteen (2026-12-08). The
+weakenings are unchanged; only their numbers move, to Baseline 4's
+scale. The run is also the check of option 3 in
+[`proposals/baseline-4.md`](proposals/baseline-4.md): whether the
+lowest settings can still be placed once the low CT800 and Arasan rungs
+are gone.
+
+- **Build:** the released `vyvrael-0.4.0-avx2.exe` (SHA-256
+  `d9d0f175972e8c1d0b7b57580a16a9a1fa297a4d0e92a6ddbe965f4132051988`). No
+  calibration build was needed: the released table already selects each
+  point at its own number, the name in the games
+  (`Vyvrael 0.4.0-D2N300` and so on) giving the point.
+- **Date / host:** 2026-12-07 17:56 to 20:49 UTC (2 hours 53 minutes),
+  the Windows workstation; `scripts/windows/match.ps1` from the clean
+  commit `47e270d`, through a local run script that checked the SHA-256
+  of the release file and of Baseline 4's PGN first and rated the games
+  at the end. Its transcript shows "The pipeline has been stopped" once
+  per match, an artefact of how `match.ps1`'s console output reaches
+  `Start-Transcript`: every match finished with status 0.
+- **Settings:** 10+0.1, `UCI_LimitStrength` on with each point's
+  `UCI_Elo`, `-Deterministic` (`Seed` 822286742, `Variety` 0), 20
+  rounds of two games, the same openings, adjudication and concurrency
+  (6) as Baseline 4.
+- **Opponents:** each point against the rungs around its old number, 40
+  games against each (80 for D3N90 and D3N20 against Stockfish 19-1500
+  and Rodent IV-2000, which are in both their groups):
+  - low (D2N300 to D3N20; seed 20261129): Stockfish 19-1320 and -1500,
+    Rodent IV-1600 and -2000;
+  - high (D3N90 to D6N5; seed 20261204): Stockfish 19-1500, -1800 and
+    -2000, Rodent IV-2000, Blunder 4.0.0, Rustic Alpha 3.0.6,
+    MinimalChess 0.4.1 and Vice 1.1;
+  - top (D5N5, D6N30 and D6N5; seed 20261206): Blunder 5.0.0,
+    MinimalChess 0.5 and 0.6, Stockfish 19-2200 and -2400, Tantabus
+    1.0.2;
+  - and each point against the next in 40 games (seeds 20261130, then
+    20261205 from D3N20 on).
+- **Games:** 30 matches, 4,880 games, the same count in the run notes
+  and in the PGNs. No illegal move, crash, disconnect, stall or loss on
+  time. The logs warn that Blunder 4.0.0 and MinimalChess 0.4.1 have no
+  `Hash` option (as in Baseline 4), and twice "pipe reader was
+  terminated", each right after a game that had ended by adjudication.
+- **Ordo:** `scripts/windows/rate.ps1` over Baseline 4's PGN and the 30
+  new ones, Stockfish 19 = 0, as for Baseline 4. Output
+  `b4-calibration-2026-12-08-0356-ratings.csv` (SHA-256
+  `f435568976759c09fa805ac0c542c4b63bde6f9f11866ead5efa215762fdee22`), kept
+  locally.
+
+**The numbers.** `UCI_Elo` is the Ordo rating plus 3,500, rounded to
+tens:
+
+| Point | Plies / cp | Ordo | Error | Points / games | `UCI_Elo` | On Baseline 3's scale |
+| --- | --- | --: | --: | --- | --: | --: |
+| D2N300 | 2 / 300 | -2,654.7 | 118.6 | 28.0 / 200 | 850 | 930 |
+| D2N230 | 2 / 230 | -2,517.2 | 111.4 | 71.5 / 240 | 980 | 1040 |
+| D2N171 | 2 / 171 | -2,423.1 | 109.9 | 81.0 / 240 | 1080 | 1120 |
+| D2N112 | 2 / 112 | -2,293.3 | 109.8 | 105.5 / 240 | 1210 | 1260 |
+| D3N151 | 3 / 151 | -2,149.2 | 108.0 | 135.5 / 240 | 1350 | 1350 |
+| D3N90 | 3 / 90 | -2,020.6 | 102.8 | 242.0 / 560 | 1480 | 1470 |
+| D3N20 | 3 / 20 | -1,808.8 | 102.2 | 354.5 / 560 | 1690 | 1660 |
+| D4N60 | 4 / 60 | -1,803.9 | 102.8 | 195.5 / 400 | 1700 | 1680 |
+| D4N10 | 4 / 10 | -1,673.9 | 101.4 | 255.5 / 400 | 1830 | 1780 |
+| D5N40 | 5 / 40 | -1,623.8 | 101.2 | 267.0 / 400 | 1880 | 1870 |
+| D5N5 | 5 / 5 | -1,541.9 | 100.7 | 397.0 / 640 | 1960 | 1960 |
+| D6N30 | 6 / 30 | -1,518.7 | 101.0 | 405.5 / 640 | 1980 | 1990 |
+| D6N5 | 6 / 5 | -1,465.3 | 101.6 | 420.0 / 600 | 2030 | 2020 |
+
+Vyvræl 0.4.0 at full strength is at -911.0 in the same run, about 2,590.
+The ratings rise with every point, so the order of the table holds; from
+1350 up the two scales agree within 50 points, inside the errors, and
+only the two-ply points fall more than ten, by 40 to 80: the points that
+used to beat the retired rungs.
+
+**Option 3 passes** (the thresholds of the proposal):
+
+- **Every point scores 10 to 90% against at least two opponents,**
+  against three or more in fact. The thinnest is D2N300: 17.5% against
+  Stockfish 19-1320, 16.2% against Rodent IV-1600 and 10.0% against
+  Stockfish 19-1500 (40 games each), 0% against Rodent IV-2000. D2N230
+  and D2N171 score 12.5% and 11.2% against Stockfish 19-1500 and 35.0%
+  and 52.5% against Stockfish 19-1320.
+- **The two Stockfish rungs stay put:** Stockfish 19-1320 is at -2,397.5
+  (-2,396.3 in Baseline 4 alone, -1.2) and Stockfish 19-1500 at -2,121.7
+  (-2,152.8, +31.1), both within the 80 points allowed. So the floor
+  stays where the weakening can reach, and option 1 (raising it) is not
+  needed.
+
+**The table on Baseline 4's scale** (as before, a rating in no group's
+range plays as the point below it):
+
+| Plies | Points (rating/cp) | Measured range | Ratings it plays |
+| --: | --- | --- | --- |
+| 2 | 850/300, 980/230, 1080/171, 1210/112 | 850 to 1210 | 850 to 1349 |
+| 3 | 1350/151, 1480/90, 1690/20 | 1350 to 1690 | 1350 to 1699 |
+| 4 | 1700/60, 1830/10 | 1700 to 1830 | 1700 to 1879 |
+| 5 | 1880/40, 1960/5 | 1880 to 1960 | 1880 to 1979 |
+| 6 | 1980/30, 2030/5 | 1980 to 2030 | 1980 to 2030 |
+
+- **Range and default:** `UCI_Elo` runs from 850 to 2030 (0.4.0 as
+  released: 930 to 2020). The default stays 1360, which now plays three
+  plies with 147 centipawns (146 before): the same weakening within a
+  centipawn.
+- **Gaps:** 1211 to 1349 play as 1210 (two plies, 112 centipawns), up to
+  139 points weak for the number; 1831 to 1879 as 1830, 1691 to 1699 as
+  1690 and 1961 to 1979 as 1960.
+- **Full strength is about 2,590,** so nothing can be played between
+  2030 and it, a hole of about 560 points: known issue KI-14 in
+  [ROADMAP.md](ROADMAP.md).
+- **Full-strength play is unchanged:** the bench counts 4,345,701 nodes
+  with the new table, as with the 0.4.0 release file.
+
+**How far to trust it:** as for 0.4.0's calibration, with these
+differences.
+
+- **The error against the anchor is 100.7 to 118.6** (183.5 to 190.5
+  before): Baseline 4's three rounds and its denser low end. The
+  distances between points are better known, but not well: D3N20 and
+  D4N60 are 4.9 points apart, D5N5 and D6N30 23.2.
+- **D2N300 rests on the fewest results,** 28 points from 200 games, and
+  the two-ply points have only the four low rungs and each other below
+  1350.
+- **The six-ply levels still depend on the time control,** and the
+  numbers hold with the network on only, as before.
+- **SHA-256 of the PGNs** (not committed; kept locally with their notes):
+
+  | File (`2026-12-08-...`) | Games | SHA-256 |
+  | --- | --: | --- |
+  | `gauntlet-Vyvrael-0.4.0-D2N300-calb4low` | 160 | `86c071ed70e0f38affc14ddd6a1be357fda544e9702b9e978fdab3a5adf008f4` |
+  | `gauntlet-Vyvrael-0.4.0-D2N230-calb4low` | 160 | `8bd2e775cc6c2e8e16ae312e1b38f33a383539f16733c7402e481dcb74b72fce` |
+  | `gauntlet-Vyvrael-0.4.0-D2N171-calb4low` | 160 | `b2b835a9081c57e6bfbe60afd3e2012acc97e0eacb92532639a50a64b34889f3` |
+  | `gauntlet-Vyvrael-0.4.0-D2N112-calb4low` | 160 | `e7ffb9d8971f2f7545dd13137ab93041f3860d3d517e6e241cd6c2b53cca3cbf` |
+  | `gauntlet-Vyvrael-0.4.0-D3N151-calb4low` | 160 | `63ed0019e74bb2b4020a765de906689a563197de23171eeede1d0a1905f01e3d` |
+  | `gauntlet-Vyvrael-0.4.0-D3N90-calb4low` | 160 | `eaa19b93e1dc5d22bd72b7acc8f9f2db68575548a49ebe3e2fa22300077a9263` |
+  | `gauntlet-Vyvrael-0.4.0-D3N90-calb4high` | 320 | `cbb7ef1ca24175631609e4d6526054f92098651eaca46eb417e66f2b68beb1b1` |
+  | `gauntlet-Vyvrael-0.4.0-D3N20-calb4low` | 160 | `7364b9a876cd18c55a47a581c4c2dd90a8916fea0ccaa0adef48ebbc1f5b43fc` |
+  | `gauntlet-Vyvrael-0.4.0-D3N20-calb4high` | 320 | `ab7285e82949a760434e1edf5809f31292b92ca8342888049c6c96fc6fd8c060` |
+  | `gauntlet-Vyvrael-0.4.0-D4N60-calb4high` | 320 | `b5cf86c4ec84de84577ad2c5c1e14f5ed6467b8d5c819485d0411fdde0687e17` |
+  | `gauntlet-Vyvrael-0.4.0-D4N10-calb4high` | 320 | `9209c28618161574f87669fd242e7ca4cf8d82c0ca59028f2457c67893b613ce` |
+  | `gauntlet-Vyvrael-0.4.0-D5N40-calb4high` | 320 | `f419041bb8d321741721f3307a65a301b739a9f7ace8eecfeb603b72cc927ce5` |
+  | `gauntlet-Vyvrael-0.4.0-D5N5-calb4high` | 320 | `4813a441fbed43c1092179b80c9e5c8e945a8573f8d0b33f2fb7faadd6ef1102` |
+  | `gauntlet-Vyvrael-0.4.0-D5N5-calb4top` | 240 | `3ce1e7a7b8b39fd8f8c3e433fb5e60a548096392305e4f08b25ebb8258d024c5` |
+  | `gauntlet-Vyvrael-0.4.0-D6N30-calb4high` | 320 | `46b8d3d574737ef76a742aa2e8a857e925f5bc6de04c8d17edd3783b37a02c6f` |
+  | `gauntlet-Vyvrael-0.4.0-D6N30-calb4top` | 240 | `1ad45d7cbc4ddab115a4f6a8db6d6bfcc1bf6bfcc5d6c332329e557b515debd1` |
+  | `gauntlet-Vyvrael-0.4.0-D6N5-calb4high` | 320 | `1ef9846a5f6451eefddf325e76e78dda81a91346468ed791f70c23a389b03ba1` |
+  | `gauntlet-Vyvrael-0.4.0-D6N5-calb4top` | 240 | `f8f0d2bb5fe476262b99f1a03d263e69d9ec91aa0d22ed4b80f7089405f5e8ab` |
+  | `h2h-Vyvrael-0.4.0-D2N300-calb4` (against D2N230) | 40 | `3662e00c93871ebd30bcc4c1de3fdd3baa41d3455ebd6483c44c32ca96e63597` |
+  | `h2h-Vyvrael-0.4.0-D2N230-calb4` (against D2N171) | 40 | `0f39b4105938c63fef3ae3fc05b30c2a80f40d197252e0fe49b3b91d763b1f0d` |
+  | `h2h-Vyvrael-0.4.0-D2N171-calb4` (against D2N112) | 40 | `e94431ecf5db723966a637efc0559659f4cc7f5642b10547f50521139c53e55e` |
+  | `h2h-Vyvrael-0.4.0-D2N112-calb4` (against D3N151) | 40 | `fc1a89c8031f32dc82f02d00cc235f6fe2bb6de7ff67d805ff9ee6c1eb49e394` |
+  | `h2h-Vyvrael-0.4.0-D3N151-calb4` (against D3N90) | 40 | `29b6a7c62f572028fc499ca8ff3d023310f431d6292a3d60a3f81c59c70f6f13` |
+  | `h2h-Vyvrael-0.4.0-D3N90-calb4` (against D3N20) | 40 | `17db9903d6e0c3ce93419d28bd3547af28c6884e9f32a785b117355e521d606e` |
+  | `h2h-Vyvrael-0.4.0-D3N20-calb4` (against D4N60) | 40 | `c6eace69c80a85e07142aee458240061ba268b27c0d57574f647d4d9cdff8fcc` |
+  | `h2h-Vyvrael-0.4.0-D4N60-calb4` (against D4N10) | 40 | `924b3d8754701bdbb60d5789fb7cdd002836f1f2ac55216f30a6971094234dab` |
+  | `h2h-Vyvrael-0.4.0-D4N10-calb4` (against D5N40) | 40 | `9e2904d4c6fe69bece1947c8fa8c5babc2c93b4c901c8763c38eef3a63e58e3e` |
+  | `h2h-Vyvrael-0.4.0-D5N40-calb4` (against D5N5) | 40 | `d607ccf4696747b2ea250ef4424d12da8229a3b4160228502a6a07b7fede0f52` |
+  | `h2h-Vyvrael-0.4.0-D5N5-calb4` (against D6N30) | 40 | `44b51d301f413c3aa8b8771026e1140e4485d576570a8bf414af08979b2974fc` |
+  | `h2h-Vyvrael-0.4.0-D6N30-calb4` (against D6N5) | 40 | `abd19c45a82a3d5d25d0609448bcfb5b34910d669a50e0570b328dc146a04d72` |
 
 ### `UCI_Elo` checked after queued task 2 (Windows workstation, 2026-11-29)
 
