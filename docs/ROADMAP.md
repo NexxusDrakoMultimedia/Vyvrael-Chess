@@ -26,7 +26,7 @@ them.
 | - | After 0.2.0: the second half of KI-12 and the rest of KI-10 | `task/ki12-ki10` | done, merged into `main`: KI-10 fixed; the overhead change measured and dropped, KI-12 kept as an accepted limit |
 | 8 | Open data tooling | `milestone/8-data` | done, merged into `main` on 2026-12-01 (see "Milestone 8: open data tooling"; KI-2 fixed). The October 2026 game file was downloaded and the Lichess bot's book built from it on 2026-12-01 (see DATA.md, "Artefacts in use", and "Opening book for the Lichess bot (step 11)"); the puzzle suite still waits for the maintainer |
 | 9 | Neural evaluation (NNUE) | `milestone/9-nnue` | done, merged into `main` on 2026-12-05 (see "Milestone 9: neural evaluation (NNUE)"): the first net, `vyvrael-40`, accepted by SPRT against 0.3.0 on 2026-12-05 (H1, 69 - 1 - 4 in 74 games) and embedded, `UseNNUE` on by default; 0.4.0, released on 2026-12-05, is the first release with it |
-| 10 | Endgame tablebases (optional, needs approval) | `milestone/10-tablebases` | not started |
+| 10 | Endgame tablebases (optional, needs approval) | `milestone/10-tablebases` | approved and planned 2026-12-10, then on hold (the maintainer); see "Milestone 10: endgame tablebases (Syzygy)" for its open choices |
 | 11 | Search, second pass | `milestone/11-search-second-pass` | not started; accepted by the maintainer on 2026-12-04 with milestones 12 to 16 (see "Milestones 11 to 16") |
 | 12 | Time management | `milestone/12-time-management` | not started |
 | 13 | Parallel search | `milestone/13-parallel-search` | not started |
@@ -2042,6 +2042,65 @@ later"), and tablebases.
   plays the file's first game again; `train` checks the output path
   before reading the directory, and fails when a run ends without its
   last network).
+
+## Milestone 10: endgame tablebases (Syzygy)
+
+Approved by the maintainer on 2026-12-10 and planned the same day, then
+**put on hold** by the maintainer (2026-12-10) until she resumes it.
+Nothing is built yet. The open choices below are hers; each has the
+agent's recommendation, and none is decided until she says so.
+
+**Scope:** the engine reads Syzygy WDL and DTZ files through the UCI
+option `SyzygyPath` (already listed as planned in UCI.md): at the root it
+plays a move that keeps the tablebase result, and in the search it
+returns a WDL score once few enough pieces are left. Off by default
+(`SyzygyPath` empty); with it empty, play and the bench count are
+unchanged.
+
+**Facts checked on 2026-12-10** (to be confirmed on the official pages
+before any download or dependency, as AGENTS.md requires):
+
+- `shakmaty-syzygy` (Rust) is GPL-3.0-or-later and probes through its
+  own board crate, `shakmaty`.
+- Fathom (C, the `jdart1` fork) is MIT; its probing code comes from
+  Ronald de Man's, released for use without restriction.
+- Sizes: the 3- to 5-piece set is about 939 MiB (WDL 378, DTZ 562); the
+  6-piece set about 150 GB; the 7-piece set over 16 TiB.
+
+**Open choices (the maintainer decides before the checklist starts):**
+
+1. **How to probe.** (a) Our own Rust port of the probing code, after
+   Fathom and the original: no dependency, no `unsafe` (files read with
+   the standard library's positioned reads), the most work. (b)
+   `shakmaty-syzygy`: least work, but two dependencies in the engine
+   crate and a board conversion at every probe. (c) Fathom through FFI:
+   a C compiler in every build and `unsafe` at the boundary.
+   *Recommended: (a)*, since the engine crate has no dependency today.
+2. **Which tables.** *Recommended: 3 to 5 pieces* on both machines
+   (under 1 GiB); 6 pieces only if the Linux machine has the disk and a
+   measured gain justifies it.
+3. **Where it is used.** The Lichess bot, matches (a gauntlet with and
+   without, as the SPRT), and datagen adjudication for milestone 14.
+   *Recommended:* all three, the ladder's own runs staying without
+   tablebases as now.
+
+**Chunk checklist** (for choice 1 (a); rewritten if another is chosen):
+
+- [ ] Record the tables' source, licence and date in `docs/DATA.md`,
+      confirmed on the official page; never commit them.
+- [ ] `SyzygyPath` option (empty by default), with tests; UCI.md.
+- [ ] Reading the files: headers, piece sets, the sizes found, with
+      tests against small tables (KQvK, KRvK) fetched by the test only
+      if present, skipped with a message otherwise.
+- [ ] WDL probe, checked against known results for a list of positions.
+- [ ] DTZ probe and the root move filter (keep the result, prefer the
+      shortest win under the fifty-move rule).
+- [ ] Probe in the search at a piece count and depth limit; `tbhits` in
+      `info` lines.
+- [ ] Bench unchanged with `SyzygyPath` empty; SPRT with tablebases on
+      against off, recorded in `sprt-history.md`.
+- [ ] Docs: ARCHITECTURE.md, TESTING.md, LICHESS.md (the bot's
+      `SyzygyPath`), CHANGELOG; review, merge.
 
 ## Decisions for milestones 4 to 6
 
