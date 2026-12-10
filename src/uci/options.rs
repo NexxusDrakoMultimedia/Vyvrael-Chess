@@ -498,21 +498,21 @@ mod tests {
     fn elo() {
         assert_eq!(
             Options::declarations()[5],
-            "option name UCI_Elo type spin default 1360 min 930 max 2020"
+            "option name UCI_Elo type spin default 1360 min 850 max 2030"
         );
         let mut options = Options::default();
         assert_eq!(options.elo, 1360);
-        for (text, value) in [("930", 930), ("2020", 2020), ("1100", 1100)] {
+        for (text, value) in [("850", 850), ("2030", 2030), ("1100", 1100)] {
             assert_eq!(options.set("UCI_Elo", Some(text)), Ok(()));
             assert_eq!(options.elo, value);
         }
         // The lower ends of the earlier ranges (400 up to 0.1.0, 720 in
         // 0.2.0, 730 in 0.3.0) lie outside this one and are refused.
-        for bad in ["929", "2021", "730", "720", "400", "0", "2800", "strong"] {
+        for bad in ["849", "2031", "730", "720", "400", "0", "2800", "strong"] {
             assert_eq!(
                 options.set("uci_elo", Some(bad)),
                 Err(format!(
-                    "UCI_Elo: expected a whole number from 930 to 2020, got `{bad}`"
+                    "UCI_Elo: expected a whole number from 850 to 2030, got `{bad}`"
                 ))
             );
         }

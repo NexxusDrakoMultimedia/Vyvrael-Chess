@@ -9,9 +9,13 @@ the round robin.
 
 **Played on 2026-12-06** (6,210 games): the record is
 [`testing/ladder-Baseline-4.md`](../testing/ladder-Baseline-4.md), and
-Baseline 4 is the reference ladder from 2026-12-08. The option 3 check
-below waits for the calibration games; the maintainer chose to play all
-thirteen settings of `UCI_Elo` (2026-12-08).
+Baseline 4 is the reference ladder from 2026-12-08. **Option 3 passed**
+on the calibration games, played on 2026-12-08 for all thirteen
+settings of `UCI_Elo` (the maintainer's choice): every setting scored
+10 to 90% against three or more opponents, and Stockfish 19-1320 and
+-1500 moved -1.2 and +31.1 points. Option 1 is not needed, and
+`UCI_Elo` is on Baseline 4's scale from 2026-12-10 (`docs/TESTING.md`,
+"Calibration of `UCI_Elo` against Ladder Baseline 4 (2026-12-08)").
 
 ## Why a new baseline
 
