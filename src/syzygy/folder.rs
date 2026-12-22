@@ -208,7 +208,6 @@ impl Tables {
 
     /// Looks something up in the table of `kind` for `material`. `None` if
     /// there is no such table or it fails, now or before.
-    #[cfg_attr(not(test), expect(dead_code, reason = "the probes use it"))]
     pub(super) fn look_up<T>(
         &self,
         kind: Kind,
@@ -237,7 +236,7 @@ impl Tables {
 mod tests {
     use super::*;
     use crate::board::{PieceKind, Position};
-    use crate::syzygy::fixtures;
+    use crate::syzygy::{Wdl, fixtures};
 
     /// A folder of its own for one test, removed at the end.
     struct Folder(PathBuf);
@@ -262,10 +261,6 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
-    }
-
-    fn wdl(tables: &Tables, pos: &Position) -> Option<i32> {
-        tables.look_up(Kind::Wdl, &Material::of(pos), |table| table.wdl(pos))
     }
 
     const ROOK_WINS: &str = "8/8/8/4k3/8/8/8/R3K3 w - - 0 1";
@@ -299,7 +294,7 @@ mod tests {
         assert_eq!(tables.largest(), 3);
         assert_eq!(tables.bad(), ["KPvK.rtbz", "KQvK.rtbw"]);
         let pos = Position::from_fen(ROOK_WINS).unwrap();
-        assert_eq!(wdl(&tables, &pos), Some(2));
+        assert_eq!(tables.probe_wdl(&pos), Some(Wdl::Win));
         // No DTZ file, and no table at all: nothing, but no failure.
         assert!(
             tables
@@ -307,7 +302,7 @@ mod tests {
                 .is_none()
         );
         let queen = Position::from_fen("8/8/8/4k3/8/8/8/1Q2K3 w - - 0 1").unwrap();
-        assert_eq!(wdl(&tables, &queen), None);
+        assert_eq!(tables.probe_wdl(&queen), None);
         assert!(tables.take_failures().is_empty());
     }
 
@@ -348,9 +343,9 @@ mod tests {
             .positions(PieceKind::Pawn)
             .map(|(pos, _)| pos)
             .collect();
-        assert!(positions.iter().any(|pos| wdl(&tables, pos).is_none()));
+        assert!(positions.iter().any(|pos| tables.probe_wdl(pos).is_none()));
         assert_eq!(tables.take_failures(), ["KPvK.rtbw"]);
-        assert!(positions.iter().all(|pos| wdl(&tables, pos).is_none()));
+        assert!(positions.iter().all(|pos| tables.probe_wdl(pos).is_none()));
         assert!(tables.take_failures().is_empty());
     }
 }

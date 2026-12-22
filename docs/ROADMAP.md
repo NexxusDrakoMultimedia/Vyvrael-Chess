@@ -2265,7 +2265,7 @@ Each is one commit, green, with its tests and docs.
 - [ ] **Ask the maintainer for the download:** the 3 to 5 piece files,
       290 files, 940 MiB, with the source and where its checksums come
       from. Then the entry in DATA.md.
-- [ ] WDL probe, captures and en passant included, against the solver.
+- [x] WDL probe, captures and en passant included, against the solver.
 - [ ] DTZ probe, against the solver.
 - [ ] The committed list of 4- and 5-piece results from python-chess.
 - [ ] Tablebase scores: their range, the transposition table, the

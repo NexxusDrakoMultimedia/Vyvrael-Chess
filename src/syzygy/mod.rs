@@ -10,11 +10,15 @@ pub mod folder;
 pub mod index;
 pub mod material;
 pub mod pairs;
+pub mod probe;
 mod squares;
 pub mod table;
 
 pub use folder::{OpenError, Tables};
+pub use probe::Wdl;
 
+#[cfg(test)]
+mod file_tests;
 #[cfg(test)]
 mod fixtures;
 #[cfg(test)]

@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Nexxus Drako Multimedia
+
+//! Tests against real tables, which are never in the repository. They read
+//! the folder named by `VYVRAEL_SYZYGY_PATH` and are skipped, with a
+//! message, without it.
+
+use super::folder::Tables;
+use super::probe::Wdl;
+use super::solver::{Ending, Solved};
+use crate::board::{Color, PieceKind, Position};
+
+/// The real tables, or `None` with a message.
+fn tables() -> Option<Tables> {
+    let Ok(path) = std::env::var("VYVRAEL_SYZYGY_PATH") else {
+        eprintln!("skipped: VYVRAEL_SYZYGY_PATH names no folder of Syzygy tables");
+        return None;
+    };
+    Some(Tables::open(&path).expect("VYVRAEL_SYZYGY_PATH must hold tables"))
+}
+
+/// The position with the colours exchanged and turned upside down.
+fn mirrored(pos: &Position) -> Position {
+    let fen = pos.to_fen();
+    let mut fields = fen.split(' ');
+    let swap = |c: char| {
+        if c.is_ascii_uppercase() {
+            c.to_ascii_lowercase()
+        } else {
+            c.to_ascii_uppercase()
+        }
+    };
+    let board: Vec<String> = fields
+        .next()
+        .unwrap()
+        .split('/')
+        .rev()
+        .map(|rank| rank.chars().map(swap).collect())
+        .collect();
+    let side = if fields.next() == Some("w") { "b" } else { "w" };
+    Position::from_fen(&format!("{} {side} - - 0 1", board.join("/"))).unwrap()
+}
+
+const KINDS: [PieceKind; 5] = [
+    PieceKind::Pawn,
+    PieceKind::Knight,
+    PieceKind::Bishop,
+    PieceKind::Rook,
+    PieceKind::Queen,
+];
+
+/// Calls `check` for every position of the five 3-piece endings, with
+/// either side holding the piece, one thread for each ending.
+fn every_position(check: impl Fn(&Position, Solved) + Sync) {
+    std::thread::scope(|scope| {
+        for kind in KINDS {
+            let check = &check;
+            scope.spawn(move || {
+                for (pos, solved) in Ending::of(kind).positions(kind) {
+                    check(&pos, solved);
+                    check(&mirrored(&pos), solved);
+                }
+            });
+        }
+    });
+}
+
+/// Every position of the five 3-piece endings has the result the solver
+/// works out from the rules, with either side holding the piece.
+#[test]
+fn wdl_of_every_three_piece_position_is_the_solvers() {
+    let Some(tables) = tables() else { return };
+    every_position(|pos, solved| {
+        let expected = match solved {
+            Solved::Win(_) => Wdl::Win,
+            Solved::Loss(_) => Wdl::Loss,
+            Solved::Draw | Solved::Illegal => Wdl::Draw,
+        };
+        assert_eq!(tables.probe_wdl(pos), Some(expected), "{}", pos.to_fen());
+    });
+    assert!(tables.take_failures().is_empty());
+}
+
+/// Castling rights and too many pieces are refused.
+#[test]
+fn positions_outside_the_tables_give_nothing() {
+    let Some(tables) = tables() else { return };
+    let castling = Position::from_fen("4k3/8/8/8/8/8/8/4K2R w K - 0 1").unwrap();
+    assert_eq!(castling.side_to_move(), Color::White);
+    assert_eq!(tables.probe_wdl(&castling), None);
+    let start = Position::from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+    assert_eq!(tables.probe_wdl(&start.unwrap()), None);
+}
