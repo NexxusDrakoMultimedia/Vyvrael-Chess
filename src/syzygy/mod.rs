@@ -6,11 +6,14 @@
 //! See `docs/ROADMAP.md` ("Milestone 10: endgame tablebases (Syzygy)") for
 //! the plan.
 
+pub mod folder;
 pub mod index;
 pub mod material;
 pub mod pairs;
 mod squares;
 pub mod table;
+
+pub use folder::{OpenError, Tables};
 
 #[cfg(test)]
 mod fixtures;

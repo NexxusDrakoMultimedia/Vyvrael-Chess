@@ -2261,7 +2261,7 @@ Each is one commit, green, with its tests and docs.
       positions; Fathom's notice recorded in DEPENDENCIES.md.
 - [x] Reading a file: headers and decoding, with the fixture encoder.
 - [x] Fuzzing of the reader with truncated and corrupted fixtures.
-- [ ] Opening a folder: missing, partial and bad files, and the report.
+- [x] Opening a folder: missing, partial and bad files, and the report.
 - [ ] **Ask the maintainer for the download:** the 3 to 5 piece files,
       290 files, 940 MiB, with the source and where its checksums come
       from. Then the entry in DATA.md.
