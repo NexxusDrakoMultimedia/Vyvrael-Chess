@@ -29,8 +29,8 @@ use crate::eval::{self, Evaluator, HandCrafted};
 use crate::movegen::{find_legal_move, legal_moves};
 use crate::rng::{Rng, entropy_seed, stream};
 use crate::search::{
-    DeadlineCell, Limits, Outcome, Report, Search, TranspositionTable, Weakening, split_deadline,
-    split_limits, stats_lines, varied_move, variety_applies, weakened_move,
+    DeadlineCell, Limits, Outcome, Report, Search, Tablebases, TranspositionTable, Weakening,
+    split_deadline, split_limits, stats_lines, varied_move, variety_applies, weakened_move,
 };
 use crate::syzygy::{Ranked, Tables};
 use crate::{ENGINE_AUTHOR, ENGINE_NAME, ENGINE_VERSION};
@@ -645,6 +645,13 @@ impl Engine {
         // Where the tablebases know every move, only the best are searched.
         let ranked = self.rank_root(&root_moves);
         let by_tables = ranked.is_some();
+        let root_hits = match &ranked {
+            Some(_) if root_moves.is_empty() => legal_moves(&self.position).as_slice().len(),
+            Some(_) => root_moves.len(),
+            None => 0,
+        };
+        let probe_depth = self.options.syzygy_probe_depth;
+        let probe_limit = self.options.syzygy_probe_limit as usize;
         if let Some(ranked) = ranked {
             // An unrestricted search stays one when nothing is left out.
             let all = legal_moves(&self.position);
@@ -715,6 +722,14 @@ impl Engine {
                         .with_root_moves(&root_moves)
                         .with_stop_flag(&stop)
                         .with_table(&mut table);
+                    if let Some(tables) = tables.as_deref().filter(|_| probe_limit > 0) {
+                        search = search.with_tablebases(Tablebases {
+                            tables,
+                            pieces: tables.largest().min(probe_limit),
+                            min_depth: probe_depth,
+                            root_hits: root_hits as u64,
+                        });
+                    }
                     if let Some(cell) = search_cell.as_deref() {
                         search = search.with_deadline_cell(cell);
                     }
@@ -775,6 +790,7 @@ impl Engine {
                                                 // The checks of a varied
                                                 // move use no table.
                                                 hashfull: reached_hashfull,
+                                                tbhits: search.tbhits(),
                                                 pv: vec![varied.best_move],
                                             },
                                             show_wdl,
@@ -816,6 +832,7 @@ impl Engine {
                                 elapsed: started.elapsed(),
                                 // A weakened search uses no table.
                                 hashfull: None,
+                                tbhits: None,
                                 pv: weak.outcome.pv.clone(),
                             },
                             show_wdl,

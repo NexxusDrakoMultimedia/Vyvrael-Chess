@@ -21,7 +21,7 @@ mod weaken;
 
 pub use draw::{fifty_moves_reached, insufficient_material, is_repetition};
 pub use limits::{DeadlineCell, Limits, earlier_deadline};
-pub use negamax::{Outcome, Report, Search};
+pub use negamax::{Outcome, Report, Search, Tablebases};
 pub use score::{
     DECIDED_BOUND, DRAW, INFINITY, MATE, MATE_BOUND, MAX_PLY, TABLEBASE_WIN, is_decided_score,
     is_mate_score, mate_in, mated_in, moves_to_mate, tablebase_win_in,

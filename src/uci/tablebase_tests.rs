@@ -181,3 +181,47 @@ fn variety_does_not_touch_a_ranked_root() {
         );
     }
 }
+/// Taking the knight leads to a won table: the score says so, as `cp`, and
+/// `tbhits` counts. Without tables no `tbhits` appears.
+#[test]
+fn the_search_probes_after_a_capture() {
+    let folder = folder("uci-search");
+    let set = set_path(&folder);
+    let knight = "position fen 8/8/8/3k4/8/8/2R1n3/3K4 w - - 0 1";
+    let info = |lines: &[&str]| -> String {
+        let lines = after(lines).1;
+        let found = lines.iter().rfind(|line| line.starts_with("info depth"));
+        found.unwrap().clone()
+    };
+    let with = info(&[&set, knight, "go depth 4"]);
+    assert!(with.contains(" score cp 30870 "), "{with}");
+    assert!(with.contains(" tbhits "), "{with}");
+    assert!(!info(&[knight, "go depth 4"]).contains("tbhits"));
+    // Not used at limited strength, nor with the limit at 0.
+    for off in [
+        "setoption name UCI_LimitStrength value true",
+        "setoption name SyzygyProbeLimit value 0",
+    ] {
+        assert!(
+            !info(&[&set, off, knight, "go depth 4"]).contains("tbhits"),
+            "{off}"
+        );
+    }
+}
+
+/// A mate outranks a tablebase win.
+#[test]
+fn a_mate_is_preferred_to_a_table_win() {
+    let folder = folder("uci-mate");
+    let set = set_path(&folder);
+    let (_, lines) = after(&[
+        &set,
+        "position fen 7k/5Q2/6K1/8/8/8/5n2/8 w - - 0 1",
+        "go depth 5",
+    ]);
+    assert!(
+        lines.iter().any(|line| line.contains(" score mate 1 ")),
+        "{lines:?}"
+    );
+    assert!(best(&lines).starts_with("f7"));
+}

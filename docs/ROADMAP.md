@@ -2274,7 +2274,7 @@ Each is one commit, green, with its tests and docs.
       tests; no effect on play yet.
 - [x] The root filter, with `UCI_LimitStrength`, `Variety` and
       `searchmoves`.
-- [ ] Probes in the search and `tbhits`. Bench unchanged with the path
+- [x] Probes in the search and `tbhits`. Bench unchanged with the path
       empty.
 - [ ] Speed: the bench with no path, and the cost of a probe and the
       memory used with one, in TESTING.md: on the Windows workstation

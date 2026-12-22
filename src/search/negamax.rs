@@ -23,13 +23,14 @@ use super::ordering::{
 use super::{
     Bound, DECIDED_BOUND, DRAW, DeadlineCell, INFINITY, Limits, MATE, MATE_BOUND, MAX_PLY,
     SearchStats, TranspositionTable, fifty_moves_reached, insufficient_material, is_repetition,
-    mate_in, mated_in, moves_to_mate,
+    mate_in, mated_in, moves_to_mate, tablebase_win_in,
 };
 use crate::attacks::knight_attacks;
 use crate::board::{Color, Move, MoveKind, PieceKind, Position, Square};
 use crate::eval::nnue::{self, Accumulator, Network};
 use crate::eval::{Evaluator, Score};
 use crate::movegen::{MoveList, legal_moves, noisy_moves, pseudo_legal_moves};
+use crate::syzygy::{Tables, Wdl};
 
 /// What a search found.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,8 +67,27 @@ pub struct Report {
     /// ([`TranspositionTable::hashfull`]), or `None` for a search without
     /// a table.
     pub hashfull: Option<u32>,
+    /// How many times the endgame tablebases gave a result since the search
+    /// began, or `None` for a search without them.
+    pub tbhits: Option<u64>,
     /// The principal variation at that depth.
     pub pv: Vec<Move>,
+}
+
+/// The endgame tablebases a search may probe, and when.
+#[derive(Debug, Clone, Copy)]
+pub struct Tablebases<'a> {
+    /// The tables.
+    pub tables: &'a Tables,
+    /// Positions with more pieces than this, kings included, are not
+    /// probed.
+    pub pieces: usize,
+    /// Positions with exactly `pieces` pieces are probed only with at least
+    /// this much depth left; smaller ones at any depth.
+    pub min_depth: u32,
+    /// Probes the caller made for this search before it began (for the
+    /// root's moves); they are counted in [`Report::tbhits`].
+    pub root_hits: u64,
 }
 
 /// A search in progress: the evaluator it uses and what it has counted.
@@ -115,6 +135,11 @@ pub struct Search<'a> {
     /// lent a table (see [`Search::with_table`]). Without one every
     /// position is searched afresh.
     table: Option<&'a mut TranspositionTable>,
+    /// The endgame tablebases, if the caller lent them (see
+    /// [`Search::with_tablebases`]).
+    tablebases: Option<Tablebases<'a>>,
+    /// How many probes of them gave a result in this search.
+    tbhits: u64,
     /// The killer moves of each ply: `killers[p]` holds the quiet moves
     /// that last cut off the search at ply `p`. They last for one search,
     /// through all its iterations, and start empty in the next.
@@ -328,6 +353,11 @@ pub(super) const FIRST_DEPTH_CHECK_INTERVAL: u64 = 1 << 16;
 /// the fifty-move rule is about to make the count matter.
 const FIFTY_MOVE_GUARD: u16 = 90;
 
+/// A tablebase result is kept in the transposition table as if searched
+/// this much deeper than it was asked for: it holds at any depth, but a
+/// much deeper search may still find the mate.
+const TABLEBASE_DEPTH: u32 = 6;
+
 /// The stop flag and the clock are looked at once per this many nodes:
 /// reading them at every node would cost more than the search itself.
 const CHECK_INTERVAL: u64 = 1024;
@@ -356,6 +386,8 @@ impl<'a> Search<'a> {
             seldepth: 0,
             stats: SearchStats::ZERO,
             table: None,
+            tablebases: None,
+            tbhits: 0,
             killers: vec![Killers::NONE; MAX_PLY],
             history: History::new(),
             no_null: vec![false; MAX_PLY + 2],
@@ -421,6 +453,17 @@ impl<'a> Search<'a> {
     #[must_use]
     pub fn with_table(mut self, table: &'a mut TranspositionTable) -> Search<'a> {
         self.table = Some(table);
+        self
+    }
+
+    /// Lends the search endgame tablebases: a position they cover, just
+    /// after a capture or pawn move, takes its result from them. The root
+    /// itself is not probed, so the moves of a root the tables cover should
+    /// be chosen with [`Tables::rank_moves`] first and given with
+    /// [`Search::with_root_moves`].
+    #[must_use]
+    pub fn with_tablebases(mut self, tablebases: Tablebases<'a>) -> Search<'a> {
+        self.tablebases = Some(tablebases);
         self
     }
 
@@ -573,6 +616,7 @@ impl<'a> Search<'a> {
                     nodes: searcher.nodes,
                     elapsed: start.elapsed(),
                     hashfull: searcher.table.as_deref().map(TranspositionTable::hashfull),
+                    tbhits: searcher.tbhits(),
                     pv: outcome.pv.clone(),
                 });
             };
@@ -678,6 +722,7 @@ impl<'a> Search<'a> {
     /// the one before. The game history and the limits are kept.
     fn begin(&mut self) {
         self.nodes = 0;
+        self.tbhits = 0;
         self.stopped = false;
         self.seldepth = 0;
         self.stats = SearchStats::ZERO;
@@ -712,6 +757,14 @@ impl<'a> Search<'a> {
     #[must_use]
     pub const fn seldepth(&self) -> u32 {
         self.seldepth as u32
+    }
+
+    /// How many times the tablebases gave a result in the current or most
+    /// recent search, the caller's own probes for the root included; `None`
+    /// without tablebases.
+    #[must_use]
+    pub fn tbhits(&self) -> Option<u64> {
+        self.tablebases.map(|lent| lent.root_hits + self.tbhits)
     }
 
     /// How many positions the current or most recent search has visited.
@@ -1019,6 +1072,40 @@ impl<'a> Search<'a> {
             }
         }
 
+        // The tablebases know the result. A draw is the value; a win is a
+        // bound, since a mate would be worth more, and so is a loss. A bound
+        // that does not settle the position still limits its score.
+        let alpha_at_first = alpha;
+        let mut floor = -INFINITY;
+        let mut ceiling = INFINITY;
+        if let Some(result) = self.probe_tablebases(pos, depth) {
+            let (score, bound) = match result {
+                Wdl::Win => (tablebase_win_in(ply), Bound::Lower),
+                Wdl::Loss => (-tablebase_win_in(ply), Bound::Upper),
+                // With the fifty-move rule these are draws.
+                Wdl::CursedWin | Wdl::Draw | Wdl::BlessedLoss => (DRAW, Bound::Exact),
+            };
+            let settles = match bound {
+                Bound::Exact => true,
+                Bound::Lower => score >= beta,
+                Bound::Upper => score <= alpha,
+            };
+            if settles {
+                if let Some(table) = self.table.as_deref_mut() {
+                    let depth = (depth + TABLEBASE_DEPTH).min(MAX_PLY as u32);
+                    table.store(key, ply, depth, score, bound, table_move);
+                }
+                return score;
+            }
+            if bound == Bound::Lower {
+                floor = score;
+                alpha = alpha.max(score);
+            } else {
+                ceiling = score;
+            }
+        }
+        let undecided = floor == -INFINITY && ceiling == INFINITY;
+
         // Internal iterative reduction: with no move from the table to try
         // first, this deep a position is searched a ply shallower (see
         // `internal_reduction`).
@@ -1027,14 +1114,17 @@ impl<'a> Search<'a> {
         // The static evaluation, worked out at most once for the two
         // prunings below, and only if one of them gets as far as asking.
         let mut static_eval = None;
-        if !self.verifying[ply]
+        if undecided
+            && !self.verifying[ply]
             && let Some(score) =
                 self.reverse_futility_cutoff(pos, depth, ply, beta, &mut static_eval)
         {
             self.futile += 1;
             return score;
         }
-        if let Some(score) = self.null_move_cutoff(pos, depth, ply, beta, &mut static_eval) {
+        if undecided
+            && let Some(score) = self.null_move_cutoff(pos, depth, ply, beta, &mut static_eval)
+        {
             if let Some(table) = self.table.as_deref_mut() {
                 table.store(key, ply, depth, score, Bound::Lower, table_move);
             }
@@ -1044,8 +1134,7 @@ impl<'a> Search<'a> {
             return DRAW;
         }
 
-        let alpha_at_first = alpha;
-        let mut best = -INFINITY;
+        let mut best = floor;
         let mut best_move = None;
         let mut any_legal = false;
         // The table's move first, before the other moves are generated,
@@ -1125,6 +1214,7 @@ impl<'a> Search<'a> {
         if !any_legal {
             return no_moves_score(pos, ply);
         }
+        best = best.min(ceiling);
         // Remember the result. It is the value if some move raised alpha
         // without reaching beta; a move that reached beta shows only that
         // the value is at least that; and if no move raised alpha, only
@@ -1144,6 +1234,29 @@ impl<'a> Search<'a> {
 }
 
 impl Search<'_> {
+    /// What the tablebases say about `pos`, a position below the root with
+    /// `depth` plies left, if it is one to ask them about:
+    ///
+    /// - **After a capture or pawn move only.** Their results are for a
+    ///   fifty-move count that starts now.
+    /// - **Within the piece limit,** and at the limit with enough depth
+    ///   left: a probe reads the file, which must pay for itself.
+    /// - **Never while checking a mate,** which must find a real one.
+    fn probe_tablebases(&mut self, pos: &Position, depth: u32) -> Option<Wdl> {
+        let lent = self.tablebases?;
+        let pieces = pos.occupied().count() as usize;
+        if self.checking_mate
+            || pos.halfmove_clock() != 0
+            || pieces > lent.pieces
+            || (pieces == lent.pieces && depth < lent.min_depth)
+        {
+            return None;
+        }
+        let result = lent.tables.probe_wdl(pos)?;
+        self.tbhits += 1;
+        Some(result)
+    }
+
     /// Check extensions: how many plies deeper to search `pos`. One if
     /// the side to move is in check, none otherwise.
     ///
