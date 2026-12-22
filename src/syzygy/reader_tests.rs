@@ -9,6 +9,7 @@ use super::material::Material;
 use super::solver::{Ending, Solved};
 use super::table::{Dtz, Kind, Table};
 use crate::board::{Color, PieceKind, Position};
+use crate::rng::{Rng, test_stream};
 
 fn material(kind: PieceKind) -> Material {
     let letter = kind.to_char().to_ascii_uppercase();
@@ -70,6 +71,73 @@ fn files_that_are_not_the_table_are_refused() {
             "{missing}"
         );
     }
+}
+
+/// Opens a damaged table and, if that succeeds, looks positions up in it.
+/// Whatever comes out, nothing may panic: the release build would abort.
+fn survive(kind: PieceKind, table: Kind, bytes: Vec<u8>, positions: &[Position]) -> bool {
+    let Some(opened) = open(kind, table, bytes) else {
+        return false;
+    };
+    for pos in positions {
+        if table == Kind::Wdl {
+            let _ = opened.wdl(pos);
+        } else {
+            for wdl in [-2, -1, 1, 2] {
+                let _ = opened.dtz(pos, wdl);
+            }
+        }
+    }
+    true
+}
+
+/// Seeded damage to sound tables: bytes changed near the start, where the
+/// header is, or anywhere, and files cut short or with parts repeated.
+#[test]
+fn damaged_tables_never_panic() {
+    let mut rng: Rng = test_stream(61);
+    let (mut opened, mut refused) = (0, 0);
+    for kind in [PieceKind::Rook, PieceKind::Pawn] {
+        let every: Vec<Position> = Ending::of(kind)
+            .positions(kind)
+            .map(|(pos, _)| pos)
+            .collect();
+        for table in [Kind::Wdl, Kind::Dtz] {
+            let sound = fixtures::table(kind, table);
+            for case in 0..3000 {
+                let mut bytes = sound.clone();
+                let reach = if case % 3 == 0 { bytes.len() } else { 400 };
+                for _ in 0..=rng.next_below(3) {
+                    let at = rng.next_below(reach as u64) as usize;
+                    bytes[at] = match rng.next_below(4) {
+                        0 => 0,
+                        1 => 0xFF,
+                        2 => bytes[at] ^ 1 << rng.next_below(8),
+                        _ => rng.next_u32() as u8,
+                    };
+                }
+                if case % 10 == 0 {
+                    let blocks = rng.next_below(bytes.len() as u64 / 64);
+                    bytes.truncate(blocks as usize * 64 + 16);
+                }
+                if case % 10 == 1 {
+                    let from = rng.next_below(bytes.len() as u64 - 64) as usize;
+                    bytes.copy_within(from..from + 64, 0);
+                    bytes[..4].copy_from_slice(&table.magic());
+                }
+                let some: Vec<Position> = (0..20)
+                    .map(|_| every[rng.next_below(every.len() as u64) as usize].clone())
+                    .collect();
+                if survive(kind, table, bytes, &some) {
+                    opened += 1;
+                } else {
+                    refused += 1;
+                }
+            }
+        }
+    }
+    // Both paths were taken often.
+    assert!(opened > 1000 && refused > 1000, "{opened}, {refused}");
 }
 
 /// A position that is not of the table's material gives nothing.
