@@ -2225,11 +2225,13 @@ table in ARCHITECTURE.md.
   3-piece endings by retrograde analysis, using only the engine's move
   generator. At most 524,288 placements an ending (64 x 64 x 64 x 2), so
   it is meant to take seconds. In CI it is checked against published
-  facts, for example the longest wins of KQvK (10 moves) and KRvK (16).
+  facts: the longest wins of KQvK (10 moves) and KRvK (16), and the
+  number of won positions of KPvK. It takes under two seconds.
 - **With files:** tests read the folder named by `VYVRAEL_SYZYGY_PATH`
   and are skipped with a message without it. They compare every 3-piece
   position with the solver, and a committed list of 4- and 5-piece
-  positions with the results of python-chess 1.11.2: ordinary wins and
+  positions with the results of python-chess (2.0.0, installed on the
+  Windows workstation): ordinary wins and
   draws, en passant, cursed wins, blessed losses, captures that decide.
   The list records how it was made. python-chess is a tool here, not a
   dependency.
@@ -2254,7 +2256,7 @@ Each is one commit, green, with its tests and docs.
 
 - [x] `docs(agents)`: the exception for this kind of option (approved by
       the maintainer, 2026-12-22).
-- [ ] Test code: the 3-piece solver, checked against published facts.
+- [x] Test code: the 3-piece solver, checked against published facts.
 - [ ] `syzygy` module: piece sets, file names and the numbering of
       positions; Fathom's notice recorded in DEPENDENCIES.md.
 - [ ] Reading a file: headers and decoding, with the fixture encoder.
