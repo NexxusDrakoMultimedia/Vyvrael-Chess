@@ -4,7 +4,11 @@
 //! Syzygy endgame tablebases (milestone 10).
 //!
 //! See `docs/ROADMAP.md` ("Milestone 10: endgame tablebases (Syzygy)") for
-//! the plan. So far this holds the independent check of the tables only.
+//! the plan.
+
+pub mod index;
+pub mod material;
+mod squares;
 
 #[cfg(test)]
 mod solver;

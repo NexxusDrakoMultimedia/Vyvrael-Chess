@@ -2257,7 +2257,7 @@ Each is one commit, green, with its tests and docs.
 - [x] `docs(agents)`: the exception for this kind of option (approved by
       the maintainer, 2026-12-22).
 - [x] Test code: the 3-piece solver, checked against published facts.
-- [ ] `syzygy` module: piece sets, file names and the numbering of
+- [x] `syzygy` module: piece sets, file names and the numbering of
       positions; Fathom's notice recorded in DEPENDENCIES.md.
 - [ ] Reading a file: headers and decoding, with the fixture encoder.
 - [ ] Fuzzing of the reader with truncated and corrupted fixtures.
