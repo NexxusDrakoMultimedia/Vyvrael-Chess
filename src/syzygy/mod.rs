@@ -8,7 +8,13 @@
 
 pub mod index;
 pub mod material;
+pub mod pairs;
 mod squares;
+pub mod table;
 
+#[cfg(test)]
+mod fixtures;
+#[cfg(test)]
+mod reader_tests;
 #[cfg(test)]
 mod solver;

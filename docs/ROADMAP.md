@@ -2259,7 +2259,7 @@ Each is one commit, green, with its tests and docs.
 - [x] Test code: the 3-piece solver, checked against published facts.
 - [x] `syzygy` module: piece sets, file names and the numbering of
       positions; Fathom's notice recorded in DEPENDENCIES.md.
-- [ ] Reading a file: headers and decoding, with the fixture encoder.
+- [x] Reading a file: headers and decoding, with the fixture encoder.
 - [ ] Fuzzing of the reader with truncated and corrupted fixtures.
 - [ ] Opening a folder: missing, partial and bad files, and the report.
 - [ ] **Ask the maintainer for the download:** the 3 to 5 piece files,
