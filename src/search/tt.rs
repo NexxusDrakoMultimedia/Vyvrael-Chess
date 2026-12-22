@@ -23,7 +23,7 @@
 use crate::board::Move;
 use crate::eval::Score;
 
-use super::{MATE_BOUND, MAX_PLY};
+use super::{DECIDED_BOUND, MATE_BOUND, MAX_PLY, TABLEBASE_WIN};
 
 /// What a stored score says about the position's true value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -160,7 +160,8 @@ impl TranspositionTable {
     /// ("mate in 5 from the root"), which means something else in another
     /// search that meets the position at another distance. So it is stored
     /// as the distance from the position itself and turned back by
-    /// [`probe`](Self::probe) for whoever asks.
+    /// [`probe`](Self::probe) for whoever asks. A tablebase score counts
+    /// plies in the same way and is treated alike.
     ///
     /// The slot is taken unless it already holds this same position
     /// searched deeper: the deeper result is worth more than the new one.
@@ -191,24 +192,31 @@ impl TranspositionTable {
     }
 }
 
-/// A score as the table keeps it: a mate score counted from the position
-/// instead of from the root.
+/// A score as the table keeps it: a mate or tablebase score counted from
+/// the position instead of from the root. A tablebase score never becomes
+/// a mate by it.
 const fn to_table(score: Score, ply: usize) -> Score {
-    if score >= MATE_BOUND {
-        score + ply as Score
-    } else if score <= -MATE_BOUND {
-        score - ply as Score
+    let distance = if score.abs() >= MATE_BOUND {
+        ply as Score
+    } else if score.abs() >= DECIDED_BOUND {
+        let room = TABLEBASE_WIN - score.abs();
+        if room < ply as Score {
+            room
+        } else {
+            ply as Score
+        }
     } else {
-        score
-    }
+        0
+    };
+    score + score.signum() * distance
 }
 
 /// The reverse of [`to_table`] for a search that is `ply` plies from its
 /// root.
 const fn from_table(score: Score, ply: usize) -> Score {
-    if score >= MATE_BOUND {
+    if score >= DECIDED_BOUND {
         score - ply as Score
-    } else if score <= -MATE_BOUND {
+    } else if score <= -DECIDED_BOUND {
         score + ply as Score
     } else {
         score
@@ -223,6 +231,27 @@ mod tests {
 
     fn mv(from: Square, to: Square) -> Move {
         Move::new(from, to, MoveKind::Quiet)
+    }
+
+    /// Tablebase scores move with the distance like mates; a bound of
+    /// that size which counts no plies comes back at most as large as a
+    /// tablebase win, never as a mate.
+    #[test]
+    fn tablebase_scores_count_from_the_position() {
+        use super::super::{is_mate_score, tablebase_win_in};
+        for (stored, asked) in [(0, 0), (3, 9), (20, 4), (MAX_PLY, 0)] {
+            let win = to_table(tablebase_win_in(stored), stored);
+            assert_eq!(from_table(win, asked), tablebase_win_in(asked));
+            let loss = to_table(-tablebase_win_in(stored), stored);
+            assert_eq!(from_table(loss, asked), -tablebase_win_in(asked));
+        }
+        for score in DECIDED_BOUND..MATE_BOUND {
+            for ply in [0, 1, 10, MAX_PLY] {
+                assert!(!is_mate_score(to_table(score, ply)));
+                assert!(!is_mate_score(to_table(-score, ply)));
+                assert!(!is_mate_score(from_table(to_table(score, ply), 0)));
+            }
+        }
     }
 
     #[test]

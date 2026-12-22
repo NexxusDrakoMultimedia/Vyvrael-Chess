@@ -21,9 +21,9 @@ use super::ordering::{
     Killers, MovePicker, QuiescencePicker, gain, is_quiet, loses_material, table_move_first,
 };
 use super::{
-    Bound, DRAW, DeadlineCell, INFINITY, Limits, MATE, MATE_BOUND, MAX_PLY, SearchStats,
-    TranspositionTable, fifty_moves_reached, insufficient_material, is_repetition, mate_in,
-    mated_in, moves_to_mate,
+    Bound, DECIDED_BOUND, DRAW, DeadlineCell, INFINITY, Limits, MATE, MATE_BOUND, MAX_PLY,
+    SearchStats, TranspositionTable, fifty_moves_reached, insufficient_material, is_repetition,
+    mate_in, mated_in, moves_to_mate,
 };
 use crate::attacks::knight_attacks;
 use crate::board::{Color, Move, MoveKind, PieceKind, Position, Square};
@@ -552,7 +552,7 @@ impl<'a> Search<'a> {
                 Some(before)
                     if self.aspiration
                         && depth >= ASPIRATION_MIN_DEPTH
-                        && before.score.abs() < MATE_BOUND =>
+                        && before.score.abs() < DECIDED_BOUND =>
                 {
                     self.search_aspirated(pos, depth, before.score)
                 }
@@ -774,7 +774,7 @@ impl<'a> Search<'a> {
     ///
     /// The searches that missed are not wasted: the table keeps what they
     /// found, and the move that failed high is tried first in the next.
-    /// A mate score, or a step past [`ASPIRATION_MAX_STEP`], opens the
+    /// A decided score (a mate or a tablebase result), or a step past [`ASPIRATION_MAX_STEP`], opens the
     /// side that missed completely.
     fn search_aspirated(&mut self, pos: &Position, depth: u32, guess: Score) -> Outcome {
         let mut step = ASPIRATION_WINDOW;
@@ -788,7 +788,7 @@ impl<'a> Search<'a> {
             }
             self.aspiration_researches += 1;
             step *= 2;
-            let open = step > ASPIRATION_MAX_STEP || outcome.score.abs() >= MATE_BOUND;
+            let open = step > ASPIRATION_MAX_STEP || outcome.score.abs() >= DECIDED_BOUND;
             if failed_low {
                 lower = if open {
                     -INFINITY
@@ -1261,7 +1261,8 @@ impl Search<'_> {
     ///   than the margin can change.
     /// - **Not in check:** the evaluation of a position in check says
     ///   little, and there may be a mate.
-    /// - **Not when beta is a mate score:** an evaluation proves no mate.
+    /// - **Not when beta is a mate or tablebase score:** an evaluation
+    ///   proves neither.
     ///
     /// The score returned is the evaluation less the margin: still at
     /// least beta, and not more than the pruning itself vouches for.
@@ -1276,7 +1277,8 @@ impl Search<'_> {
         beta: Score,
         static_eval: &mut Option<Score>,
     ) -> Option<Score> {
-        if !self.futility || depth > RFP_MAX_DEPTH || beta.abs() >= MATE_BOUND || pos.in_check() {
+        if !self.futility || depth > RFP_MAX_DEPTH || beta.abs() >= DECIDED_BOUND || pos.in_check()
+        {
             return None;
         }
         let margin = RFP_MARGIN * depth as Score;
@@ -1347,7 +1349,7 @@ impl Search<'_> {
         self.null_moves
             && depth >= NULL_MIN_DEPTH
             && !self.no_null[ply]
-            && beta.abs() < MATE_BOUND
+            && beta.abs() < DECIDED_BOUND
             && !pos.in_check()
             && pieces_of_mover(pos) > 0
             && self.static_eval(pos, ply, static_eval) >= beta
@@ -1369,9 +1371,9 @@ impl Search<'_> {
     /// - **Not in check:** passing would leave the king to be taken.
     /// - **Not when the evaluation is below beta:** a side that stands
     ///   worse than beta at rest will seldom prove beta by passing.
-    /// - **Not twice running, and not at low depth or with a mate score
-    ///   as beta:** two passes search the same position again shallower,
-    ///   and a mate is not proved by a reduced search.
+    /// - **Not twice running, and not at low depth or with a mate or
+    ///   tablebase score as beta:** two passes search the same position
+    ///   again shallower, and neither is proved by a reduced search.
     /// - **Not with pawns and king alone.** The reasoning fails exactly in
     ///   zugzwang, where every move makes things worse and passing would
     ///   be best, and pawn endgames are full of it.
@@ -1420,9 +1422,9 @@ impl Search<'_> {
             }
         }
         self.nulls.cutoffs += 1;
-        // A mate seen behind a null move is not a mate: the opponent did
-        // not really pass.
-        Some(if score >= MATE_BOUND { beta } else { score })
+        // A mate or a tablebase win seen behind a null move is neither: the
+        // opponent did not really pass.
+        Some(if score >= DECIDED_BOUND { beta } else { score })
     }
 
     /// Quiescence search: the value of `pos` once the captures have been

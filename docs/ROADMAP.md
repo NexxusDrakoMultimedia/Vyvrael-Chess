@@ -2268,7 +2268,7 @@ Each is one commit, green, with its tests and docs.
 - [x] WDL probe, captures and en passant included, against the solver.
 - [x] DTZ probe, against the solver.
 - [ ] The committed list of 4- and 5-piece results from python-chess.
-- [ ] Tablebase scores: their range, the transposition table, the
+- [x] Tablebase scores: their range, the transposition table, the
       prunings that stand aside. Bench unchanged.
 - [ ] The three options, with UCI.md, KI-17's row and the robustness
       tests; no effect on play yet.

@@ -13,7 +13,8 @@
 //!
 //! What keeps it safe:
 //!
-//! - It is never used when the best score is a mate, for or against.
+//! - It is never used when the best score is a mate or a tablebase
+//!   result, for or against.
 //! - A move is only played after a **second check**: a search of that move
 //!   alone, with the full window, to the depth the best move was found at, whose score must be within
 //!   `Variety` of the best move's. A move whose check a limit cuts short is
@@ -27,7 +28,7 @@
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
-use super::{DeadlineCell, Limits, Outcome, Search, is_mate_score};
+use super::{DeadlineCell, Limits, Outcome, Search, is_decided_score};
 use crate::board::{Move, Position};
 use crate::eval::{Evaluator, Score};
 use crate::movegen::legal_moves;
@@ -120,7 +121,7 @@ pub struct Varied {
 ///
 /// Returns `None`, so that the best move is played as it is, when there is
 /// no move, when `depth` is 0 or `variety` is 0, or when the best score is a
-/// mate. Otherwise the generator is advanced exactly once, whatever the
+/// mate or a tablebase result. Otherwise the generator is advanced exactly once, whatever the
 /// position, so a game's random sequence depends on its moves and not on
 /// how many moves were checked.
 #[allow(clippy::too_many_arguments)]
@@ -137,7 +138,7 @@ pub fn varied_move(
     rng: &mut Rng,
 ) -> Option<Varied> {
     let best_move = best.best_move?;
-    if depth == 0 || variety == 0 || is_mate_score(best.score) {
+    if depth == 0 || variety == 0 || is_decided_score(best.score) {
         return None;
     }
     let variety = variety.min(VARIETY_MAX) as Score;
@@ -208,7 +209,7 @@ pub fn varied_move(
             break;
         };
         let loss = best.score.saturating_sub(score).max(0);
-        if loss <= variety && !is_mate_score(score) {
+        if loss <= variety && !is_decided_score(score) {
             choices.push((mv, score, loss));
         }
     }
@@ -255,7 +256,7 @@ mod tests {
     use super::*;
     use crate::eval::HandCrafted;
     use crate::movegen::find_legal_move;
-    use crate::search::mate_in;
+    use crate::search::{is_mate_score, mate_in};
 
     fn fen(text: &str) -> Position {
         Position::from_fen(text).unwrap()
