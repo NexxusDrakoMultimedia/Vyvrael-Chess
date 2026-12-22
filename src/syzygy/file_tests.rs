@@ -97,7 +97,21 @@ fn dtz_of_every_three_piece_position_is_the_solvers() {
     assert!(tables.take_failures().is_empty());
 }
 
-/// Results of python-chess, a prober written by others, for a list made
+/// Results of python-chess, a prober written by others, for the committed
+/// list: some positions of each table of 4 and 5 pieces, among them en
+/// passant captures, cursed wins and blessed losses. It needs all 290
+/// files.
+#[test]
+fn known_results_of_four_and_five_pieces_are_the_same() {
+    let Some(tables) = tables() else { return };
+    if (tables.wdl_count(), tables.dtz_count()) != (145, 145) {
+        eprintln!("skipped: VYVRAEL_SYZYGY_PATH does not hold all tables of 3 to 5 pieces");
+        return;
+    }
+    compare(&tables, include_str!("known_results.txt"));
+}
+
+/// Results of python-chess for a longer list made
 /// outside the repository: `VYVRAEL_SYZYGY_LIST` names a file of lines
 /// `FEN;wdl;dtz`.
 #[test]
