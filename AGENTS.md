@@ -118,6 +118,9 @@ Update this table in the same commit that adds or changes a command.
   change (milestone 15) may instead be accepted when the style report
   moves in the wanted direction and an SPRT with non-regression bounds
   shows no loss, as `docs/TESTING.md` will define before the first one.
+  An option that is off by default and leaves default play unchanged (an
+  unchanged bench node count) may instead be accepted by an SPRT with
+  non-regression bounds; no gain is then claimed.
 - Before adding a dependency, check its licence is GPL-3.0-or-later
   compatible and record it in `docs/DEPENDENCIES.md`. One dependency per
   commit. Prefer none in the engine crate.

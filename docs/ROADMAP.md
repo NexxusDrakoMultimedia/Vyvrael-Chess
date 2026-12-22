@@ -2048,9 +2048,8 @@ later"), and tablebases.
 
 Approved by the maintainer on 2026-12-10, planned and put on hold the same
 day, and **resumed on 2026-12-22**, when the choices below were made.
-Nothing is built yet: the code starts when the maintainer says go. No
-download is approved; each needs its own yes, with the files and their
-size named.
+The maintainer said go the same day, and approved the download of the 3
+to 5 piece files. Any other download needs its own yes.
 
 **Scope:** the engine reads Syzygy WDL and DTZ files of 3 to 5 pieces
 through `SyzygyPath`. At the root it keeps to moves that hold the
@@ -2253,11 +2252,8 @@ the search probes together.
 
 Each is one commit, green, with its tests and docs.
 
-- [ ] `docs(agents)`: the exception for this kind of option, its wording
-      shown to the maintainer first. Proposed: "An option that is off by
-      default and leaves default play unchanged (an unchanged bench node
-      count) may instead be accepted by an SPRT with non-regression
-      bounds; no gain is then claimed."
+- [x] `docs(agents)`: the exception for this kind of option (approved by
+      the maintainer, 2026-12-22).
 - [ ] Test code: the 3-piece solver, checked against published facts.
 - [ ] `syzygy` module: piece sets, file names and the numbering of
       positions; Fathom's notice recorded in DEPENDENCIES.md.
@@ -2279,7 +2275,9 @@ Each is one commit, green, with its tests and docs.
 - [ ] Probes in the search and `tbhits`. Bench unchanged with the path
       empty.
 - [ ] Speed: the bench with no path, and the cost of a probe and the
-      memory used with one, on both machines, in TESTING.md.
+      memory used with one, in TESTING.md: on the Windows workstation
+      now, on the Linux machine once it runs again (it does not start
+      reliably, 2026-12-22).
 - [ ] The SPRT, run by the maintainer, recorded in `sprt-history.md`.
 - [ ] LICHESS.md (the bot's `SyzygyPath`, which it now says to delete),
       README.md, and a last look at ARCHITECTURE.md and CHANGELOG.
