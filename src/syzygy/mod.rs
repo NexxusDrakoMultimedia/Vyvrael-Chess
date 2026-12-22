@@ -15,12 +15,13 @@ mod squares;
 mod table;
 
 pub use folder::{OpenError, Tables};
+pub use material::MAX_PIECES;
 pub use probe::Wdl;
 
 #[cfg(test)]
 mod file_tests;
 #[cfg(test)]
-mod fixtures;
+pub(crate) mod fixtures;
 #[cfg(test)]
 mod reader_tests;
 #[cfg(test)]

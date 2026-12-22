@@ -236,32 +236,8 @@ impl Tables {
 mod tests {
     use super::*;
     use crate::board::{PieceKind, Position};
-    use crate::syzygy::{Wdl, fixtures};
-
-    /// A folder of its own for one test, removed at the end.
-    struct Folder(PathBuf);
-
-    impl Folder {
-        fn new(name: &str) -> Folder {
-            let path = std::env::temp_dir().join(format!("vyvrael-{name}-{}", std::process::id()));
-            std::fs::create_dir_all(&path).unwrap();
-            Folder(path)
-        }
-
-        fn write(&self, name: &str, bytes: &[u8]) {
-            std::fs::write(self.0.join(name), bytes).unwrap();
-        }
-
-        fn path(&self) -> &str {
-            self.0.to_str().unwrap()
-        }
-    }
-
-    impl Drop for Folder {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
+    use crate::syzygy::Wdl;
+    use crate::syzygy::fixtures::{self, Folder};
 
     const ROOK_WINS: &str = "8/8/8/4k3/8/8/8/R3K3 w - - 0 1";
 

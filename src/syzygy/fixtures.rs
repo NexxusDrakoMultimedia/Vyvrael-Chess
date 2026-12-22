@@ -7,6 +7,8 @@
 //! has two lengths. The real files are packed far better, and the tests
 //! against them are in `file_tests.rs`.
 
+use std::path::PathBuf;
+
 use super::index::{Layout, put_leading_pawn_first, tests::plain_bytes};
 use super::material::Material;
 use super::solver::{Ending, Solved};
@@ -216,4 +218,52 @@ pub(super) fn table(kind: PieceKind, table: Kind) -> Vec<u8> {
 
 fn align(out: &mut Vec<u8>, step: usize) {
     out.resize(out.len().next_multiple_of(step), 0);
+}
+
+/// A folder of its own for one test, removed at the end.
+pub(crate) struct Folder(pub(super) PathBuf);
+
+impl Folder {
+    pub(crate) fn new(name: &str) -> Folder {
+        let path = std::env::temp_dir().join(format!("vyvrael-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&path).unwrap();
+        Folder(path)
+    }
+
+    /// A folder with both tables of king and each of `kinds` against king.
+    pub(crate) fn with_tables(name: &str, kinds: &[PieceKind]) -> Folder {
+        let folder = Folder::new(name);
+        for &kind in kinds {
+            for extension in ["rtbw", "rtbz"] {
+                folder.write_table(kind, extension);
+            }
+        }
+        folder
+    }
+
+    /// Writes the table of king and `kind` against king with that
+    /// extension.
+    pub(crate) fn write_table(&self, kind: PieceKind, extension: &str) {
+        let which = if extension == Kind::Wdl.extension() {
+            Kind::Wdl
+        } else {
+            Kind::Dtz
+        };
+        let letter = kind.to_char().to_ascii_uppercase();
+        self.write(&format!("K{letter}vK.{extension}"), &table(kind, which));
+    }
+
+    pub(crate) fn write(&self, name: &str, bytes: &[u8]) {
+        std::fs::write(self.0.join(name), bytes).unwrap();
+    }
+
+    pub(crate) fn path(&self) -> &str {
+        self.0.to_str().unwrap()
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }

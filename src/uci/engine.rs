@@ -32,6 +32,7 @@ use crate::search::{
     DeadlineCell, Limits, Outcome, Report, Search, TranspositionTable, Weakening, split_deadline,
     split_limits, stats_lines, varied_move, variety_applies, weakened_move,
 };
+use crate::syzygy::Tables;
 use crate::{ENGINE_AUTHOR, ENGINE_NAME, ENGINE_VERSION};
 
 /// Where protocol output goes, shared by the command thread and the search
@@ -116,8 +117,9 @@ pub struct Engine {
     /// The size the table was made with, in MiB: the option `Hash` as it
     /// was when a search last started.
     table_mb: u32,
-    /// Whether `Clear Hash` was pressed since the last search started: the
-    /// table is emptied before the next one.
+    /// Whether `Clear Hash` was pressed, or a tablebase option changed,
+    /// since the last search started: the table is emptied before the next
+    /// one.
     clear_table: bool,
     /// The seed of strength-affecting randomness: the option `Seed`, or
     /// one from system entropy while `Seed` is 0.
@@ -132,6 +134,8 @@ pub struct Engine {
     /// share of the network in use when it starts, with `UseNNUE` on, so
     /// a running search keeps the network it started with.
     network: Option<Arc<Nnue>>,
+    /// The endgame tablebases `SyzygyPath` opened, if any.
+    tables: Option<Arc<Tables>>,
 }
 
 impl Engine {
@@ -164,6 +168,7 @@ impl Engine {
             seed,
             rng: Rng::stream(seed, stream::STRENGTH),
             network: None,
+            tables: None,
         }
     }
 
@@ -236,6 +241,67 @@ impl Engine {
         }
     }
 
+    /// Acts on the tablebase options after an option was set, given their
+    /// values `before` it.
+    ///
+    /// A new `SyzygyPath` is opened at once and what was found is said. If
+    /// nothing usable is there, the reason is said, the option is emptied
+    /// and no tables are used. A change to any of the three empties the
+    /// transposition table before the next search, since its scores may
+    /// come from other tables.
+    fn choose_tablebases(&mut self, before: &(String, u32, u32)) {
+        if self.syzygy_options() == *before {
+            return;
+        }
+        self.clear_table = true;
+        let path = self.options.syzygy_path.clone();
+        if path == before.0 {
+            return;
+        }
+        self.tables = None;
+        if path.is_empty() {
+            return;
+        }
+        match Tables::open(&path) {
+            Ok(tables) => {
+                self.say(&format!(
+                    "info string SyzygyPath: {} WDL and {} DTZ tables, up to {} pieces",
+                    tables.wdl_count(),
+                    tables.dtz_count(),
+                    tables.largest()
+                ));
+                if !tables.bad().is_empty() {
+                    self.say(&format!(
+                        "info string SyzygyPath: left out, not sound tables: {}",
+                        tables.bad().join(", ")
+                    ));
+                }
+                if tables.dtz_count() < tables.wdl_count() {
+                    self.say(
+                        "info string SyzygyPath: DTZ tables are missing; where one is \
+                         needed, a won ending is not lost but may not make progress",
+                    );
+                }
+                self.tables = Some(Arc::new(tables));
+            }
+            Err(problem) => {
+                self.say(&format!(
+                    "info string SyzygyPath: {problem}; no tablebases are used"
+                ));
+                self.options.syzygy_path = String::new();
+            }
+        }
+    }
+
+    /// The values of the three tablebase options.
+    fn syzygy_options(&self) -> (String, u32, u32) {
+        (
+            self.options.syzygy_path.clone(),
+            self.options.syzygy_probe_depth,
+            self.options.syzygy_probe_limit,
+        )
+    }
+
     /// The network in use: the one `EvalFile` loaded, or the one that
     /// comes with the engine.
     fn network_in_use(&self) -> Arc<Nnue> {
@@ -302,12 +368,14 @@ impl Engine {
                 // the next one starts.
                 let previous = self.options.seed;
                 let before = self.options.eval_file.clone();
+                let tablebases = self.syzygy_options();
                 match Options::button(&name) {
                     Some(Button::ClearHash) => self.clear_table = true,
                     None => match self.options.set(&name, value.as_deref()) {
                         Ok(()) => {
                             self.reseed(previous);
                             self.choose_evaluation(before);
+                            self.choose_tablebases(&tablebases);
                         }
                         Err(problem) => self.say(&format!("info string {problem}")),
                     },
