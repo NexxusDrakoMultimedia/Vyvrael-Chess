@@ -3357,6 +3357,31 @@ in: about 32 ms at this machine's speed, so "some tens of milliseconds"
 in UCI.md. Both play `c1c8`. The
 Lichess bot is not exposed to it: its games all have an increment.
 
+### What the endgame tablebases cost (Windows workstation, 2026-12-22)
+
+Build `avx2` of `b436bb4`, one search at a time, nothing else running.
+
+- **Without a path:** `bench` seven times, in turn with `main`
+  (`0aae8ee`): a median of 3,541,981 nodes a second (3,496,031 to
+  3,613,650) against 3,562,144 (3,514,348 to 3,611,266). The difference is
+  within the spread, and the node counts are the same.
+- **Opening** the 290 files of 3 to 5 pieces: about 60 ms, and 30 MiB of
+  memory. The rest of a file is read when it is asked for.
+- **In the search:** six endings of 6 to 8 pieces, 1.5 seconds each with
+  `Hash` 64, run twice: 3.03 million nodes a second with the tables
+  against 3.66 without (17% fewer), at 59,000 tablebase hits a second. So
+  a hit cost about 3 microseconds, with the files on an SSD and already in
+  the system's file cache; a first read from a slow disk costs far more.
+  The depth reached was higher in five of the six positions and one ply
+  lower in the other.
+- **Played out:** 3,201 games from random positions of 3 to 5 pieces, the
+  engine on both sides at depth 3, the fifty-move clock starting anywhere
+  from 0 to 80. python-chess checked every move against the tables: no
+  move gave a result away, and every game ended as the tables said. The
+  last 1,040 are of this build, the others of builds before the review's
+  two fixes.
+
+Not measured on the Linux machine yet.
 ### Smoke test of the scripts (Windows workstation, 2026-11-22)
 
 `match.ps1` and `rate.ps1` were run for real once in each mode, at the

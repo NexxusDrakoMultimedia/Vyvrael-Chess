@@ -26,7 +26,7 @@ them.
 | - | After 0.2.0: the second half of KI-12 and the rest of KI-10 | `task/ki12-ki10` | done, merged into `main`: KI-10 fixed; the overhead change measured and dropped, KI-12 kept as an accepted limit |
 | 8 | Open data tooling | `milestone/8-data` | done, merged into `main` on 2026-12-01 (see "Milestone 8: open data tooling"; KI-2 fixed). The October 2026 game file was downloaded and the Lichess bot's book built from it on 2026-12-01 (see DATA.md, "Artefacts in use", and "Opening book for the Lichess bot (step 11)"); the puzzle suite still waits for the maintainer |
 | 9 | Neural evaluation (NNUE) | `milestone/9-nnue` | done, merged into `main` on 2026-12-05 (see "Milestone 9: neural evaluation (NNUE)"): the first net, `vyvrael-40`, accepted by SPRT against 0.3.0 on 2026-12-05 (H1, 69 - 1 - 4 in 74 games) and embedded, `UseNNUE` on by default; 0.4.0, released on 2026-12-05, is the first release with it |
-| 10 | Endgame tablebases (optional, needs approval) | `milestone/10-tablebases` | resumed on 2026-12-22 and its choices decided by the maintainer; nothing built yet; see "Milestone 10: endgame tablebases (Syzygy)" |
+| 10 | Endgame tablebases (optional, needs approval) | `milestone/10-tablebases` | in progress, resumed on 2026-12-22: built, tested and reviewed; the SPRT that decides on it is the maintainer's to run; see "Milestone 10: endgame tablebases (Syzygy)" |
 | 11 | Search, second pass | `milestone/11-search-second-pass` | not started; accepted by the maintainer on 2026-12-04 with milestones 12 to 16 (see "Milestones 11 to 16") |
 | 12 | Time management | `milestone/12-time-management` | not started |
 | 13 | Parallel search | `milestone/13-parallel-search` | not started |
@@ -2278,14 +2278,17 @@ Each is one commit, green, with its tests and docs.
       `searchmoves`.
 - [x] Probes in the search and `tbhits`. Bench unchanged with the path
       empty.
-- [ ] Speed: the bench with no path, and the cost of a probe and the
-      memory used with one, in TESTING.md: on the Windows workstation
-      now, on the Linux machine once it runs again (it does not start
-      reliably, 2026-12-22).
+- [x] Speed: the bench with no path, and the cost of a probe and the
+      memory used with one, in TESTING.md, on the Windows workstation.
+- [ ] The same on the Linux machine, once it runs again (it does not
+      start reliably, 2026-12-22).
+- [x] Independent review of the code, before the SPRT so that a fix does
+      not make a second one necessary; its two findings are fixed.
 - [ ] The SPRT, run by the maintainer, recorded in `sprt-history.md`.
 - [ ] LICHESS.md (the bot's `SyzygyPath`, which it now says to delete),
       README.md, and a last look at ARCHITECTURE.md and CHANGELOG.
-- [ ] Documentation pass, independent review, fixes, merge.
+- [ ] Documentation pass, a review of what changed since the first one,
+      merge.
 
 ## Decisions for milestones 4 to 6
 

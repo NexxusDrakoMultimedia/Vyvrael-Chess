@@ -25,7 +25,7 @@ Layout:
   `attacks/` (attack tables per piece type), `movegen/` (move generation,
   SAN reading and writing), `perft.rs` (perft node
   counting), `eval/` (static evaluation: hand-crafted, and the network, with the
-  net `vyvrael-40` embedded from `eval/nnue/`), `search/`, `uci/` (parsing, options,
+  net `vyvrael-40` embedded from `eval/nnue/`), `search/`, `syzygy/` (endgame tablebases), `uci/` (parsing, options,
   time, engine loop), `bench.rs` (a fixed search workload), `epd.rs` and `suite.rs` (EPD records, test suites) and `cli.rs` (the
   binary's other commands: `perft`, `eval`, `search`, `bench`, `suite`, `help`).
 - `tests/`: integration tests that use only the public API.
