@@ -62,11 +62,15 @@ impl Tables {
             None => (rank(false)?, false),
         };
         let top = *ranks.iter().max()?;
+        // In a lost position a capture or pawn move that still loses has no
+        // distance to compare. It may well be the best defence (it may win a
+        // rook), so it stays too, and the search decides.
+        let kept = |rank: Rank| rank == top || (top.0 < Wdl::Draw && rank == (top.0, 0));
         Some(Ranked {
             best: moves
                 .iter()
                 .zip(&ranks)
-                .filter(|&(_, rank)| *rank == top)
+                .filter(|&(_, &rank)| kept(rank))
                 .map(|(&mv, _)| mv)
                 .collect(),
             result: top.0,

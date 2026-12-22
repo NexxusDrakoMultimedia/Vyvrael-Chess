@@ -2162,7 +2162,9 @@ and only the best rank is searched:
   stay within 99 plies. If no position has been repeated since the last
   capture or pawn move, all safe wins rank equal and the search chooses
   among them. Otherwise only the wins with the smallest DTZ stay, so that
-  progress is made. In a lost position the longest resistance is kept.
+  progress is made. In a lost position the longest resistance is kept, and beside it
+  every capture or pawn move that loses too: it has no distance to
+  compare, and it may win a piece.
 - **With WDL files only:** moves are ranked by WDL. The result is not
   thrown away by a single move, but nothing guarantees progress, and with
   a clock above 0 a win may already be cursed. The engine says so with

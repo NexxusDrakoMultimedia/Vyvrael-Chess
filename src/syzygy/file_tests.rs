@@ -9,6 +9,7 @@ use super::folder::Tables;
 use super::probe::Wdl;
 use super::solver::{Ending, Solved};
 use crate::board::{Color, PieceKind, Position};
+use crate::movegen::legal_moves;
 
 /// The real tables, or `None` with a message.
 fn tables() -> Option<Tables> {
@@ -137,6 +138,25 @@ fn compare(tables: &Tables, list: &str) {
         assert_eq!(tables.probe_dtz(&pos), fields[2].parse().ok(), "{line}");
     }
     assert!(tables.take_failures().is_empty());
+}
+
+/// A lost side may take a rook though that loses too: such a move has no
+/// distance to compare, so it is kept beside the longest defence. The
+/// 4-piece tables are needed.
+#[test]
+fn a_lost_side_may_still_capture() {
+    let Some(tables) = tables() else { return };
+    if tables.largest() < 4 {
+        eprintln!("skipped: VYVRAEL_SYZYGY_PATH holds no tables of 4 pieces");
+        return;
+    }
+    let pos = Position::from_fen("8/8/8/7R/8/1k6/1R6/6K1 b - - 0 1").unwrap();
+    let moves = legal_moves(&pos);
+    let ranked = tables.rank_moves(&pos, moves.as_slice(), false).unwrap();
+    assert_eq!((ranked.result, ranked.by_distance), (Wdl::Loss, true));
+    let captures = ranked.best.iter().filter(|mv| mv.is_capture()).count();
+    assert_eq!(captures, 1, "{:?}", ranked.best);
+    assert!(ranked.best.len() > 1 && ranked.best.len() < moves.as_slice().len());
 }
 
 /// Castling rights and too many pieces are refused.
