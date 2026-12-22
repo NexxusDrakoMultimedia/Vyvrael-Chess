@@ -2266,7 +2266,7 @@ Each is one commit, green, with its tests and docs.
       290 files, 940 MiB, with the source and where its checksums come
       from. Then the entry in DATA.md.
 - [x] WDL probe, captures and en passant included, against the solver.
-- [ ] DTZ probe, against the solver.
+- [x] DTZ probe, against the solver.
 - [ ] The committed list of 4- and 5-piece results from python-chess.
 - [ ] Tablebase scores: their range, the transposition table, the
       prunings that stand aside. Bench unchanged.

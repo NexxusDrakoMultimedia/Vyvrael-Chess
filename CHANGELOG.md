@@ -10,6 +10,11 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ### Added
 
+- **Syzygy endgame tablebases, the prober (milestone 10, in progress):**
+  the library module `syzygy` opens folders of 3- to 5-piece tables and
+  gives a position's result (WDL) and distance (DTZ). It is a port of
+  Fathom's prober, without a dependency or `unsafe`. The engine does
+  not use it yet.
 - **Opponents for Ladder Baseline 4 in the engine installer:**
   Inanis 1.6.0, Wahoo 4.0.0, Pounce 3.0.0, Simbelmyne 1.10.0, Svart 6,
   Mantissa 3.7.2, Carp 3.0.1, Black Marlin 9.0 and Koivisto 9.0.

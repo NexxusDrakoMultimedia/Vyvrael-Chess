@@ -296,11 +296,7 @@ mod tests {
         let pos = Position::from_fen(ROOK_WINS).unwrap();
         assert_eq!(tables.probe_wdl(&pos), Some(Wdl::Win));
         // No DTZ file, and no table at all: nothing, but no failure.
-        assert!(
-            tables
-                .look_up(Kind::Dtz, &Material::of(&pos), |t| t.dtz(&pos, 2))
-                .is_none()
-        );
+        assert_eq!(tables.probe_dtz(&pos), None);
         let queen = Position::from_fen("8/8/8/4k3/8/8/8/1Q2K3 w - - 0 1").unwrap();
         assert_eq!(tables.probe_wdl(&queen), None);
         assert!(tables.take_failures().is_empty());
@@ -317,11 +313,7 @@ mod tests {
         assert_eq!((tables.wdl_count(), tables.dtz_count()), (1, 1));
         assert!(tables.bad().is_empty());
         let pos = Position::from_fen(ROOK_WINS).unwrap();
-        assert!(
-            tables
-                .look_up(Kind::Dtz, &Material::of(&pos), |t| t.dtz(&pos, 2))
-                .is_some()
-        );
+        assert!(tables.probe_dtz(&pos).unwrap() > 0);
     }
 
     /// A table that turns out broken gives nothing, is named once and is

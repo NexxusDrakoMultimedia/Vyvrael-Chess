@@ -81,6 +81,50 @@ fn wdl_of_every_three_piece_position_is_the_solvers() {
     assert!(tables.take_failures().is_empty());
 }
 
+/// The distance is the solver's, exactly: no 3-piece table counts in moves.
+/// A checkmate on the board is -1 by convention.
+#[test]
+fn dtz_of_every_three_piece_position_is_the_solvers() {
+    let Some(tables) = tables() else { return };
+    every_position(|pos, solved| {
+        let expected = match solved {
+            Solved::Win(plies) => i32::from(plies),
+            Solved::Loss(plies) => -i32::from(plies.max(1)),
+            Solved::Draw | Solved::Illegal => 0,
+        };
+        assert_eq!(tables.probe_dtz(pos), Some(expected), "{}", pos.to_fen());
+    });
+    assert!(tables.take_failures().is_empty());
+}
+
+/// Results of python-chess, a prober written by others, for a list made
+/// outside the repository: `VYVRAEL_SYZYGY_LIST` names a file of lines
+/// `FEN;wdl;dtz`.
+#[test]
+fn results_of_a_named_list_are_the_same() {
+    let Some(tables) = tables() else { return };
+    let Ok(list) = std::env::var("VYVRAEL_SYZYGY_LIST") else {
+        eprintln!("skipped: VYVRAEL_SYZYGY_LIST names no list of results");
+        return;
+    };
+    compare(
+        &tables,
+        &std::fs::read_to_string(list).expect("a readable list"),
+    );
+}
+
+/// Checks the tables' results against lines of `FEN;wdl;dtz`.
+fn compare(tables: &Tables, list: &str) {
+    for line in list.lines().filter(|line| !line.starts_with('#')) {
+        let fields: Vec<&str> = line.split(';').collect();
+        let pos = Position::from_fen(fields[0]).expect(line);
+        let wdl = tables.probe_wdl(&pos).map(|wdl| wdl as i32);
+        assert_eq!(wdl, fields[1].parse().ok(), "{line}");
+        assert_eq!(tables.probe_dtz(&pos), fields[2].parse().ok(), "{line}");
+    }
+    assert!(tables.take_failures().is_empty());
+}
+
 /// Castling rights and too many pieces are refused.
 #[test]
 fn positions_outside_the_tables_give_nothing() {
@@ -88,6 +132,7 @@ fn positions_outside_the_tables_give_nothing() {
     let castling = Position::from_fen("4k3/8/8/8/8/8/8/4K2R w K - 0 1").unwrap();
     assert_eq!(castling.side_to_move(), Color::White);
     assert_eq!(tables.probe_wdl(&castling), None);
+    assert_eq!(tables.probe_dtz(&castling), None);
     let start = Position::from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
     assert_eq!(tables.probe_wdl(&start.unwrap()), None);
 }

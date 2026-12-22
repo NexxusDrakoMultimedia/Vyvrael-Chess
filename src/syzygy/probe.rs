@@ -15,8 +15,8 @@
 
 use super::folder::Tables;
 use super::material::Material;
-use super::table::Kind;
-use crate::board::{MoveKind, Position};
+use super::table::{Dtz, Kind};
+use crate::board::{MoveKind, PieceKind, Position};
 use crate::movegen::{legal_moves, noisy_moves};
 
 /// The result of a position for the side to move, both sides playing
@@ -46,6 +46,18 @@ impl Wdl {
             2.. => Wdl::Win,
         }
     }
+
+    /// The distance for a position with this result whose best move is a
+    /// capture or a pawn move: 1 ply, or 101 when that comes too late.
+    const fn zeroing_distance(self) -> i32 {
+        match self {
+            Wdl::Loss => -1,
+            Wdl::BlessedLoss => -101,
+            Wdl::Draw => 0,
+            Wdl::CursedWin => 101,
+            Wdl::Win => 1,
+        }
+    }
 }
 
 /// The positions after each legal capture, with whether it was en passant.
@@ -71,6 +83,20 @@ impl Tables {
             return None;
         }
         self.resolved_wdl(pos).map(|(value, _)| Wdl::new(value))
+    }
+
+    /// The distance to the next capture or pawn move in plies, with both
+    /// sides playing for the result: above 0 for a win, below for a loss,
+    /// 0 for a draw. From 101 on, either way, the fifty-move rule makes it
+    /// a draw. It may be one ply too low, because some tables count in
+    /// moves; a checkmate on the board gives -1. `None` as for
+    /// [`Tables::probe_wdl`].
+    #[must_use]
+    pub fn probe_dtz(&self, pos: &Position) -> Option<i32> {
+        if !self.covers(pos) {
+            return None;
+        }
+        self.dtz(pos)
     }
 
     /// Whether `pos` is one that tables of this size can hold.
@@ -140,5 +166,59 @@ impl Tables {
             return Some((best_en_passant, true));
         }
         Some((stored, false))
+    }
+
+    /// [`Tables::probe_dtz`] for a position the tables cover.
+    fn dtz(&self, pos: &Position) -> Option<i32> {
+        let (value, by_capture) = self.resolved_wdl(pos)?;
+        let nearest = Wdl::new(value).zeroing_distance();
+        if value == 0 || by_capture {
+            return Some(nearest);
+        }
+        let is_pawn_move = |from| {
+            pos.piece_at(from)
+                .is_some_and(|piece| piece.kind == PieceKind::Pawn)
+        };
+        let moves = legal_moves(pos);
+        if value > 0 {
+            for &mv in moves.as_slice() {
+                if is_pawn_move(mv.from()) && !mv.is_capture() {
+                    let mut next = pos.clone();
+                    let _ = next.make_move(mv);
+                    if -self.resolved_wdl(&next)?.0 == value {
+                        return Some(nearest);
+                    }
+                }
+            }
+        }
+        let material = Material::of(pos);
+        match self.look_up(Kind::Dtz, &material, |table| table.dtz(pos, value))? {
+            Dtz::Plies(plies) => Some(nearest + value.signum() * i32::from(plies)),
+            Dtz::OtherSide => {
+                // The table has the other side to move only: look one move
+                // ahead. Captures and pawn moves are settled above for a
+                // win, and give `nearest` at worst for a loss.
+                let mut best = (value < 0).then_some(nearest);
+                for &mv in moves.as_slice() {
+                    if is_pawn_move(mv.from()) || mv.is_capture() {
+                        continue;
+                    }
+                    let mut next = pos.clone();
+                    let _ = next.make_move(mv);
+                    let distance = -self.dtz(&next)?;
+                    if value < 0 {
+                        best = best.map(|best| best.min(distance - 1));
+                    } else if distance == 1
+                        && next.in_check()
+                        && legal_moves(&next).as_slice().is_empty()
+                    {
+                        best = Some(1);
+                    } else if distance > 0 {
+                        best = Some(best.map_or(distance + 1, |best| best.min(distance + 1)));
+                    }
+                }
+                best
+            }
+        }
     }
 }
