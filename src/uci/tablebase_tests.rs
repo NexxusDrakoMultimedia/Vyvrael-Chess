@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use super::Engine;
 use crate::board::PieceKind;
+use crate::syzygy::Wdl;
 use crate::syzygy::fixtures::Folder;
 
 /// An output the test can read back.
@@ -90,4 +91,93 @@ fn bad_and_missing_files_are_named() {
              is not lost but may not make progress",
         ]
     );
+}
+
+const ROOK: &str = "position fen 8/8/8/3k4/8/8/2R5/3K4 w - - 0 1";
+
+fn best(lines: &[String]) -> &str {
+    lines.last().unwrap().strip_prefix("bestmove ").unwrap()
+}
+
+/// A rook beside the enemy king is lost: of the two moves allowed only the
+/// other one is searched.
+#[test]
+fn the_root_keeps_to_moves_that_hold_the_result() {
+    let folder = folder("uci-root");
+    let set = set_path(&folder);
+    let (engine, lines) = after(&[&set, ROOK, "go depth 3 searchmoves c2c4 c2c5 c2c3"]);
+    assert_eq!(best(&lines), "c2c3");
+    let ranked = engine.rank_root(&[]).unwrap();
+    assert_eq!((ranked.result, ranked.by_distance), (Wdl::Win, true));
+    assert!(
+        ranked
+            .best
+            .iter()
+            .all(|mv| !["c2c4", "c2c5"].contains(&&*mv.to_string()))
+    );
+}
+
+/// Nothing is ranked at limited strength, above the piece limit, without a
+/// path, or in a position no table covers.
+#[test]
+fn when_the_root_is_not_ranked() {
+    let folder = folder("uci-unranked");
+    let set = set_path(&folder);
+    let ranked = |more: &[&str]| {
+        let mut lines = vec![set.as_str(), ROOK];
+        lines.extend(more);
+        after(&lines).0.rank_root(&[]).is_some()
+    };
+    assert!(ranked(&[]));
+    assert!(ranked(&["setoption name SyzygyProbeLimit value 3"]));
+    assert!(!ranked(&["setoption name SyzygyProbeLimit value 2"]));
+    assert!(!ranked(&["setoption name UCI_LimitStrength value true"]));
+    assert!(!ranked(&["setoption name SyzygyPath value <empty>"]));
+    assert!(!ranked(&["position startpos"]));
+    assert!(!ranked(&["position fen 8/8/8/3k4/8/2P5/8/3K4 w - - 0 1"]));
+}
+
+/// After a repetition only the fastest wins are left, so that the game goes
+/// forward.
+#[test]
+fn a_repetition_in_the_game_asks_for_progress() {
+    let folder = folder("uci-repeated");
+    let set = set_path(&folder);
+    let count = |moves: &str| {
+        let position = format!("{ROOK} moves {moves}");
+        after(&[&set, &position])
+            .0
+            .rank_root(&[])
+            .unwrap()
+            .best
+            .len()
+    };
+    let once = count("c2b2 d5d4 b2c2 d4d5");
+    let twice = count("c2b2 d5d4 b2b3 d4d5 b3c3 d5d4 c3c2 d4d5");
+    // Both have the start position twice; neither game has it once only.
+    assert_eq!(once, twice);
+    let fresh = after(&[&set, ROOK]).0.rank_root(&[]).unwrap().best.len();
+    assert!(once < fresh, "{once} of {fresh}");
+}
+
+/// `Variety` leaves a move the tables chose alone, though the move number
+/// would allow it.
+#[test]
+fn variety_does_not_touch_a_ranked_root() {
+    let folder = folder("uci-variety");
+    let set = set_path(&folder);
+    for seed in 1..=5 {
+        let seed = format!("setoption name Seed value {seed}");
+        let (_, lines) = after(&[
+            &seed,
+            "setoption name Variety value 100",
+            &set,
+            ROOK,
+            "go depth 2",
+        ]);
+        assert!(
+            lines.iter().all(|line| !line.contains("variety")),
+            "{lines:?}"
+        );
+    }
 }

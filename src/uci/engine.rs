@@ -26,13 +26,13 @@ use crate::attacks::rook_attacks;
 use crate::board::{Bitboard, Color, Move, Position, Square};
 use crate::eval::nnue::{Network, Nnue, embedded};
 use crate::eval::{self, Evaluator, HandCrafted};
-use crate::movegen::find_legal_move;
+use crate::movegen::{find_legal_move, legal_moves};
 use crate::rng::{Rng, entropy_seed, stream};
 use crate::search::{
     DeadlineCell, Limits, Outcome, Report, Search, TranspositionTable, Weakening, split_deadline,
     split_limits, stats_lines, varied_move, variety_applies, weakened_move,
 };
-use crate::syzygy::Tables;
+use crate::syzygy::{Ranked, Tables};
 use crate::{ENGINE_AUTHOR, ENGINE_NAME, ENGINE_VERSION};
 
 /// Where protocol output goes, shared by the command thread and the search
@@ -586,6 +586,33 @@ impl Engine {
         moves
     }
 
+    /// What the tablebases say about the moves the next search may play:
+    /// `wanted`, or every legal move if that is empty. `None` without
+    /// tables, with more pieces than `SyzygyProbeLimit`, when the tables do
+    /// not cover every move, and at limited strength, which must not play
+    /// perfect endings.
+    pub(super) fn rank_root(&self, wanted: &[Move]) -> Option<Ranked> {
+        let tables = self.tables.as_deref()?;
+        let pos = &self.position;
+        if self.options.limit_strength || pos.occupied().count() > self.options.syzygy_probe_limit {
+            return None;
+        }
+        // The positions since the last capture or pawn move, this one
+        // included: only they can come again.
+        let reversible = usize::from(pos.halfmove_clock()).min(self.history.len());
+        let mut keys = self.history[self.history.len() - reversible..].to_vec();
+        keys.push(pos.hash());
+        keys.sort_unstable();
+        let repeated = keys.windows(2).any(|pair| pair[0] == pair[1]);
+        let all = legal_moves(pos);
+        let moves = if wanted.is_empty() {
+            all.as_slice()
+        } else {
+            wanted
+        };
+        tables.rank_moves(pos, moves, repeated)
+    }
+
     /// `go`: starts a search of the current position on its own thread. A
     /// search still running is ended first.
     fn go(&mut self, params: &GoParams) {
@@ -614,7 +641,18 @@ impl Engine {
         // it, which may be never: at the end of the input it is stopped
         // like an infinite one.
         let endless = limits.depth.is_none() && limits.nodes.is_none() && limits.deadline.is_none();
-        let root_moves = self.root_moves(&params.searchmoves);
+        let mut root_moves = self.root_moves(&params.searchmoves);
+        // Where the tablebases know every move, only the best are searched.
+        let ranked = self.rank_root(&root_moves);
+        let by_tables = ranked.is_some();
+        if let Some(ranked) = ranked {
+            // An unrestricted search stays one when nothing is left out.
+            let all = legal_moves(&self.position);
+            if !root_moves.is_empty() || ranked.best.len() < all.as_slice().len() {
+                root_moves = ranked.best;
+            }
+        }
+        let tables = self.tables.clone();
         // A ponder search reads its deadlines from two cells, which
         // `ponderhit` sets; any other search has none.
         let cells = params
@@ -647,8 +685,10 @@ impl Engine {
         let show_wdl = self.options.show_wdl;
         let search_stats = self.options.search_stats;
         // Not with `searchmoves`: a varied move is chosen among all moves.
+        // Nor where the tablebases chose the moves.
         let varying = !self.options.limit_strength
             && root_moves.is_empty()
+            && !by_tables
             && variety_applies(&self.position, variety);
         // With `Ponder` on, a full-strength answer names the reply its
         // line expects; a weakened one names none, nor one while `Variety`
@@ -784,6 +824,16 @@ impl Engine {
                     weak.outcome
                 }
             };
+            if let Some(tables) = &tables {
+                for name in tables.take_failures() {
+                    send(
+                        &out,
+                        &format!(
+                            "info string SyzygyPath: {name} is broken; it is not used any more"
+                        ),
+                    );
+                }
+            }
             // The protocol forbids answering an infinite search before
             // `stop`, or a ponder search before `ponderhit` or `stop`, even
             // when there is nothing left to search. `ponderhit` may lower

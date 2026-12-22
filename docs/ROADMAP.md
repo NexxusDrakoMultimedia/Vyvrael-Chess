@@ -2272,7 +2272,7 @@ Each is one commit, green, with its tests and docs.
       prunings that stand aside. Bench unchanged.
 - [x] The three options, with UCI.md, KI-17's row and the robustness
       tests; no effect on play yet.
-- [ ] The root filter, with `UCI_LimitStrength`, `Variety` and
+- [x] The root filter, with `UCI_LimitStrength`, `Variety` and
       `searchmoves`.
 - [ ] Probes in the search and `tbhits`. Bench unchanged with the path
       empty.

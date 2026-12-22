@@ -47,6 +47,17 @@ impl Wdl {
         }
     }
 
+    /// The same result for the other side.
+    pub(super) const fn reversed(self) -> Wdl {
+        match self {
+            Wdl::Loss => Wdl::Win,
+            Wdl::BlessedLoss => Wdl::CursedWin,
+            Wdl::Draw => Wdl::Draw,
+            Wdl::CursedWin => Wdl::BlessedLoss,
+            Wdl::Win => Wdl::Loss,
+        }
+    }
+
     /// The distance for a position with this result whose best move is a
     /// capture or a pawn move: 1 ply, or 101 when that comes too late.
     const fn zeroing_distance(self) -> i32 {
@@ -100,7 +111,7 @@ impl Tables {
     }
 
     /// Whether `pos` is one that tables of this size can hold.
-    fn covers(&self, pos: &Position) -> bool {
+    pub(super) fn covers(&self, pos: &Position) -> bool {
         pos.occupied().count() as usize <= self.largest() && pos.castling_rights().is_empty()
     }
 

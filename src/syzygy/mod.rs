@@ -11,12 +11,14 @@ mod index;
 mod material;
 mod pairs;
 mod probe;
+mod root;
 mod squares;
 mod table;
 
 pub use folder::{OpenError, Tables};
 pub use material::MAX_PIECES;
 pub use probe::Wdl;
+pub use root::Ranked;
 
 #[cfg(test)]
 mod file_tests;

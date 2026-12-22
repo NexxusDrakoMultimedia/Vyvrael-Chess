@@ -131,6 +131,18 @@ impl Tables {
         Ok(tables)
     }
 
+    /// Adds a table from bytes in memory.
+    #[cfg(test)]
+    pub(super) fn add_bytes(&mut self, name: &str, kind: Kind, bytes: Vec<u8>) {
+        let material = Material::from_name(name).expect("a table's name");
+        let len = bytes.len() as u64;
+        self.shelve(
+            material,
+            kind,
+            Table::open(material, kind, Box::new(bytes), len).ok(),
+        );
+    }
+
     /// Opens `path` if its name is that of a table.
     fn add(&mut self, path: &Path) {
         let part = |part: Option<&std::ffi::OsStr>| part?.to_str().map(str::to_owned);
@@ -145,8 +157,8 @@ impl Tables {
             return;
         };
         let shelf = match kind {
-            Kind::Wdl => &mut self.wdl,
-            Kind::Dtz => &mut self.dtz,
+            Kind::Wdl => &self.wdl,
+            Kind::Dtz => &self.dtz,
         };
         if shelf.by_key.contains_key(&material.key()) {
             return;
@@ -155,6 +167,15 @@ impl Tables {
             let len = file.metadata().ok()?.len();
             Table::open(material, kind, Box::new(file), len).ok()
         });
+        self.shelve(material, kind, table);
+    }
+
+    /// Puts an opened table with the others, or notes its name as bad.
+    fn shelve(&mut self, material: Material, kind: Kind, table: Option<Table>) {
+        let shelf = match kind {
+            Kind::Wdl => &mut self.wdl,
+            Kind::Dtz => &mut self.dtz,
+        };
         match table {
             Some(table) => {
                 if kind == Kind::Wdl {
