@@ -1220,16 +1220,26 @@ impl<'a> Search<'a> {
         // the value is at least that; and if no move raised alpha, only
         // that it is at most the best seen.
         if let Some(table) = self.table.as_deref_mut() {
-            let bound = if best >= beta {
-                Bound::Lower
-            } else if best > alpha_at_first {
-                Bound::Exact
-            } else {
-                Bound::Upper
-            };
+            let bound = bound_of(best, alpha_at_first, beta, floor, ceiling);
             table.store(key, ply, depth, best, bound, best_move);
         }
         best
+    }
+}
+
+/// What a searched score of `best` says about a position's value, given the
+/// window it was searched with and what the tablebases knew: `floor` and
+/// `ceiling`, minus and plus [`INFINITY`] if nothing. A score that is only
+/// the tablebases' bound stays that bound: the value may lie beyond it.
+fn bound_of(best: Score, alpha: Score, beta: Score, floor: Score, ceiling: Score) -> Bound {
+    if best == ceiling {
+        Bound::Upper
+    } else if best >= beta || best == floor {
+        Bound::Lower
+    } else if best > alpha {
+        Bound::Exact
+    } else {
+        Bound::Upper
     }
 }
 
@@ -2912,6 +2922,24 @@ mod tests {
         assert!(!is_tactical(mv(MoveKind::Quiet)));
         assert!(!is_tactical(mv(MoveKind::DoublePush)));
         assert!(!is_tactical(mv(MoveKind::KingCastle)));
+    }
+
+    /// What is stored for a score: the window's bound, unless the score is
+    /// no more than what the tablebases said.
+    #[test]
+    fn a_tablebase_bound_is_stored_as_that_bound() {
+        let none = (-INFINITY, INFINITY);
+        let of = |best, (floor, ceiling)| bound_of(best, -50, 50, floor, ceiling);
+        assert_eq!(of(60, none), Bound::Lower);
+        assert_eq!(of(50, none), Bound::Lower);
+        assert_eq!(of(10, none), Bound::Exact);
+        assert_eq!(of(-50, none), Bound::Upper);
+        let win = tablebase_win_in(3);
+        let of = |best, floor, ceiling| bound_of(best, -INFINITY, INFINITY, floor, ceiling);
+        assert_eq!(of(win, win, INFINITY), Bound::Lower);
+        assert_eq!(of(mate_in(5), win, INFINITY), Bound::Exact);
+        assert_eq!(of(-win, -INFINITY, -win), Bound::Upper);
+        assert_eq!(of(mated_in(4), -INFINITY, -win), Bound::Exact);
     }
 
     /// The two prunings of one position share its static evaluation: the
