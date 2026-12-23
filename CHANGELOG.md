@@ -14,6 +14,17 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   after another with the match script of the system. It stops at the first
   test that is not accepted, or on request between two tests, and goes on
   from there when it is started again.
+- **A website, ready to deploy:** `website/` holds the source of
+  <https://vyvrael.nexxusdrako.au/>, with a home page and a results page
+  built from the result files in this repository. The build stops if a
+  source is missing or has changed (`website/README.md`).
+- **A brand guide** in `branding/README.md`: how the name is written, the
+  short paragraph, the mark and the colours.
+
+### Changed
+
+- **The avatar is now Lilith,** in a gold ring on maroon, in place of the
+  render of Nexxus Drako.
 
 ## [0.5.0] - 2026-12-23
 

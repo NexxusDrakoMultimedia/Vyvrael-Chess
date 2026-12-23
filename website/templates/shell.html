@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$title</title>
+<meta name="description" content="$description">
+$meta
+<meta name="theme-color" content="#7f0000">
+<link rel="preload" href="$asset_exo2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="$asset_orbitron" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="$asset_style">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="$asset_icon_192" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="site-name" href="/">Vyvræl</a>
+    <nav class="site-nav" aria-label="Main">
+      <ul>
+$nav
+<li><a href="$repository">GitHub</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+$main
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="statements">
+      <section class="statement" aria-labelledby="acknowledgement-title">
+        <h2 class="heading" id="acknowledgement-title">Acknowledgement of Country</h2>
+        <img class="nd-flag" src="$asset_flag_aboriginal" width="240" height="144" alt="Australian Aboriginal flag" loading="lazy">
+        <p class="flag-credit">Australian Aboriginal flag designed by <a href="https://en.wikipedia.org/wiki/Harold_Thomas_(artist)">Harold Thomas</a>. Vector by Trisreed via <a href="https://commons.wikimedia.org/wiki/File:Australian_Aboriginal_Flag.svg">Wikimedia Commons</a>, copyrighted free use.</p>
+        <div class="statement-text" data-statement="acknowledgement">$acknowledgement</div>
+      </section>
+      <section class="statement" aria-labelledby="queer-title">
+        <h2 class="heading" id="queer-title">Queer by design</h2>
+        <img class="nd-flag" src="$asset_flag_pride" width="480" height="305" alt="Intersex-Inclusive Progress Pride flag" loading="lazy">
+        <p class="flag-credit">Intersex-Inclusive Progress Pride flag designed by <a href="https://en.wikipedia.org/wiki/Valentino_Vecchietti">Valentino Vecchietti</a>. Vector by Nikki via <a href="https://commons.wikimedia.org/wiki/File:Intersex-inclusive_pride_flag.svg">Wikimedia Commons</a>, <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>.</p>
+        <div class="statement-text" data-statement="queer">$queer</div>
+      </section>
+      <section class="statement" aria-labelledby="ai-title">
+        <h2 class="heading" id="ai-title">AI usage disclosure</h2>
+        <img class="ai-badge" src="$asset_ai_badge" width="48" height="48" alt="0RWX AI:X, AI made" loading="lazy">
+        <p class="flag-credit"><a href="https://0rwx.com/">0RWX</a> badge by <a href="https://www.namtao.com/">Namtao Productions</a>, <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>.</p>
+        <div class="statement-text" data-statement="ai">$ai</div>
+      </section>
+    </div>
+    <div class="footer-base">
+      <a href="https://nexxusdrako.au/"><img src="$asset_ndm_logo" width="900" height="300" alt="Nexxus Drako Multimedia" loading="lazy"></a>
+      <p class="footer-copy">© $year Nexxus Drako Multimedia. The engine and this site's code are GPL-3.0-or-later. The artwork and logos are all rights reserved.</p>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

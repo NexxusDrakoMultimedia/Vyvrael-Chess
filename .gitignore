@@ -35,3 +35,8 @@ __pycache__/
 
 # Local tooling state
 /.remember/
+
+# The built website and Wrangler's local state (see website/README.md)
+/website/dist/
+/website/dist.new/
+.wrangler/

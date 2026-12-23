@@ -124,3 +124,18 @@ On a branch `release/<version>` from `main`:
 - [ ] Note in the ROADMAP's "Releases" table that the version was
       released, and update `docs/LICHESS.md` (its bio suggestion
       included) when the bot changes to it.
+- [ ] The website: in the same commit as the changelog's new dated section
+      (step 1), check the site's words and `website/data/site.json` against
+      the release and set `written_for_release`, because the site's build
+      and its tests fail until then. Point its facts at the new release
+      notes, move `last_run` and `rows` to the last SPRT the release
+      contains, and add any SPRT that was not accepted to `shown`.
+
+## 6. Deploy the website (the maintainer)
+
+- [ ] After the release is published, since the site links to it: build and
+      deploy as "Later deploys and going back" in
+      [`website/README.md`](../website/README.md) says.
+- [ ] Do the same after a new ladder baseline, or after a correction to a
+      result the site shows. The links go to files at the release's tag, so
+      results that are not in a release yet wait for the next one.

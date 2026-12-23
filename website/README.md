@@ -1,0 +1,137 @@
+# The Vyvræl website
+
+The source of <https://vyvrael.nexxusdrako.au/>: a home page, a results page
+and a 404 page. `build.py` (Python 3, standard library only) writes them from
+the result files of this repository to `website/dist/`, which is not
+committed. Cloudflare serves that folder as an assets-only Worker: there is
+no Worker script, no JavaScript, no analytics and no cookie.
+
+## Where the numbers come from
+
+| On the site | Source | How |
+| --- | --- | --- |
+| Version and date | the newest dated section of `CHANGELOG.md` | parsed |
+| Ladder table and chart | `docs/testing/ladder-Baseline-4-ratings.csv` | parsed, and its totals checked |
+| Release against release | `docs/testing/results-0.4.0.md`, `results-0.3.0.md` | parsed, and the score checked |
+| SPRTs | `docs/testing/sprt-history.md`, up to the run `last_run` in `data/site.json` | parsed, and the score checked |
+| Conditions, GUIs, processors, the bot's version | `data/site.json` | each value names its source and quotes it, and the quote must still be there |
+| The three statements | `data/statements.json` | tested against `README.md` |
+
+A missing file, a changed column, a wrong row count, a value that does not
+parse or a quote that is gone stops the build with a message, and
+`website/dist/` stays as it was. So does a new release in `CHANGELOG.md`
+until somebody has checked the site's words against it and changed
+`written_for_release` in `data/site.json`. An SPRT that was not accepted
+must be listed under `shown` there, or the build fails.
+
+`make_images.py` makes the avatar, the icons and the share image. It needs
+Pillow and is run by hand, only when the artwork changes.
+
+## Build and look at it
+
+From the repository's root (`python3` on Linux):
+
+```powershell
+python website/build.py
+```
+
+Then, in `website/`, with Node.js 22.19 or later:
+
+```powershell
+npx wrangler@4.177.0 dev
+```
+
+It prints a local address, normally <http://localhost:8787/>. The tests run
+with the other script tests; for these alone:
+
+```powershell
+python -m unittest discover -s scripts/tests -p "test_website*.py"
+```
+
+## First deploy (the maintainer)
+
+Agents never log in to Cloudflare, deploy or change DNS.
+
+1. In the Cloudflare dashboard, open `nexxusdrako.au`, then **DNS**, then
+   **Records**, and look for a record named `vyvrael`. If there is one, stop
+   and find out what uses it: Wrangler can replace an existing record when it
+   sets up a Custom Domain.
+2. Build, from the repository's root: `python website/build.py`
+3. In `website/`, check what would be sent:
+   `npx wrangler@4.177.0 deploy --dry-run`
+4. `npx wrangler@4.177.0 login`, and approve it in the browser.
+5. `npx wrangler@4.177.0 deploy`
+
+The deploy makes the Worker `vyvrael-chess`, the DNS record and the
+certificate. The certificate can take a few minutes. The host name then also
+appears in the public certificate logs, as every HTTPS name does.
+
+## Check that it worked
+
+```powershell
+curl.exe -sI https://vyvrael.nexxusdrako.au/
+```
+
+```powershell
+curl.exe -sI https://vyvrael.nexxusdrako.au/no-such-page
+```
+
+The first must say `200` and show `content-security-policy`; the second must
+say `404`. Then open both pages and compare the version and the ladder's
+first and last rows with their sources.
+
+If Cloudflare's own features add a script to the pages (Web Analytics,
+Rocket Loader, e-mail obfuscation), the Content-Security-Policy blocks it.
+Turn the feature off for this host name instead of loosening the policy.
+
+## Later deploys and going back
+
+When to deploy again is in [`docs/RELEASING.md`](../docs/RELEASING.md). The
+steps are 2, 3 and 5 above. To go back to the version before, in `website/`:
+
+```powershell
+npx wrangler@4.177.0 rollback
+```
+
+It asks before it changes anything. `npx wrangler@4.177.0 deployments list`
+shows what is there.
+
+## After the launch (the maintainer)
+
+- [ ] Google Search Console: add the property, submit
+      `https://vyvrael.nexxusdrako.au/sitemap.xml`, inspect both pages.
+- [ ] Bing Webmaster Tools: the same (it can import from Search Console).
+- [ ] Link to the site from nexxusdrako.au, the GitHub repository's website
+      field, `README.md` and the Lichess bot's profile.
+- [ ] Look at a shared link in one app that shows previews.
+
+## Workers Builds
+
+Cloudflare can build and deploy on every push to `main`. The maintainer sets
+it up in the dashboard, with these settings:
+
+| Setting | Value |
+| --- | --- |
+| Project name | `vyvrael-chess`, the `name` in `wrangler.jsonc`: they must match |
+| Root directory | `website` |
+| Preview builds | off |
+| Build command | `python3 build.py` |
+| Deploy command | `npx wrangler@4.177.0 deploy` |
+| Watch paths, include | `website/*`, `branding/*`, `docs/*`, `CHANGELOG.md`, `README.md` |
+
+The catch: a push to `main` then publishes the site, so look at the pages
+under `wrangler dev` before pushing.
+
+## Licences
+
+The code is GPL-3.0-or-later, like the engine. Not under the GPL: everything
+from [`branding/`](../branding/README.md) (all rights reserved), the fonts
+(SIL Open Font Licence, beside them in `static/fonts/`), the two flags and
+the 0RWX badge. See "The website" in
+[`docs/DEPENDENCIES.md`](../docs/DEPENDENCIES.md).
+
+## Not in this version
+
+Ideas only: a page for each release, the older ladders, the full SPRT
+history, a live Lichess feed, annotated games, and playing the engine in the
+browser.

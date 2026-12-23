@@ -1,0 +1,165 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+   Copyright (C) 2026 Nexxus Drako Multimedia
+
+   The tokens are copied from tokens.css of the design system
+   (https://github.com/NexxusDrakoMultimedia/design-system, commit ec3c8df),
+   and the nd-*, hero, stats and footer styles from assets/css/site.css of
+   https://github.com/NexxusDrakoMultimedia/nexxusdrako.au (57f5270).
+   Only what these pages use is here. build.py fills in the asset: names. */
+
+@font-face { font-family: "Exo 2"; src: url("asset:exo2") format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "Orbitron"; src: url("asset:orbitron") format("woff2"); font-weight: 400 700; font-display: swap; }
+
+:root {
+  color-scheme: dark;
+  --maroon: #7f0000;
+  --gold: #ffd900;
+  --surface: #000000;
+  --ink: #ffffff;
+  --ink-muted: #c4baba;
+  --accent: var(--gold);
+  --line: #7a6d6d;
+  --focus: var(--gold);
+  --font-display: "Orbitron", sans-serif;
+  --font-sans: "Exo 2", system-ui, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-10: 40px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+}
+
+/* Base */
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--surface); color: var(--ink); font-family: var(--font-sans); font-size: 16px; line-height: 24px; -webkit-text-size-adjust: 100%; }
+img { max-width: 100%; height: auto; }
+a { color: var(--accent); text-underline-offset: 4px; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
+main:focus { outline: none; }
+p { margin: 0 0 var(--space-4); }
+p:last-child { margin-bottom: 0; }
+code { font-family: var(--font-mono); font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 var(--space-4); }
+.muted { color: var(--ink-muted); }
+.skip { position: absolute; left: var(--space-4); top: -100px; z-index: 10; background: var(--gold); color: var(--maroon); font-weight: 700; padding: var(--space-2) var(--space-4); border-radius: var(--radius-sm); }
+.skip:focus { top: var(--space-4); outline-color: var(--ink); }
+
+/* Type */
+.display-xl, .display-l, .heading, .nd-card-title, .site-name { font-family: var(--font-display); font-weight: 400; text-transform: uppercase; color: var(--accent); margin: 0; }
+.display-xl { font-size: 36px; line-height: 40px; letter-spacing: 0.02em; }
+.display-l { font-size: 28px; line-height: 34px; letter-spacing: 0.02em; }
+.heading { font-size: 24px; line-height: 30px; letter-spacing: 0.03em; }
+.nd-eyebrow { margin: 0 0 var(--space-2); font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+
+/* Header */
+.site-header { border-bottom: 1px solid var(--line); }
+.site-header .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-6); padding-top: var(--space-4); padding-bottom: var(--space-4); }
+.site-name { font-size: 24px; line-height: 32px; letter-spacing: 0.03em; text-decoration: none; }
+.site-nav ul { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin: 0; padding: 0; list-style: none; }
+.site-nav a { display: block; padding: var(--space-2) 0; color: var(--ink); text-decoration: none; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.site-nav a:hover { color: var(--accent); text-decoration: underline; }
+.site-nav a[aria-current="page"] { color: var(--accent); text-decoration: underline; }
+
+/* Sections */
+.section { padding: var(--space-10) 0; }
+.section + .section { border-top: 1px solid var(--line); }
+.section-intro { max-width: 680px; margin: var(--space-4) 0 var(--space-6); }
+.prose > * { max-width: 680px; }
+.prose h1, .prose h2 { margin-bottom: var(--space-4); }
+.prose ol, .prose ul { padding-left: var(--space-6); margin: 0 0 var(--space-4); }
+.prose li { margin-bottom: var(--space-2); }
+.breadcrumb { display: flex; gap: var(--space-2); margin: 0 0 var(--space-4); padding: 0; list-style: none; font-size: 14px; }
+.breadcrumb li + li::before { content: "/"; margin-right: var(--space-2); color: var(--ink-muted); }
+
+/* Hero: the low-poly pattern full bleed, with text only on a solid panel */
+.hero { background: var(--maroon) url("asset:pattern") center / cover no-repeat; padding: var(--space-10) 0; }
+.hero-panel { display: grid; gap: var(--space-6); align-items: center; background: var(--maroon); border-radius: var(--radius-md); padding: var(--space-6); }
+.hero-avatar { display: block; width: 160px; }
+.tagline { margin: var(--space-2) 0 var(--space-4); color: var(--gold); font-size: 20px; line-height: 28px; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-6); }
+
+/* Components */
+.nd-btn { display: inline-block; font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; text-decoration: none; padding: 10px var(--space-4); border: 2px solid var(--gold); border-radius: var(--radius-md); }
+.nd-btn-primary { background: var(--gold); color: var(--maroon); }
+.nd-btn-secondary { color: var(--gold); }
+.nd-btn:hover { text-decoration: underline; }
+.nd-btn:focus-visible { outline-color: var(--ink); border-radius: var(--radius-md); }
+.nd-tag { display: inline-block; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold); border: 1px solid var(--gold); border-radius: var(--radius-sm); padding: 1px var(--space-2); }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--space-6); margin: 0; padding: 0; list-style: none; }
+.nd-card, .stat, .nd-alert { border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-4); }
+.nd-card-title { font-size: 20px; line-height: 26px; letter-spacing: 0.03em; margin-bottom: var(--space-2); }
+.files { font-size: 14px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--space-4); margin: 0 0 var(--space-6); padding: 0; list-style: none; }
+.stat-value { display: block; font-size: 32px; line-height: 40px; font-weight: 600; color: var(--accent); }
+.stat-label { display: block; }
+.nd-alert { max-width: 800px; }
+.nd-alert + .nd-alert { margin-top: var(--space-4); }
+.nd-alert-title { margin: 0 0 var(--space-1); font-size: 16px; line-height: 24px; font-weight: 700; }
+
+/* Chart: one series, so one colour; every point is labelled in text */
+.chart-figure { margin: var(--space-6) 0 0; max-width: 640px; }
+.chart { display: block; width: 100%; height: auto; }
+.chart .grid { stroke: var(--line); stroke-width: 1; opacity: 0.5; }
+.chart .bar { fill: none; stroke: var(--gold); stroke-width: 2; }
+.chart .dot { fill: var(--gold); stroke: var(--surface); stroke-width: 2; }
+.chart text { fill: var(--ink); font-family: var(--font-sans); font-size: 13px; }
+.chart .name { font-weight: 700; font-size: 14px; }
+.chart .value { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; }
+.chart .axis { fill: var(--ink-muted); font-size: 12px; }
+.chart-figure figcaption { margin-top: var(--space-4); color: var(--ink-muted); }
+
+/* Tables scroll inside their own box, never the page */
+.table-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-md); }
+.table-scroll + .heading { margin-top: var(--space-10); }
+.table-scroll + p { margin-top: var(--space-4); }
+table { width: 100%; border-collapse: collapse; }
+caption { text-align: left; padding: var(--space-2); color: var(--ink-muted); }
+th, td { padding: var(--space-2); border-top: 1px solid var(--line); text-align: right; vertical-align: top; white-space: nowrap; }
+.numbers td { font-variant-numeric: tabular-nums; }
+th[scope="row"], td:first-child, thead th:nth-child(1), .numbers thead th:nth-child(2) { text-align: left; }
+th[scope="row"] { font-weight: 600; }
+.numbers .wide { white-space: normal; min-width: 180px; }
+.numbers .word { text-align: left; }
+.note { display: block; max-width: 420px; font-weight: 400; color: var(--ink-muted); }
+.is-vyvrael { background: var(--maroon); }
+.is-vyvrael th { color: var(--gold); }
+.is-vyvrael .nd-tag { display: table; }
+
+/* Conditions */
+.conditions { margin: var(--space-4) 0 var(--space-6); }
+.conditions div { display: grid; gap: 0 var(--space-6); padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
+.conditions dt { font-weight: 600; }
+.conditions dd { margin: 0; color: var(--ink-muted); min-width: 0; }
+
+/* Footer: the three statements, in the design system's order */
+.site-footer { border-top: 1px solid var(--line); padding: var(--space-10) 0; }
+.statements { display: grid; gap: var(--space-10); }
+.statement h2 { margin-bottom: var(--space-4); }
+.statement p { font-size: 14px; line-height: 20px; color: var(--ink-muted); }
+.nd-flag, .ai-badge { display: block; height: 48px; width: auto; margin-bottom: var(--space-2); }
+.nd-flag { outline: 1px solid var(--line); }
+.statement .flag-credit { font-size: 12px; line-height: 16px; }
+.statement .flag-credit a { color: inherit; }
+.footer-base { display: flex; flex-wrap: wrap; gap: var(--space-6); align-items: center; justify-content: space-between; margin-top: var(--space-10); padding-top: var(--space-6); border-top: 1px solid var(--line); }
+.footer-base img { display: block; width: 180px; }
+.footer-copy { max-width: 560px; font-size: 14px; line-height: 20px; }
+
+@media (min-width: 720px) {
+  .wrap { padding: 0 var(--space-6); }
+  .display-xl { font-size: 64px; line-height: 64px; }
+  .display-l { font-size: 40px; line-height: 44px; }
+  .hero { padding: 80px 0; }
+  .hero-panel { grid-template-columns: 200px minmax(0, 640px); justify-content: center; gap: var(--space-10); padding: var(--space-10); }
+  .hero-avatar { width: 200px; }
+  .conditions div { grid-template-columns: 220px 1fr; }
+  th, td { padding: var(--space-2) var(--space-4); }
+  caption { padding: var(--space-4); }
+  .is-vyvrael .nd-tag { display: inline-block; margin-left: var(--space-2); }
+}
+@media (min-width: 1024px) { .statements { grid-template-columns: repeat(3, 1fr); } }
+@media (forced-colors: active) { .chart .bar { stroke: CanvasText; } .chart .dot { fill: CanvasText; } }

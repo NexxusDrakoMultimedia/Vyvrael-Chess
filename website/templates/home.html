@@ -1,0 +1,89 @@
+<section class="hero">
+  <div class="wrap">
+    <div class="hero-panel">
+      <img class="hero-avatar" src="$avatar" width="400" height="400" alt="Lilith, the face of Vyvræl: a girl with long red hair, small red horns and a dark red dress with gold trim, in a gold ring">
+      <div>
+        <p class="nd-eyebrow">Australian chess engine, AI made</p>
+        <h1 class="display-xl">Vyvræl</h1>
+        <p class="tagline">$tagline</p>
+        <p>Vyvræl is a free, open source chess engine from Brisbane, Australia. It has no window or board of its own: you add it to a chess app and play or analyse there. Claude, by Anthropic, writes the code, the tests and the docs. I set the direction, run the matches and decide what goes in, without reading every line.</p>
+        <p class="hero-actions">
+          <a class="nd-btn nd-btn-primary" href="$release_url">Download $version on GitHub</a>
+          <a class="nd-btn nd-btn-secondary" href="/results/">See the results</a>
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="download" aria-labelledby="download-title">
+  <div class="wrap">
+    <h2 class="display-l" id="download-title">Download</h2>
+    <p class="section-intro">The current version is <strong>$version</strong>, released on <time datetime="$released">$released</time>. The <a href="$release_url">release page on GitHub</a> has every file for 64-bit Windows and Linux, each with a <code>.sha256</code> file to check it against.</p>
+    <ul class="card-grid">
+      <li class="nd-card">
+        <h3 class="nd-card-title">avx2</h3>
+        <p><strong>Start here.</strong> It's the main build, for any processor with AVX2 and BMI2 ($avx2).</p>
+        <p class="files">Windows: <code>vyvrael-$version-avx2.exe</code><br>Linux: <code>vyvrael-$version-avx2</code></p>
+      </li>
+      <li class="nd-card">
+        <h3 class="nd-card-title">pext</h3>
+        <p>It plays the same moves, for processors where the PEXT instruction is fast ($pext). Don't take it on an AMD processor before Zen 3, where PEXT is slow.</p>
+        <p class="files">Windows: <code>vyvrael-$version-pext.exe</code><br>Linux: <code>vyvrael-$version-pext</code></p>
+      </li>
+      <li class="nd-card">
+        <h3 class="nd-card-title">Plain</h3>
+        <p>Only for an older machine where the avx2 file doesn't start.</p>
+        <p class="files">Windows: <code>vyvrael-$version.exe</code><br>Linux: <code>vyvrael-$version</code></p>
+      </li>
+    </ul>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="results-title">
+  <div class="wrap">
+    <h2 class="display-l" id="results-title">How it tests</h2>
+    <p class="section-intro">I measure Vyvræl on my own ladder of $engines engine entries. The last release I put on it is $measured. I haven't played $version there, because its full-strength play with the default options is the same as in $unchanged.</p>
+    <ul class="stats">
+      <li class="stat"><span class="stat-value">$place of $engines</span> <span class="stat-label">Place of Vyvræl $measured on the ladder, between $above and $below</span></li>
+      <li class="stat"><span class="stat-value">$rating ± $error</span> <span class="stat-label">Its rating there, on a scale where Stockfish 19 is 0</span></li>
+      <li class="stat"><span class="stat-value">$percent%</span> <span class="stat-label">Score of $measured against $base over $games games, a comparison of two builds</span></li>
+    </ul>
+    <p class="muted">The ladder is an ordering on its own scale. It isn't a CCRL, Lichess or FIDE rating. "Playing for the attack" is a style I'm aiming for, not something I've measured.</p>
+    <p><a href="/results/">See the full ladder, the matches and the tests that didn't pass</a></p>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="use-title">
+  <div class="wrap prose">
+    <h2 class="display-l" id="use-title">How to use it</h2>
+    <p>Vyvræl speaks UCI, the protocol most chess apps use to talk to engines. If you're looking for it without the special letter, it's spelt Vyvrael.</p>
+    <ol>
+      <li>Download the build for your processor and put it in a folder you'll keep.</li>
+      <li>Open a chess app that takes UCI engines, such as $guis.</li>
+      <li>Add a new UCI engine there and choose the file you downloaded.</li>
+    </ol>
+    <p>I've tried it myself in Cute Chess, with $gui_tried. I haven't checked $version in a chess app yet. Every option is in the <a href="$uci">UCI guide</a>.</p>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="lichess-title">
+  <div class="wrap prose">
+    <h2 class="display-l" id="lichess-title">On Lichess</h2>
+    <p>The bot account <a href="https://lichess.org/@/$bot">$bot</a> plays casual games only. It's set up with Vyvræl $bot_version, which is older than the current release, and it may be offline when you look. The <a href="$lichess">bot's rules and policy</a> are in the repository.</p>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="links-title">
+  <div class="wrap prose">
+    <h2 class="display-l" id="links-title">Source and docs</h2>
+    <ul>
+      <li><a href="$repository">Source code on GitHub</a></li>
+      <li><a href="$notes">Release notes for $version</a></li>
+      <li><a href="$changelog">Changelog</a></li>
+      <li><a href="$uci">UCI commands and options</a></li>
+      <li><a href="$licence">Licence: GPL-3.0-or-later</a></li>
+    </ul>
+    <p>I'm Pyra Drake, Founder and Creative Director of <a href="https://nexxusdrako.au/">Nexxus Drako Multimedia</a>, the studio behind Vyvræl.</p>
+  </div>
+</section>
