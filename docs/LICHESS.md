@@ -176,7 +176,7 @@ lichess-bot is installed or set up afresh.
     options Vyvræl offers: `Move Overhead: 100`, `Threads: 1`, `Hash: 64`,
     and, only while the opening book is off (see "The opening book"
     below), `Variety: 10`. Delete `SyzygyPath` up to 0.4.0, which does not
-    have it. A later release does: set it to the folder with the 3 to 5
+    have it. From 0.5.0 on, set it to the folder with the 3 to 5
     piece tables on the bot's machine (see [DATA.md](DATA.md)), or delete
     it to play without. Delete `UCI_ShowWDL` too (Vyvræl has it after 0.1.0,
     but its numbers are a model and not a measured win rate, so the bot
