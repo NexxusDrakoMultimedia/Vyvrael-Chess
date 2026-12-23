@@ -28,6 +28,7 @@ them.
 | 9 | Neural evaluation (NNUE) | `milestone/9-nnue` | done, merged into `main` on 2026-12-05 (see "Milestone 9: neural evaluation (NNUE)"): the first net, `vyvrael-40`, accepted by SPRT against 0.3.0 on 2026-12-05 (H1, 69 - 1 - 4 in 74 games) and embedded, `UseNNUE` on by default; 0.4.0, released on 2026-12-05, is the first release with it |
 | 10 | Endgame tablebases (optional, needs approval) | `milestone/10-tablebases` | done, merged into `main` on 2026-12-23: 3 to 5 pieces, off by default; SPRT [-5, 0] with the tables on against off: H1, +3.0 +/- 6.0 Elo in 7,315 games, no gain claimed; the speed on the Linux machine is still to be measured; see "Milestone 10: endgame tablebases (Syzygy)" |
 | 11 | Search, second pass | `milestone/11-search-second-pass` | planned and decided on 2026-12-23 (see "Milestone 11: search, second pass"); begins after `tooling/sprt-queue` |
+| - | The website and the branding (requested 2026-12-23) | `tooling/website` | in progress (see "The website and the branding"); the maintainer reviews and merges this branch |
 | 12 | Time management | `milestone/12-time-management` | not started |
 | 13 | Parallel search | `milestone/13-parallel-search` | not started |
 | 14 | NNUE, second generation | `milestone/14-nnue-2` | not started |
@@ -2459,6 +2460,36 @@ calibration is run again before the next release, not after every item.
 - [ ] Documentation pass, the merge, the report.
 
 An item that ends H0 or undecided is reverted, and its line here says so.
+
+## The website and the branding
+
+Requested by the maintainer on 2026-12-23: a small static results site at
+<https://vyvrael.nexxusdrako.au/>, and Vyvræl's branding under the Nexxus
+Drako Multimedia design system, ahead of milestone 16. The plan was accepted
+the same day. How it works is in [`website/README.md`](../website/README.md).
+
+**Decisions (the maintainer, 2026-12-23):**
+
+- An assets-only Cloudflare Worker, built by a standard-library Python
+  generator from the result files in this repository. A source that is
+  missing or has changed stops the build.
+- **Lilith** is the engine's face in place of Nexxus Drako, as head and
+  shoulders on maroon in a gold ring. She is from Team Vyktory, an expansion
+  of the VTuber roster that is on hold.
+- Where the design system and the older branding notes differ, the design
+  system wins: gold is `#ffd900`, and the fractal is a texture, not the
+  source of the palette.
+- The fonts are served by the site itself. No analytics and no cookies.
+- The maintainer reviews and merges the branch, deploys, and changes DNS.
+
+Chunk checklist (branch `tooling/website`):
+
+- [ ] The avatar and the brand guide
+- [ ] Reading the results, with tests of every failure
+- [ ] The pages, the crawlers' files and the headers, with tests
+- [ ] Wrangler's configuration and the deploy guide
+- [ ] The share image, once the maintainer has seen it
+- [ ] The other documents
 
 ## Decisions for milestones 4 to 6
 
