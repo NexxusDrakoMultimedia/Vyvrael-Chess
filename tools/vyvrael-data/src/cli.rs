@@ -1649,9 +1649,9 @@ mod tests {
 ",
             "games: 1
 ",
-            "positions written: 98
+            "positions written: 81
 ",
-            "fnv1a64: 70c64cf517839968
+            "fnv1a64: 8e001a4b81306ce9
 ",
         ] {
             assert!(out.contains(line), "{line}: {out}");
@@ -1660,7 +1660,7 @@ mod tests {
             data.lines().next().unwrap(),
             "rnq1kb1r/ppp1pppp/3p3n/5P2/3P4/8/PPPB1PPP/RN1QKBNR w KQkq - 1 5 | 354 | 1.0"
         );
-        assert_eq!(data.lines().count(), 98);
+        assert_eq!(data.lines().count(), 81);
     }
 
     #[test]

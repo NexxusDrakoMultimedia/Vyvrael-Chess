@@ -27,7 +27,7 @@ them.
 | 8 | Open data tooling | `milestone/8-data` | done, merged into `main` on 2026-12-01 (see "Milestone 8: open data tooling"; KI-2 fixed). The October 2026 game file was downloaded and the Lichess bot's book built from it on 2026-12-01 (see DATA.md, "Artefacts in use", and "Opening book for the Lichess bot (step 11)"); the puzzle suite still waits for the maintainer |
 | 9 | Neural evaluation (NNUE) | `milestone/9-nnue` | done, merged into `main` on 2026-12-05 (see "Milestone 9: neural evaluation (NNUE)"): the first net, `vyvrael-40`, accepted by SPRT against 0.3.0 on 2026-12-05 (H1, 69 - 1 - 4 in 74 games) and embedded, `UseNNUE` on by default; 0.4.0, released on 2026-12-05, is the first release with it |
 | 10 | Endgame tablebases (optional, needs approval) | `milestone/10-tablebases` | done, merged into `main` on 2026-12-23: 3 to 5 pieces, off by default; SPRT [-5, 0] with the tables on against off: H1, +3.0 +/- 6.0 Elo in 7,315 games, no gain claimed; the speed on the Linux machine is still to be measured; see "Milestone 10: endgame tablebases (Syzygy)" |
-| 11 | Search, second pass | `milestone/11-search-second-pass` | in progress since 2026-12-23 (see "Milestone 11: search, second pass"); the transposition table, late move pruning and futility pruning are done |
+| 11 | Search, second pass | `milestone/11-search-second-pass` | in progress since 2026-12-23 (see "Milestone 11: search, second pass"); the transposition table and items 1 to 3 (late move pruning, futility pruning, pruning by SEE) are done |
 | 12 | Time management | `milestone/12-time-management` | not started |
 | 13 | Parallel search | `milestone/13-parallel-search` | not started |
 | 14 | NNUE, second generation | `milestone/14-nnue-2` | not started |
@@ -2446,7 +2446,8 @@ calibration is run again before the next release, not after every item.
       Elo in 559 games. Weakened play does without it.
 - [x] Item 2, futility pruning. SPRT: H1 on 2026-12-23, +53.0 +/- 18.3
       Elo in 905 games. Weakened play does without it.
-- [ ] Item 3, pruning by SEE. SPRT.
+- [x] Item 3, pruning by SEE. SPRT: H1 on 2026-12-23, +61.8 +/- 19.9
+      Elo in 750 games. Weakened play does without it.
 - [ ] Item 4, the "improving" flag. SPRT, scaling.
 - [ ] Item 5, history in the reductions. SPRT, scaling.
 - [ ] Item 6, singular extensions. SPRT, scaling.

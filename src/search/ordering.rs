@@ -92,6 +92,28 @@ pub(super) fn loses_material(pos: &Position, mv: Move) -> bool {
     see(pos, mv) < 0
 }
 
+/// Whether `mv` loses more than `margin` (0 or more) on its destination
+/// square once the exchange there is played out.
+///
+/// At worst the piece that moves is taken for what it took, a promoted pawn
+/// counting as the pawn it was. That settles most moves without working the
+/// exchange out. Not on the first and last rank, where the piece that takes
+/// back can be a pawn that promotes as well.
+pub(super) fn loses_more_than(pos: &Position, mv: Move, margin: i32) -> bool {
+    let worth = |square| {
+        pos.piece_at(square)
+            .map_or(0, |piece| exchange_value(piece.kind))
+    };
+    let victim = match mv.kind() {
+        MoveKind::EnPassant => exchange_value(PieceKind::Pawn),
+        _ => worth(mv.to()),
+    };
+    if !matches!(mv.to().rank(), 0 | 7) && worth(mv.from()) - victim <= margin {
+        return false;
+    }
+    see(pos, mv) < -margin
+}
+
 /// The most material `mv` can win at once: the piece it takes, and for a
 /// promotion what the new piece is worth more than the pawn. What the
 /// opponent takes back is not counted, so this is an upper bound, in the
@@ -757,6 +779,44 @@ mod tests {
         assert_eq!(
             losing_captures_last(&free, &moves),
             captures_first(&free, &moves)
+        );
+    }
+
+    /// The short cut never changes the answer: it is that of the exchange
+    /// evaluation for every move of seeded random games, whatever the
+    /// margin.
+    #[test]
+    fn losing_more_than_a_margin_is_what_the_exchange_says() {
+        let mut rng = crate::rng::test_stream(0x534545);
+        let (mut losing, mut fine) = (0, 0);
+        for start in [
+            crate::board::START_FEN,
+            "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+            "3r2k1/2P1P3/8/8/8/8/1p2p3/R2R2K1 w - - 0 1",
+        ] {
+            for _ in 0..20 {
+                let mut pos = Position::from_fen(start).unwrap();
+                for _ in 0..60 {
+                    let moves = crate::movegen::legal_moves(&pos);
+                    if moves.is_empty() {
+                        break;
+                    }
+                    for &mv in &moves {
+                        for margin in [0, 50, 100, 200, 300, 400, 600] {
+                            let loses = loses_more_than(&pos, mv, margin);
+                            let fen = pos.to_fen();
+                            assert_eq!(loses, see(&pos, mv) < -margin, "{fen} {mv} {margin}");
+                            *(if loses { &mut losing } else { &mut fine }) += 1;
+                        }
+                    }
+                    let index = rng.next_below(moves.len() as u64) as usize;
+                    let _undo = pos.make_move(moves[index]);
+                }
+            }
+        }
+        assert!(
+            losing > 1_000 && fine > 10_000,
+            "{losing} losing, {fine} fine"
         );
     }
 

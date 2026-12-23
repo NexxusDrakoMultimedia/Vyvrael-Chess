@@ -1905,10 +1905,10 @@ mod tests {
         assert_eq!(shown[..3], plain[..3]);
         assert_eq!(shown[3], "info string stats depth 1 nodes 21");
         assert_eq!(shown[4], "info string stats depth 2 nodes 47 ebf 2.23");
-        assert_eq!(shown[5], "info string stats depth 3 nodes 142 ebf 3.02");
+        assert_eq!(shown[5], "info string stats depth 3 nodes 140 ebf 2.97");
         assert!(shown[6].starts_with("info string stats cutoffs "));
         assert!(shown[7].starts_with("info string stats qnodes "));
-        assert!(shown[7].contains(" of 210 ("));
+        assert!(shown[7].contains(" of 208 ("));
         assert!(shown[8].starts_with("info string stats table probes "));
         assert_eq!(shown[9], plain[3]);
         assert!(shown[9].starts_with("bestmove "));
@@ -1954,21 +1954,25 @@ mod tests {
     /// in the next one. A weakened search has no table and says nothing.
     #[test]
     fn hashfull_follows_the_table() {
-        let go = "go depth 6";
+        // Deep enough to fill more than a thousandth of the table.
+        const DEPTH: usize = 9;
+        let go = &format!("go depth {DEPTH}");
         let lines = played(&[go, go, "ucinewgame", "go depth 1"]);
         let fills: Vec<u32> = lines
             .iter()
             .filter(|line| line.starts_with("info depth "))
             .map(|line| hashfull(line).unwrap())
             .collect();
-        // Six depths, six again, and one after the new game.
-        assert_eq!(fills.len(), 13);
-        assert!(fills[..6].is_sorted(), "{fills:?}");
-        assert!(fills[6..12].is_sorted(), "{fills:?}");
-        assert_eq!(fills[0], 0);
-        assert!(fills[5] > 0 && fills[5] < 1000, "{fills:?}");
-        assert!(fills[6] < fills[5], "{fills:?}");
-        assert_eq!(fills[12], 0);
+        // Every depth, every depth again, and one after the new game.
+        assert_eq!(fills.len(), 2 * DEPTH + 1);
+        let (first, second) = (&fills[..DEPTH], &fills[DEPTH..2 * DEPTH]);
+        assert!(first.is_sorted(), "{fills:?}");
+        assert!(second.is_sorted(), "{fills:?}");
+        assert_eq!(first[0], 0);
+        let full = first[DEPTH - 1];
+        assert!(full > 0 && full < 1000, "{fills:?}");
+        assert!(second[0] < full, "{fills:?}");
+        assert_eq!(fills[2 * DEPTH], 0);
         let weak = played(&["setoption name UCI_LimitStrength value true", "go depth 3"]);
         let info: Vec<&String> = weak
             .iter()

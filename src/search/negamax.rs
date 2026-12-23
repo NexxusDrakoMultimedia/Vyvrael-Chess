@@ -18,7 +18,8 @@ use super::history::{History, bonus};
 #[cfg(test)]
 use super::ordering::is_tactical;
 use super::ordering::{
-    Killers, MovePicker, QuiescencePicker, gain, is_quiet, loses_material, table_move_first,
+    Killers, MovePicker, QuiescencePicker, gain, is_quiet, loses_material, loses_more_than,
+    table_move_first,
 };
 use super::{
     Bound, DECIDED_BOUND, DRAW, DeadlineCell, INFINITY, Limits, MATE, MATE_BOUND, MAX_PLY,
@@ -185,6 +186,12 @@ pub struct Search<'a> {
     move_futility: bool,
     /// How many moves it skipped in this search. For the tests.
     futile_moves: u64,
+    /// Whether moves near the horizon that lose too much material are not
+    /// searched (pruning by static exchange evaluation). Always true
+    /// outside the tests, which compare the search with and without it.
+    exchange_pruning: bool,
+    /// How many moves it skipped in this search. For the tests.
+    exchange_pruned: u64,
     /// Whether a move after the first is asked with a window of one point
     /// before it is searched for its value (principal variation search).
     /// Always true outside the tests, which compare the search with and
@@ -293,6 +300,20 @@ const FP_MAX_DEPTH: u32 = 6;
 /// milestone 11.
 const fn futility_margin(depth: u32) -> Score {
     100 + 100 * depth as Score
+}
+
+/// Pruning by static exchange evaluation is used up to this depth, as the
+/// other prunings of moves are.
+const SEE_MAX_DEPTH: u32 = 6;
+
+/// How much material a move may lose on its destination square and still be
+/// searched, with `depth` plies left (pruning by static exchange
+/// evaluation): the deeper the search, the more room for a sacrifice to pay
+/// off. A capture or promotion may lose a pawn for every ply; a quiet move,
+/// which has won nothing, half of that. Customary sizes, to be tuned at the
+/// end of milestone 11, in the values of the exchange evaluation.
+const fn exchange_margin(depth: u32, quiet: bool) -> i32 {
+    (if quiet { 50 } else { 100 }) * depth as i32
 }
 
 /// Reverse futility pruning is used up to this depth: further from the
@@ -438,6 +459,8 @@ impl<'a> Search<'a> {
             late_pruned: 0,
             move_futility: true,
             futile_moves: 0,
+            exchange_pruning: true,
+            exchange_pruned: 0,
             zero_window: true,
             pvs_researches: 0,
             aspiration: true,
@@ -452,13 +475,14 @@ impl<'a> Search<'a> {
     }
 
     /// Searches every move, without the prunings that skip moves (late move
-    /// pruning and futility pruning). For weakened play, which scores each
+    /// pruning, futility pruning and pruning by exchange). For weakened play, which scores each
     /// root move by a search of its own to a depth of a few plies: there
     /// they would leave out moves the opponent really has, and change the
     /// strengths that `UCI_Elo` was calibrated to.
     #[must_use]
     pub(super) fn searching_every_move(mut self) -> Search<'a> {
         (self.late_pruning, self.move_futility) = (false, false);
+        self.exchange_pruning = false;
         self
     }
 
@@ -713,7 +737,7 @@ impl<'a> Search<'a> {
     /// within `depth`: `pos` searched to `depth` once more, with the whole
     /// window, nothing reduced (internal iterative reduction, late move
     /// reductions) and nothing pruned on a guess (the null move, reverse
-    /// futility pruning, late move pruning, futility pruning), and the table ordering moves without settling
+    /// futility pruning, late move pruning, futility pruning, pruning by exchange), and the table ordering moves without settling
     /// any, since what it holds was found by the searches that did prune.
     /// Such a search sees every line to `depth`, so its value is exact
     /// there: a mate it finds within `depth` is the shortest (known issue
@@ -735,10 +759,12 @@ impl<'a> Search<'a> {
             self.futility,
             self.late_pruning,
             self.move_futility,
+            self.exchange_pruning,
         );
         self.shield = Shield::Nothing;
         (self.iir, self.reductions, self.null_moves) = (false, false, false);
         (self.futility, self.late_pruning, self.move_futility) = (false, false, false);
+        self.exchange_pruning = false;
         self.checking_mate = true;
         let outcome = self.search_root(pos, depth, -INFINITY, INFINITY);
         self.checking_mate = false;
@@ -750,6 +776,7 @@ impl<'a> Search<'a> {
             self.futility,
             self.late_pruning,
             self.move_futility,
+            self.exchange_pruning,
         ) = saved;
         outcome
     }
@@ -790,6 +817,7 @@ impl<'a> Search<'a> {
         self.reduced = (0, 0);
         self.late_pruned = 0;
         self.futile_moves = 0;
+        self.exchange_pruned = 0;
         self.pvs_researches = 0;
         self.aspiration_researches = 0;
         self.futile = 0;
@@ -1207,6 +1235,7 @@ impl<'a> Search<'a> {
         let may_reduce = self.reductions && depth >= LMR_MIN_DEPTH && !pos.in_check();
         let may_prune_late = self.may_prune_late(pos, depth, ply, undecided);
         let may_prune_futile = self.may_prune_futile(pos, depth, ply, undecided);
+        let may_prune_losing = self.may_prune_losing(pos, depth, ply, undecided);
         let mut searched = 0;
         // The quiet moves searched here that did not cut off.
         let mut quiet_failures = MoveList::new();
@@ -1225,7 +1254,7 @@ impl<'a> Search<'a> {
                 let hoped = (may_prune_futile && !late)
                     .then(|| self.static_eval(pos, ply, &mut static_eval) + futility_margin(depth))
                     .filter(|&hoped| hoped <= alpha);
-                if (late || hoped.is_some()) && !quiet_move_checks(pos, mv) {
+                if (late || hoped.is_some()) && !gives_check(pos, mv) {
                     if let Some(hoped) = hoped {
                         self.futile_moves += 1;
                         // The position may be worth that much after all.
@@ -1235,6 +1264,18 @@ impl<'a> Search<'a> {
                     }
                     continue;
                 }
+            }
+            // Pruning by static exchange evaluation, under the same
+            // conditions, for every kind of move.
+            if may_prune_losing
+                && any_legal
+                && best.abs() < DECIDED_BOUND
+                && alpha.abs() < DECIDED_BOUND
+                && loses_more_than(pos, mv, exchange_margin(depth, is_quiet(pos, mv)))
+                && !gives_check(pos, mv)
+            {
+                self.exchange_pruned += 1;
+                continue;
             }
             self.keys.push(pos.hash());
             let mut next = pos.clone();
@@ -1441,6 +1482,21 @@ impl Search<'_> {
     fn may_prune_futile(&self, pos: &Position, depth: u32, ply: usize, undecided: bool) -> bool {
         self.move_futility
             && depth <= FP_MAX_DEPTH
+            && undecided
+            && !self.verifying[ply]
+            && !pos.in_check()
+    }
+
+    /// Pruning by static exchange evaluation: whether moves of `pos`,
+    /// searched to `depth` at `ply`, may be skipped because they lose more
+    /// material on their destination square than [`exchange_margin`]
+    /// allows. So near the horizon the search hardly ever finds out what
+    /// such a move was good for. It holds under the conditions of late move
+    /// pruning (see [`Search::may_prune_late`]), up to [`SEE_MAX_DEPTH`],
+    /// but for captures and promotions too.
+    fn may_prune_losing(&self, pos: &Position, depth: u32, ply: usize, undecided: bool) -> bool {
+        self.exchange_pruning
+            && depth <= SEE_MAX_DEPTH
             && undecided
             && !self.verifying[ply]
             && !pos.in_check()
@@ -1884,22 +1940,23 @@ fn has_legal_move(pos: &Position, moves: &MoveList) -> bool {
         })
 }
 
-/// Whether `mv`, a pseudo-legal quiet move of `pos`, gives check: with the
-/// piece that moves, or by opening the line of another one. Worked out
-/// without making the move, except for castling, which is rare.
-fn quiet_move_checks(pos: &Position, mv: Move) -> bool {
+/// Whether `mv`, a pseudo-legal move of `pos`, gives check: with the piece
+/// that moves (or that a pawn becomes), or by opening the line of another
+/// one. Worked out without making the move, except for castling and en
+/// passant, which are rare and change more than two squares.
+fn gives_check(pos: &Position, mv: Move) -> bool {
     let side = pos.side_to_move();
     let (from, to) = (mv.from(), mv.to());
     let (Some(king), Some(piece)) = (pos.king_square(side.flip()), pos.piece_at(from)) else {
         return false;
     };
-    if mv.is_castle() {
+    if mv.is_castle() || mv.kind() == MoveKind::EnPassant {
         let mut next = pos.clone();
         let _undo = next.make_move(mv);
         return next.in_check();
     }
     let occupied = pos.occupied().without(from).with(to);
-    let direct = match piece.kind {
+    let direct = match mv.promotion().unwrap_or(piece.kind) {
         PieceKind::Pawn => pawn_attacks(side, to).contains(king),
         PieceKind::Knight => knight_attacks(to).contains(king),
         PieceKind::Bishop => bishop_attacks(to, occupied).contains(king),
@@ -2042,6 +2099,7 @@ mod tests {
                 searcher.check_extensions = false;
                 // Nor is late move pruning a pruning that keeps the value.
                 (searcher.late_pruning, searcher.move_futility) = (false, false);
+                searcher.exchange_pruning = false;
                 let outcome = searcher.fixed_depth(&pos, depth);
                 assert_eq!(outcome.score, expected, "{text} depth {depth}");
                 assert!(searcher.nodes() <= minimax_nodes, "{text} depth {depth}");
@@ -2400,6 +2458,7 @@ mod tests {
             let _undo = next.make_move(mv);
             let mut child = Search::new(&HandCrafted);
             (child.late_pruning, child.move_futility) = (false, false);
+            child.exchange_pruning = false;
             child.keys.push(pos.hash());
             let score = -child.negamax(&next, depth - 1, 1, -INFINITY, INFINITY);
             assert!(score < -300, "{mv}: {score}");
@@ -2416,6 +2475,7 @@ mod tests {
 
         let mut full = Search::new(&HandCrafted);
         (full.late_pruning, full.move_futility) = (false, false);
+        full.exchange_pruning = false;
         let complete = full.fixed_depth(&pos, depth);
         assert_eq!(allowed.last(), Some(&(complete.score, complete.best_move)));
         let total = full.nodes();
@@ -2425,6 +2485,7 @@ mod tests {
             let limit = total * quarter / 4;
             let mut searcher = Search::new(&HandCrafted).with_limits(Limits::nodes(limit));
             (searcher.late_pruning, searcher.move_futility) = (false, false);
+            searcher.exchange_pruning = false;
             let outcome = searcher.fixed_depth(&pos, depth);
             assert!(searcher.was_stopped(), "limit {limit}");
             assert!(
@@ -3384,6 +3445,7 @@ mod tests {
             let mut searcher = Search::new(&HandCrafted);
             (searcher.reductions, searcher.futility) = (false, false);
             (searcher.late_pruning, searcher.move_futility) = (false, false);
+            searcher.exchange_pruning = false;
             searcher.null_moves = null_moves;
             let outcome = searcher.fixed_depth(&fen(text), depth);
             (outcome, searcher.nodes(), searcher.nulls)
@@ -3502,6 +3564,7 @@ mod tests {
             let mut searcher = Search::new(&HandCrafted);
             (searcher.null_moves, searcher.futility) = (false, false);
             (searcher.late_pruning, searcher.move_futility) = (false, false);
+            searcher.exchange_pruning = false;
             searcher.reductions = reductions;
             let outcome = searcher.fixed_depth(&fen(text), depth);
             (outcome, searcher.nodes(), searcher.reduced)
@@ -3565,6 +3628,7 @@ mod tests {
             (searcher.null_moves, searcher.futility, searcher.reductions) =
                 (prunings, prunings, prunings);
             (searcher.late_pruning, searcher.move_futility) = (prunings, prunings);
+            searcher.exchange_pruning = prunings;
             searcher.zero_window = zero_window;
             let outcome = searcher.fixed_depth(&fen(text), depth);
             (outcome, searcher.nodes(), searcher.pvs_researches)
@@ -3621,6 +3685,7 @@ mod tests {
             let mut searcher = Search::new(&HandCrafted);
             (searcher.null_moves, searcher.futility, searcher.reductions) = (false, false, false);
             (searcher.late_pruning, searcher.move_futility) = (false, false);
+            searcher.exchange_pruning = false;
             let value = searcher.fixed_depth(&pos, depth).score;
             let mut root = |lower: Score, upper: Score| {
                 searcher.begin();
@@ -3650,6 +3715,7 @@ mod tests {
             (searcher.null_moves, searcher.futility, searcher.reductions) =
                 (prunings, prunings, prunings);
             (searcher.late_pruning, searcher.move_futility) = (prunings, prunings);
+            searcher.exchange_pruning = prunings;
             searcher.aspiration = aspiration;
             let outcome = searcher.iterate(&fen(text), &mut |_| {});
             (outcome, searcher.nodes(), searcher.aspiration_researches)
@@ -3763,6 +3829,7 @@ mod tests {
             let mut searcher = Search::new(&HandCrafted);
             (searcher.null_moves, searcher.reductions) = (false, false);
             (searcher.late_pruning, searcher.move_futility) = (false, false);
+            searcher.exchange_pruning = false;
             searcher.futility = futility;
             let outcome = searcher.fixed_depth(&fen(text), depth);
             (outcome, searcher.nodes(), searcher.futile)
@@ -3834,13 +3901,15 @@ mod tests {
         assert!(!searcher.may_prune_late(&quiet, 1, 1, true));
     }
 
-    /// Whether a quiet move gives check is worked out right without making
-    /// it: the same answer as making it, for every quiet move of the
-    /// positions of seeded random games, castling among them.
+    /// Whether a move gives check is worked out right without making it:
+    /// the same answer as making it, for every move of the positions of
+    /// seeded random games, castling, captures, promotions and en passant
+    /// among them.
     #[test]
-    fn quiet_moves_that_give_check_are_seen_without_making_them() {
+    fn moves_that_give_check_are_seen_without_making_them() {
         let mut rng = crate::rng::test_stream(0x4c4d51);
         let (mut checks, mut others, mut castles) = (0, 0, 0);
+        let (mut captures, mut promotions, mut en_passant) = (0, 0, 0);
         for start in [
             crate::board::START_FEN,
             KIWIPETE,
@@ -3851,6 +3920,10 @@ mod tests {
             // A knight and a pawn in front of a line to the king.
             "4k3/8/8/8/4N3/8/3P4/K3RB2 w - - 0 1",
             "k7/8/8/3P4/4Q3/8/8/7K w - - 0 1",
+            // En passant opens a line for the rook, by the pawn it takes.
+            "8/8/8/R2pP2k/8/8/8/4K3 w - d6 0 1",
+            // Promotions, with a capture and without.
+            "3r2k1/2P1P3/8/8/8/8/2p1p3/3R2K1 w - - 0 1",
         ] {
             let first = fen(start);
             for _ in 0..40 {
@@ -3861,13 +3934,17 @@ mod tests {
                         break;
                     }
                     for &mv in &moves {
+                        let mut next = pos.clone();
+                        let _undo = next.make_move(mv);
+                        let gives = next.in_check();
+                        assert_eq!(gives_check(&pos, mv), gives, "{} {mv}", pos.to_fen());
                         if is_quiet(&pos, mv) {
-                            let mut next = pos.clone();
-                            let _undo = next.make_move(mv);
-                            let gives = next.in_check();
-                            assert_eq!(quiet_move_checks(&pos, mv), gives, "{} {mv}", pos.to_fen());
                             *(if gives { &mut checks } else { &mut others }) += 1;
                             castles += u32::from(gives && mv.is_castle());
+                        } else if gives {
+                            captures += u32::from(mv.promotion().is_none());
+                            promotions += u32::from(mv.promotion().is_some());
+                            en_passant += u32::from(mv.kind() == MoveKind::EnPassant);
                         }
                     }
                     let index = rng.next_below(moves.len() as u64) as usize;
@@ -3876,6 +3953,10 @@ mod tests {
             }
         }
         assert!(checks > 1_000 && others > 10_000 && castles > 0);
+        assert!(
+            captures > 100 && promotions > 20 && en_passant > 0,
+            "{captures} captures, {promotions} promotions, {en_passant} en passant"
+        );
     }
 
     /// A fixed-depth search with and without late move pruning, the other
@@ -3885,7 +3966,7 @@ mod tests {
         [true, false].map(|late_pruning| {
             let mut searcher = Search::new(&HandCrafted);
             (searcher.null_moves, searcher.futility, searcher.reductions) = (false, false, false);
-            searcher.move_futility = false;
+            (searcher.move_futility, searcher.exchange_pruning) = (false, false);
             searcher.late_pruning = late_pruning;
             let outcome = searcher.fixed_depth(&fen(text), depth);
             (outcome, searcher.nodes(), searcher.late_pruned)
@@ -3954,7 +4035,7 @@ mod tests {
                     let mut searcher = Search::new(&HandCrafted);
                     (searcher.null_moves, searcher.futility) = (false, false);
                     (searcher.reductions, searcher.late_pruning) = (false, false);
-                    searcher.move_futility = false;
+                    (searcher.move_futility, searcher.exchange_pruning) = (false, false);
                     set(&mut searcher, true);
                     let with = searcher.fixed_depth(&pos, 3).score;
                     skipped += count(&searcher);
@@ -4028,6 +4109,7 @@ mod tests {
             let mut searcher = Search::new(&HandCrafted);
             (searcher.null_moves, searcher.futility) = (false, false);
             (searcher.reductions, searcher.late_pruning) = (false, false);
+            searcher.exchange_pruning = false;
             let score = searcher.negamax(&pos, 1, 1, alpha, alpha + 1);
             (score, searcher.futile_moves)
         };
@@ -4044,6 +4126,7 @@ mod tests {
             let mut searcher = Search::new(&HandCrafted);
             (searcher.null_moves, searcher.futility) = (false, false);
             (searcher.reductions, searcher.late_pruning) = (false, false);
+            searcher.exchange_pruning = false;
             searcher.move_futility = move_futility;
             let outcome = searcher.fixed_depth(&fen(text), depth);
             (outcome, searcher.nodes(), searcher.futile_moves)
@@ -4081,6 +4164,96 @@ mod tests {
             ("3q2k1/5ppp/8/8/Q7/8/6K1/4R3 w - - 0 1", 5),
         ] {
             let [(with, _, _), (without, _, _)] = with_and_without_move_futility(text, depth);
+            assert!(crate::search::is_mate_score(without.score), "{text}");
+            assert_eq!(with.score, without.score, "{text}");
+            assert_eq!(with.best_move, without.best_move, "{text}");
+        }
+    }
+
+    #[test]
+    fn pruning_by_exchange_never_invents_a_mate() {
+        assert_no_mate_is_invented(
+            |searcher, on| searcher.exchange_pruning = on,
+            |searcher| searcher.exchange_pruned,
+        );
+    }
+
+    #[test]
+    fn a_move_may_lose_more_material_the_deeper_the_search() {
+        let margins = |quiet| -> Vec<i32> {
+            (1..=SEE_MAX_DEPTH)
+                .map(|depth| exchange_margin(depth, quiet))
+                .collect()
+        };
+        assert_eq!(margins(true), [50, 100, 150, 200, 250, 300]);
+        assert_eq!(margins(false), [100, 200, 300, 400, 500, 600]);
+    }
+
+    /// Each condition of pruning by exchange that holds for a whole
+    /// position.
+    #[test]
+    fn losing_moves_are_skipped_only_near_the_horizon_and_out_of_check() {
+        let quiet = fen(crate::board::START_FEN);
+        let checked = fen("4r1k1/8/8/8/8/8/8/R2QK3 w - - 0 1");
+        let mut searcher = Search::new(&HandCrafted);
+        assert!(searcher.may_prune_losing(&quiet, 1, 1, true));
+        assert!(searcher.may_prune_losing(&quiet, SEE_MAX_DEPTH, 1, true));
+        assert!(!searcher.may_prune_losing(&quiet, SEE_MAX_DEPTH + 1, 1, true));
+        assert!(!searcher.may_prune_losing(&checked, 1, 1, true));
+        assert!(!searcher.may_prune_losing(&quiet, 1, 1, false));
+        searcher.verifying[1] = true;
+        assert!(!searcher.may_prune_losing(&quiet, 1, 1, true));
+        assert!(searcher.may_prune_losing(&quiet, 1, 2, true));
+        searcher.verifying[1] = false;
+        searcher.exchange_pruning = false;
+        assert!(!searcher.may_prune_losing(&quiet, 1, 1, true));
+    }
+
+    /// A fixed-depth search with and without pruning by exchange, the other
+    /// prunings and the reductions off: the outcome, the nodes and the
+    /// moves skipped.
+    fn with_and_without_exchange_pruning(text: &str, depth: u32) -> [(Outcome, u64, u64); 2] {
+        [true, false].map(|exchange_pruning| {
+            let mut searcher = Search::new(&HandCrafted).searching_every_move();
+            (searcher.null_moves, searcher.futility) = (false, false);
+            searcher.reductions = false;
+            searcher.exchange_pruning = exchange_pruning;
+            let outcome = searcher.fixed_depth(&fen(text), depth);
+            (outcome, searcher.nodes(), searcher.exchange_pruned)
+        })
+    }
+
+    #[test]
+    fn pruning_by_exchange_saves_work() {
+        for (text, depth) in [
+            (crate::board::START_FEN, 5),
+            (KIWIPETE, 4),
+            (ROOK_ENDGAME, 6),
+            (
+                "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10",
+                4,
+            ),
+        ] {
+            let [(with, fewer, skipped), (without, nodes, none)] =
+                with_and_without_exchange_pruning(text, depth);
+            assert_eq!(none, 0, "{text}");
+            assert!(skipped > 0, "{text}");
+            assert!(fewer < nodes, "{text}: {fewer} with, {nodes} without");
+            assert!(with.best_move.is_some() && without.best_move.is_some());
+        }
+    }
+
+    /// Mates are found with the same score and move, one of them by a
+    /// sacrifice: no check is skipped, whatever it loses.
+    #[test]
+    fn pruning_by_exchange_does_not_change_what_mates_are_found() {
+        for (text, depth) in [
+            ("7k/8/8/8/8/8/R7/1R4K1 w - - 0 1", 5),
+            ("7k/1R6/8/8/8/8/R7/6K1 b - - 0 1", 4),
+            ("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", 3),
+            ("3q2k1/5ppp/8/8/Q7/8/6K1/4R3 w - - 0 1", 5),
+        ] {
+            let [(with, _, _), (without, _, _)] = with_and_without_exchange_pruning(text, depth);
             assert!(crate::search::is_mate_score(without.score), "{text}");
             assert_eq!(with.score, without.score, "{text}");
             assert_eq!(with.best_move, without.best_move, "{text}");
@@ -4582,10 +4755,12 @@ mod tests {
             helped.iir,
         ) = (false, false, false, false);
         (helped.late_pruning, helped.move_futility) = (false, false);
+        helped.exchange_pruning = false;
         let with = (helped.iterate(&pos, &mut |_| {}), helped.nodes());
         let mut plain = Search::new(&HandCrafted).with_limits(Limits::depth(depth));
         (plain.null_moves, plain.reductions, plain.futility) = (false, false, false);
         (plain.late_pruning, plain.move_futility) = (false, false);
+        plain.exchange_pruning = false;
         let without = (plain.iterate(&pos, &mut |_| {}), plain.nodes());
         (with, without)
     }
@@ -4618,6 +4793,7 @@ mod tests {
             let mut plain = Search::new(&HandCrafted).with_history(&[pos.hash()]);
             (plain.null_moves, plain.reductions, plain.futility) = (false, false, false);
             (plain.late_pruning, plain.move_futility) = (false, false);
+            plain.exchange_pruning = false;
             let worth = -plain.reply_value(&next, depth - 1);
             assert_eq!(worth, without.score, "{text}: {best}");
             assert!(fewer < nodes, "{text}: {fewer} with, {nodes} without");
