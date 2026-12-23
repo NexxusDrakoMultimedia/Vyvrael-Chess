@@ -1,0 +1,100 @@
+<section class="section" aria-labelledby="page-title">
+  <div class="wrap">
+    <nav aria-label="Breadcrumb">
+      <ol class="breadcrumb">
+        <li><a href="/">Home</a></li>
+        <li aria-current="page">Results</li>
+      </ol>
+    </nav>
+    <h1 class="display-xl" id="page-title">Results</h1>
+    <p class="section-intro">What I've measured about Vyvræl, including what didn't work. When this site is built, every result is read from the files in the repository or checked against them.</p>
+    <div class="nd-alert">
+      <h2 class="nd-alert-title">Read the ladder as an ordering, not a rating</h2>
+      <p>These numbers sit on the ladder's own scale, where Stockfish 19 is 0. They aren't CCRL, Lichess or FIDE ratings, and you can't compare them with those. Close neighbours aren't separated: the errors are too wide.</p>
+    </div>
+    <div class="nd-alert">
+      <h2 class="nd-alert-title">$measured is the newest release on the ladder</h2>
+      <p>I haven't played $version on it. With the default options, its full-strength play is the same as in $unchanged: both search the same $nodes positions in the engine's fixed benchmark.</p>
+    </div>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="releases-title">
+  <div class="wrap">
+    <h2 class="display-l" id="releases-title">Four releases on one ladder</h2>
+    <figure class="chart-figure">
+$chart
+      <figcaption>Ordo rating of each release in Ladder Baseline 4, with Stockfish 19 at 0. Further right is stronger. The bars are the errors Ordo gives. All four played in the same round robin, so they share one scale.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="section" id="ladder" aria-labelledby="ladder-title">
+  <div class="wrap">
+    <h2 class="display-l" id="ladder-title">Ladder Baseline 4</h2>
+    <p class="section-intro">$engines entries, $played games each. Vyvræl $measured finished $place. A number after a name like Stockfish 19-1500 is that engine's own strength setting, not a rating I measured. None of these are CCRL, Lichess or FIDE ratings.</p>
+    <div class="table-scroll" role="region" aria-labelledby="ladder-caption" tabindex="0">
+      <table class="numbers">
+        <caption id="ladder-caption">Ladder Baseline 4, strongest first</caption>
+        <thead>
+          <tr><th scope="col">Place</th><th scope="col">Engine</th><th scope="col">Rating</th><th scope="col">Error</th><th scope="col">Points</th><th scope="col">Games</th><th scope="col">Score %</th></tr>
+        </thead>
+        <tbody>
+$ladder
+        </tbody>
+      </table>
+    </div>
+    <h3 class="heading">How it was played</h3>
+    <dl class="conditions">
+      <div><dt>Format</dt><dd>$ladder_format</dd></div>
+      <div><dt>Games</dt><dd>$ladder_games</dd></div>
+      <div><dt>Time control</dt><dd>$ladder_time (10 seconds a game plus 0.1 seconds a move)</dd></div>
+      <div><dt>Date</dt><dd>$ladder_when</dd></div>
+      <div><dt>Machine</dt><dd>$ladder_machine, $ladder_concurrency</dd></div>
+      <div><dt>Hash and threads</dt><dd>$ladder_hash, except for Blunder 4.0.0 and MinimalChess 0.4.1, which have no such option. $ladder_threads.</dd></div>
+      <div><dt>Openings</dt><dd><code>$ladder_openings</code></dd></div>
+      <div><dt>Called a draw</dt><dd>From $ladder_draw</dd></div>
+      <div><dt>Called a win</dt><dd>$ladder_resign</dd></div>
+      <div><dt>Tools</dt><dd>cutechess-cli $ladder_cutechess, Ordo $ladder_ordo</dd></div>
+      <div><dt>SHA-256 of the games file</dt><dd><code class="hash">$ladder_sha</code></dd></div>
+    </dl>
+    <p>The <a href="$ladder_url">full record of Ladder Baseline 4</a> and its <a href="$csv_url">ratings as a CSV file</a> are in the repository.</p>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="matches-title">
+  <div class="wrap">
+    <h2 class="display-l" id="matches-title">Release against release</h2>
+    <p class="section-intro">Each row compares two builds of Vyvræl with each other and nothing else. The Elo difference isn't a rating, and it can't be added to the ladder's numbers. I played these with builds I made by hand from the releases' source.</p>
+    <div class="table-scroll" role="region" aria-labelledby="matches-caption" tabindex="0">
+      <table class="numbers">
+        <caption id="matches-caption">Matches between two builds, counted for the first one named</caption>
+        <thead>
+          <tr><th scope="col">Comparison of two builds</th><th scope="col">Wins</th><th scope="col">Draws</th><th scope="col">Losses</th><th scope="col">Score</th><th scope="col">Elo difference</th><th scope="col">Source</th></tr>
+        </thead>
+        <tbody>
+$matches
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="sprt-title">
+  <div class="wrap">
+    <h2 class="display-l" id="sprt-title">Tests of single changes</h2>
+    <p class="section-intro">An SPRT plays a changed build against the one before it until the result is clear or the games run out. Of the $sprt_total tests up to this release, $sprt_accepted were accepted, $sprt_rejected was rejected and $sprt_undecided ended undecided. An accepted test isn't always a gain: with bounds like [−5, 0] it only means I found no loss.</p>
+    <div class="table-scroll" role="region" aria-labelledby="sprt-caption" tabindex="0">
+      <table class="numbers">
+        <caption id="sprt-caption">Each row compares two builds</caption>
+        <thead>
+          <tr><th scope="col">What I tested</th><th scope="col">Outcome</th><th scope="col">Date</th><th scope="col">Bounds</th><th scope="col">Games</th><th scope="col">Wins</th><th scope="col">Draws</th><th scope="col">Losses</th><th scope="col">Elo difference</th></tr>
+        </thead>
+        <tbody>
+$sprts
+        </tbody>
+      </table>
+    </div>
+    <p>The table has the network, the tablebases and every test that wasn't accepted. All $sprt_total are in the <a href="$sprt_url">SPRT history</a>, with the builds and conditions of each.</p>
+  </div>
+</section>

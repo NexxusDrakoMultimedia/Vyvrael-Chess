@@ -2486,7 +2486,7 @@ Chunk checklist (branch `tooling/website`):
 
 - [x] The avatar and the brand guide
 - [x] Reading the results, with tests of every failure
-- [ ] The pages, the crawlers' files and the headers, with tests
+- [x] The pages, the crawlers' files and the headers, with tests
 - [ ] Wrangler's configuration and the deploy guide
 - [ ] The share image, once the maintainer has seen it
 - [ ] The other documents
