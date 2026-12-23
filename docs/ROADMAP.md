@@ -27,7 +27,7 @@ them.
 | 8 | Open data tooling | `milestone/8-data` | done, merged into `main` on 2026-12-01 (see "Milestone 8: open data tooling"; KI-2 fixed). The October 2026 game file was downloaded and the Lichess bot's book built from it on 2026-12-01 (see DATA.md, "Artefacts in use", and "Opening book for the Lichess bot (step 11)"); the puzzle suite still waits for the maintainer |
 | 9 | Neural evaluation (NNUE) | `milestone/9-nnue` | done, merged into `main` on 2026-12-05 (see "Milestone 9: neural evaluation (NNUE)"): the first net, `vyvrael-40`, accepted by SPRT against 0.3.0 on 2026-12-05 (H1, 69 - 1 - 4 in 74 games) and embedded, `UseNNUE` on by default; 0.4.0, released on 2026-12-05, is the first release with it |
 | 10 | Endgame tablebases (optional, needs approval) | `milestone/10-tablebases` | done, merged into `main` on 2026-12-23: 3 to 5 pieces, off by default; SPRT [-5, 0] with the tables on against off: H1, +3.0 +/- 6.0 Elo in 7,315 games, no gain claimed; the speed on the Linux machine is still to be measured; see "Milestone 10: endgame tablebases (Syzygy)" |
-| 11 | Search, second pass | `milestone/11-search-second-pass` | planned on 2026-12-23, waiting for the maintainer's decisions (see "Milestone 11: search, second pass"); not started |
+| 11 | Search, second pass | `milestone/11-search-second-pass` | planned and decided on 2026-12-23 (see "Milestone 11: search, second pass"); begins after `tooling/sprt-queue` |
 | 12 | Time management | `milestone/12-time-management` | not started |
 | 13 | Parallel search | `milestone/13-parallel-search` | not started |
 | 14 | NNUE, second generation | `milestone/14-nnue-2` | not started |
@@ -2296,9 +2296,8 @@ Each is one commit, green, with its tests and docs.
 
 ## Milestone 11: search, second pass
 
-Planned on 2026-12-23. **Waiting for the maintainer's decisions**, listed
-below with a recommendation each; nothing is built before them. The scope
-is that of "11. Search, second pass" under "Milestones 11 to 16".
+Planned on 2026-12-23, and the six decisions below made by the maintainer
+the same day, all as recommended. The scope is that of "11. Search, second pass" under "Milestones 11 to 16".
 
 **What the search has today:** table move, captures by static exchange
 evaluation (SEE), killers and history for the order of moves; null move,
@@ -2307,19 +2306,19 @@ reduction, check extensions, principal variation search and aspiration
 windows in the main search; delta pruning and SEE in quiescence. Bench
 4,345,701 nodes with the network, 5,248,883 with `--hand-crafted`.
 
-### Decisions to make
+### Decisions (the maintainer, 2026-12-23)
 
 1. **Heuristics first, the tuner last.** The scope lists the tuner first.
    Each new heuristic changes what the best values of the others are, so
-   constants tuned first would have to be tuned again. *Recommended:* the
+   constants tuned first would have to be tuned again. So: the
    table, then the heuristics with customary values, then one tuning of
    everything.
 2. **SPRTs at 100,000 nodes a move,** as for the small search items:
    bounds [0, 5], `alpha` and `beta` 0.05, at most 30,000 games, undecided
    counts as dropped, and a bench speed check for each item, since a fixed
-   node count hides what an item costs in time. *Recommended.*
+   node count hides what an item costs in time.
 3. **The scaling rule by nodes instead of a slower clock.** The scope asks
-   for a slower time control for items that work by depth. *Recommended:*
+   for a slower time control for items that work by depth. It is
    1,000,000 nodes a move instead, bounds [-5, 0], at most 10,000 games,
    for the items marked "scaling" below. That is ten times the search of
    the first test, and other use of the computer cannot change the result.
@@ -2327,15 +2326,14 @@ windows in the main search; delta pruning and SEE in quiescence. Bench
 4. **Mate distance pruning left out.** It only shortens searches that
    already see a mate, so an SPRT for a gain would very likely end
    undecided, and `check_mate` (KI-16) has it where it matters.
-   *Recommended:* leave it out, and say so here.
 5. **The tuner plays its games inside one program,** in `vyvrael-data`,
-   with the self-play code of datagen, and not through cutechess-cli.
-   *Recommended:* no dependency, one process for all threads, and a run
+   with the self-play code of datagen, and not through cutechess-cli:
+   no dependency, one process for all threads, and a run
    that can be repeated from its seed.
 6. **Pinned numbers.** Every item that is kept changes the bench counts,
    and may change `tests/search_pins.rs` and the pinned first games of
-   datagen. *Recommended:* one approval now for updating **node counts and
-   the datagen fingerprint** in the commit of an item whose SPRT passed. A
+   datagen. **Node counts and the datagen fingerprint** are approved for
+   updating in the commit of an item whose SPRT passed. A
    changed **score or line** is still shown to the maintainer first.
 
 ### What the tests cost
