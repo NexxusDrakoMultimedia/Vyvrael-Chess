@@ -2,7 +2,7 @@
 // Run Wrangler from this directory, pinned: see README.md.
 {
   "$schema": "https://unpkg.com/wrangler/config-schema.json",
-  "name": "vyvrael-nexxusdrako-au",
+  "name": "vyvrael-chess",
   "compatibility_date": "2026-12-23",
   "workers_dev": false,
   "preview_urls": false,

@@ -62,7 +62,7 @@ Agents never log in to Cloudflare, deploy or change DNS.
 4. `npx wrangler@4.177.0 login`, and approve it in the browser.
 5. `npx wrangler@4.177.0 deploy`
 
-The deploy makes the Worker `vyvrael-nexxusdrako-au`, the DNS record and the
+The deploy makes the Worker `vyvrael-chess`, the DNS record and the
 certificate. The certificate can take a few minutes. The host name then also
 appears in the public certificate logs, as every HTTPS name does.
 
@@ -105,21 +105,22 @@ shows what is there.
       field, `README.md` and the Lichess bot's profile.
 - [ ] Look at a shared link in one app that shows previews.
 
-## An option for later: Workers Builds
+## Workers Builds
 
-Cloudflare can build and deploy on every push to `main`. It is not set up.
-Its settings would be:
+Cloudflare can build and deploy on every push to `main`. The maintainer sets
+it up in the dashboard, with these settings:
 
 | Setting | Value |
 | --- | --- |
+| Project name | `vyvrael-chess`, the `name` in `wrangler.jsonc`: they must match |
 | Root directory | `website` |
+| Preview builds | off |
 | Build command | `python3 build.py` |
 | Deploy command | `npx wrangler@4.177.0 deploy` |
-| Watch paths, include | `website/*`, `branding/*`, `docs/testing/*`, `CHANGELOG.md`, `README.md` |
+| Watch paths, include | `website/*`, `branding/*`, `docs/*`, `CHANGELOG.md`, `README.md` |
 
-The catch: a push would then publish without a look at the pages first, and
-with a list of watch paths a change to `docs/LICHESS.md` or the release notes
-would need adding to it.
+The catch: a push to `main` then publishes the site, so look at the pages
+under `wrangler dev` before pushing.
 
 ## Licences
 
