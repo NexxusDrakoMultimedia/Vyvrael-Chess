@@ -40,7 +40,7 @@ Layout:
   (`config.rs`) and the export of a trained network to the engine's net
   file (`export.rs`).
 - `scripts/`: the tool, opening-file and ladder-engine installer, the match and rating
-  scripts (`linux/`, `windows/`), the SPRT recorder, `syzygy_results.py` (writes the
+  scripts (`linux/`, `windows/`), the SPRT queue and recorder, `syzygy_results.py` (writes the
   tablebase test list with python-chess), `local.env.example`, and their tests.
 - `branding/`: brand assets, all rights reserved, not under the GPL.
 - `docs/`: architecture, UCI, testing, roadmap, releasing, dependencies,
@@ -68,6 +68,7 @@ Layout:
 | Run an EPD test suite (a quick check, not a strength measure) | `cargo run --release -- suite <file> (--depth N \| --nodes N \| --movetime MS) [--repair]` |
 | Run as a UCI engine; usage | `cargo run --release` (no arguments; see `docs/UCI.md`); `cargo run --release -- help` lists the other commands |
 | Run a match or a baseline round robin | Linux: `scripts/linux/match.sh sprt\|h2h\|gauntlet\|roundrobin ... --dry-run` first, see `--help`; Windows: `scripts/windows/match.ps1 sprt\|h2h\|gauntlet\|roundrobin ... -DryRun` first, see `-Help`; a fixed node count instead of the clock: `--nodes N` / `-Nodes N` (sprt and h2h) |
+| Run a list of SPRTs one after another | `python3 scripts/sprt_queue.py LIST.json --dry-run` first (`python` on Windows); `--status`, `--stop`; see `docs/TESTING.md`, "A queue of SPRTs" |
 | Record an SPRT result | `python3 scripts/record_sprt.py RUN.notes.txt --change "TEXT" --dry-run` first (`python` on Windows); see `docs/TESTING.md` |
 | Rate PGN files | Linux: `scripts/linux/rate.sh [options] FILE.pgn ...`, see `--help`; Windows: `scripts/windows/rate.ps1 [options] FILE.pgn ...`, see `-Help` |
 | Data tools; training | `cargo run --release -p vyvrael-data -- help` (milestone 8); check a PGN file: `zstd -dc FILE.pgn.zst \| cargo run --release -p vyvrael-data -- pgn-check - [--max-ply N] [--min-elo N] [--speed LIST] [--include-bots]`; build a Polyglot book: `zstd -dc FILE.pgn.zst \| cargo run --release -p vyvrael-data -- book - --out books/BOOK.bin` (see `docs/DATA.md`); look a position up in one: `... -- book-probe BOOK.bin [FEN]`; opening positions: `... -- openings - --ply N --out FILE.epd`; a puzzle suite: `zstd -dc lichess_db_puzzle.csv.zst \| cargo run --release -p vyvrael-data -- puzzles - --out FILE.epd [--min-rating N] [--max-rating N] [--themes LIST] [--limit N] [--repair]`; self-play training data (ask the maintainer before a run): `cargo run --release -p vyvrael-data -- datagen --out data/FILE.txt --positions N [--threads N] [--seed N] [--nodes N] [--hash MB] [--resume]` (see `docs/DATA.md`); its lines as the trainer's records, in a seeded order: `cargo run --release -p vyvrael-data -- records data/FILE.txt --out data/FILE.bin [--seed N] [--no-shuffle]`; train a network on a records file (ask the maintainer before a run; needs a build with `--features rocm` and AMD's HIP SDK): `cargo run --release -p vyvrael-train --features rocm -- train data/FILE.bin --out checkpoints [--id NAME] [--seed N] [--superbatches N] [--threads N]`, `--dry-run` first (works in any build; see `docs/NNUE.md`); the trainer's quantised network as a net file for `EvalFile`: `cargo run --release -p vyvrael-train -- export <quantised.bin> --out FILE.nnue` (see `docs/NNUE.md`) |

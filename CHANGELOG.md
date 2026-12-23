@@ -8,6 +8,13 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ## [Unreleased]
 
+### Added
+
+- **A queue of SPRTs:** `scripts/sprt_queue.py` runs a list of tests one
+  after another with the match script of the system. It stops at the first
+  test that is not accepted, or on request between two tests, and goes on
+  from there when it is started again.
+
 ## [0.5.0] - 2026-12-23
 
 Endgame tablebases. With a folder of Syzygy tables the engine plays
