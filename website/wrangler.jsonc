@@ -1,0 +1,17 @@
+// The website as an assets-only Cloudflare Worker: no script, no bindings.
+// Run Wrangler from this directory, pinned: see README.md.
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "vyvrael-nexxusdrako-au",
+  "compatibility_date": "2026-12-23",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  "routes": [
+    { "pattern": "vyvrael.nexxusdrako.au", "custom_domain": true }
+  ]
+}
