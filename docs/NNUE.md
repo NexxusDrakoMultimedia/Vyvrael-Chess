@@ -75,14 +75,15 @@ manifest) and is compiled into the engine with `include_bytes!` by
   and `network total for the side to move: +26`.
 - **`vyvrael bench --hand-crafted`** searches with the hand-crafted
   evaluation, as with `UseNNUE` off; it cannot be combined with `--net`
-  or `--random-net`. The bench (depth 9, 40 positions) counts 4,345,701
+  or `--random-net`. The bench (depth 9, 40 positions) counted 4,345,701
   nodes with the embedded network and 5,248,883 with `--hand-crafted`,
-  the count of 0.3.0; both are pinned in `tests/bench.rs`.
+  the count of 0.3.0, until milestone 11 changed the search;
+  `tests/bench.rs` pins the counts of today.
 - **Training data is still made with the hand-crafted evaluation.**
   `vyvrael-data datagen` names `HandCrafted` itself and not the default
-  evaluator, so the recorded run can still be reproduced
-  ([DATA.md](DATA.md)); a test checks that the first game (52
-  positions) is the beginning of the recorded file.
+  evaluator, so another network does not change the data. The search
+  does: the recorded run is repeated exactly with 0.5.0 or older
+  ([DATA.md](DATA.md)).
 - **Tests** (`src/eval/nnue/embedded.rs`): the file is the manifest's
   net (its length, the checksum in its header, a round trip through
   the loader), six pinned scores, the network is shared, and the

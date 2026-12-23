@@ -13,12 +13,15 @@
 //! soon as it knows enough, so what it knows is often only a bound, and the
 //! table says which ([`Bound`]).
 //!
-//! The table is a flat array indexed by the low bits of the hash, one
-//! entry to a slot. Two positions can want the same slot; the newer result
-//! takes it, unless the older one is of the same position and searched
-//! deeper. Each slot keeps the whole 64-bit hash, so a position is only
-//! ever handed its own entry (up to the one-in-2^64 chance of two positions
-//! sharing a hash, which the search tolerates like every engine does).
+//! The table is an array of buckets of four slots, and the low bits of the
+//! hash say which bucket a position belongs to. A new result takes the slot
+//! its position already has there, or an empty one, or the one that is
+//! worth least: the shallowest, where a result counts for less with every
+//! search that has begun since it was stored ([`AGE_PENALTY`]). So the deep
+//! results of the current search stay, and those of earlier moves give way.
+//! Each slot keeps the whole 64-bit hash, so a position is only ever handed
+//! its own entry (up to the one-in-2^64 chance of two positions sharing a
+//! hash, which the search tolerates like every engine does).
 
 use crate::board::Move;
 use crate::eval::Score;
@@ -61,7 +64,9 @@ struct Slot {
 
 /// What a slot says about its position, in one 64-bit number: from the
 /// lowest bit the move (16 bits, 0 for none), the score (16), the depth (8)
-/// and the bound (2). The rest is unused.
+/// and the bound (2), then the age (6): the number of the search that
+/// stored it, which starts again from 0 after [`AGES`] searches. The rest
+/// is unused.
 ///
 /// The bound is never 0 in a slot that holds something, so 0 marks a slot
 /// that holds nothing: a hash of 0 is a hash like any other and cannot
@@ -73,7 +78,7 @@ impl Data {
     const EMPTY: Data = Data(0);
 
     /// `score` as the table keeps it (see [`to_table`]).
-    fn new(best: Option<Move>, score: Score, depth: u8, bound: Bound) -> Data {
+    fn new(best: Option<Move>, score: Score, depth: u8, bound: Bound, age: u8) -> Data {
         let best = best.map_or(0, Move::bits);
         let bound: u64 = match bound {
             Bound::Exact => 1,
@@ -84,8 +89,24 @@ impl Data {
             u64::from(best)
                 | u64::from(score as i16 as u16) << 16
                 | u64::from(depth) << 32
-                | bound << 40,
+                | bound << 40
+                | u64::from(age) << 42,
         )
+    }
+
+    const fn age(self) -> u8 {
+        (self.0 >> 42) as u8 & (AGES - 1)
+    }
+
+    /// The same result, as if the search numbered `age` had stored it.
+    const fn with_age(self, age: u8) -> Data {
+        Data(self.0 & !((AGES as u64 - 1) << 42) | (age as u64) << 42)
+    }
+
+    /// What the result is worth keeping during the search numbered `now`.
+    fn worth(self, now: u8) -> i32 {
+        let searches_ago = now.wrapping_sub(self.age()) & (AGES - 1);
+        i32::from(self.depth()) - AGE_PENALTY * i32::from(searches_ago)
     }
 
     const fn best(self) -> Option<Move> {
@@ -121,13 +142,33 @@ const EMPTY: Slot = Slot {
     data: Data::EMPTY,
 };
 
+/// How many searches the age of a slot tells apart.
+const AGES: u8 = 64;
+
+/// How many plies of depth a result loses in worth with every search that
+/// has begun since it was stored.
+const AGE_PENALTY: i32 = 8;
+
+/// The slots of a bucket.
+const WAYS: usize = 4;
+
+/// The slots a position can be in. Sixty-four bytes on a boundary of 64,
+/// so that a look into it touches one cache line.
+#[derive(Clone, Copy)]
+#[repr(align(64))]
+struct Bucket([Slot; WAYS]);
+
+const _: () = assert!(std::mem::size_of::<Bucket>() == 64);
+
 /// The table. See the module's description.
 pub struct TranspositionTable {
-    slots: Vec<Slot>,
+    buckets: Vec<Bucket>,
+    /// The number of the search in progress, below [`AGES`].
+    age: u8,
 }
 
 impl TranspositionTable {
-    /// A table of at most `mebibytes` MiB (and at least one slot), empty.
+    /// A table of at most `mebibytes` MiB (and at least one bucket), empty.
     /// The number of slots is a power of two, so a size that is not one is
     /// rounded down.
     ///
@@ -135,68 +176,81 @@ impl TranspositionTable {
     /// than the machine has is an answer and not a crash.
     #[must_use]
     pub fn new(mebibytes: u32) -> Option<TranspositionTable> {
-        let wanted = (u64::from(mebibytes) << 20) / std::mem::size_of::<Slot>() as u64;
+        let wanted = (u64::from(mebibytes) << 20) / std::mem::size_of::<Bucket>() as u64;
         let count = usize::try_from(wanted.max(1)).ok()?;
         // The largest power of two that is not more than `count`.
         let count = 1usize << count.ilog2();
-        let mut slots = Vec::new();
-        slots.try_reserve_exact(count).ok()?;
-        slots.resize(count, EMPTY);
-        Some(TranspositionTable { slots })
+        let mut buckets = Vec::new();
+        buckets.try_reserve_exact(count).ok()?;
+        buckets.resize(count, Bucket([EMPTY; WAYS]));
+        Some(TranspositionTable { buckets, age: 0 })
     }
 
     /// How many positions the table can hold.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.slots.len()
+        self.buckets.len() * WAYS
     }
 
-    /// Never true: a table has at least one slot. Here because a type with
+    /// Never true: a table has at least one bucket. Here because a type with
     /// `len` is expected to say.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.slots.is_empty()
+        self.buckets.is_empty()
     }
 
     /// Forgets everything, as at the start of a new game.
     pub fn clear(&mut self) {
-        self.slots.fill(EMPTY);
+        self.buckets.fill(Bucket([EMPTY; WAYS]));
+        self.age = 0;
     }
 
-    /// How full the table is, in slots per thousand that hold a result:
-    /// the `hashfull` of the protocol. It is counted over the first
-    /// thousand slots (all of them in a smaller table), which is a fair
-    /// sample because a position's slot comes from the low bits of its
-    /// hash.
+    /// Notes that a new search begins: what the table holds becomes one
+    /// search older, and gives way sooner to what the new one finds.
+    pub fn new_search(&mut self) {
+        self.age = (self.age + 1) % AGES;
+    }
+
+    /// How full the table is, in slots per thousand that hold a result of
+    /// the search in progress: the `hashfull` of the protocol. It is counted
+    /// over the first thousand slots (all of them in a smaller table), which
+    /// is a fair sample because a position's bucket comes from the low bits
+    /// of its hash.
     ///
-    /// Nothing ages in this table, so the figure only rises until
-    /// [`clear`](Self::clear).
+    /// Results of earlier searches are not counted, since they give way: the
+    /// figure starts from 0 with every search.
     #[must_use]
     pub fn hashfull(&self) -> u32 {
-        let sample = &self.slots[..self.slots.len().min(1000)];
+        let sample = &self.buckets[..self.buckets.len().min(1000 / WAYS)];
         let used = sample
             .iter()
-            .filter(|slot| slot.data != Data::EMPTY)
+            .flat_map(|bucket| &bucket.0)
+            .filter(|slot| slot.data != Data::EMPTY && slot.data.age() == self.age)
             .count();
-        (used * 1000 / sample.len()) as u32
+        (used * 1000 / (sample.len() * WAYS)) as u32
     }
 
     fn index(&self, key: u64) -> usize {
         // The length is a power of two, so this keeps the low bits.
-        (key as usize) & (self.slots.len() - 1)
+        (key as usize) & (self.buckets.len() - 1)
     }
 
     /// What is known about the position with hash `key`, `ply` plies from
     /// the root of the search that asks.
     #[must_use]
     pub fn probe(&self, key: u64, ply: usize) -> Option<Entry> {
-        let slot = &self.slots[self.index(key)];
-        let bound = slot.data.bound()?;
-        (slot.key == key).then(|| Entry {
-            depth: u32::from(slot.data.depth()),
-            score: from_table(slot.data.score(), ply),
-            bound,
-            best: slot.data.best(),
+        let bucket = &self.buckets[self.index(key)];
+        // An empty slot has the key 0, which can be a position's too.
+        let data = bucket
+            .0
+            .iter()
+            .find(|slot| slot.key == key && slot.data != Data::EMPTY)?
+            .data;
+        Some(Entry {
+            depth: u32::from(data.depth()),
+            score: from_table(data.score(), ply),
+            bound: data.bound()?,
+            best: data.best(),
         })
     }
 
@@ -210,8 +264,9 @@ impl TranspositionTable {
     /// [`probe`](Self::probe) for whoever asks. A tablebase score counts
     /// plies in the same way and is treated alike.
     ///
-    /// The slot is taken unless it already holds this same position
-    /// searched deeper: the deeper result is worth more than the new one.
+    /// If the table already holds this same position searched deeper, that
+    /// result stays, being worth more than the new one, and only becomes as
+    /// young as the search in progress.
     pub fn store(
         &mut self,
         key: u64,
@@ -221,16 +276,32 @@ impl TranspositionTable {
         bound: Bound,
         best: Option<Move>,
     ) {
+        let age = self.age;
         let index = self.index(key);
-        let slot = &mut self.slots[index];
+        let bucket = &mut self.buckets[index].0;
         let depth = depth.min(u32::from(u8::MAX)) as u8;
-        // An empty slot may have the key 0 too, but then no depth and no move.
+        // The position's own slot comes first, then an empty one, then the
+        // one worth least.
+        let slot = match bucket
+            .iter()
+            .position(|slot| slot.key == key && slot.data != Data::EMPTY)
+        {
+            Some(own) => &mut bucket[own],
+            None => bucket
+                .iter_mut()
+                .min_by_key(|slot| match slot.data {
+                    Data::EMPTY => i32::MIN,
+                    data => data.worth(age),
+                })
+                .expect("a bucket has slots"),
+        };
         let known = if slot.key == key {
             slot.data
         } else {
             Data::EMPTY
         };
         if known.depth() > depth {
+            slot.data = known.with_age(age);
             return;
         }
         // Keep the move already known for the position when the new result
@@ -238,7 +309,7 @@ impl TranspositionTable {
         let best = best.or(known.best());
         *slot = Slot {
             key,
-            data: Data::new(best, to_table(score, ply), depth, bound),
+            data: Data::new(best, to_table(score, ply), depth, bound, age),
         };
     }
 }
@@ -322,12 +393,17 @@ mod tests {
             for score in scores {
                 for depth in [0, 1, MAX_PLY as u8, u8::MAX] {
                     for bound in [Bound::Exact, Bound::Lower, Bound::Upper] {
-                        let data = Data::new(best, score, depth, bound);
-                        assert_eq!(
-                            (data.best(), data.score(), data.depth(), data.bound()),
-                            (best, score, depth, Some(bound))
-                        );
-                        assert!(data != Data::EMPTY);
+                        let data = Data::new(best, score, depth, bound, 0);
+                        for data in [data, data.with_age(AGES - 1), data.with_age(5).with_age(2)] {
+                            assert_eq!(
+                                (data.best(), data.score(), data.depth(), data.bound()),
+                                (best, score, depth, Some(bound))
+                            );
+                            assert!(data != Data::EMPTY);
+                        }
+                        assert_eq!(data.age(), 0);
+                        assert_eq!(data.with_age(AGES - 1).age(), AGES - 1);
+                        assert_eq!(data.with_age(5).with_age(2).age(), 2);
                     }
                 }
             }
@@ -341,9 +417,9 @@ mod tests {
         assert_eq!(TranspositionTable::new(1).unwrap().len(), 65_536);
         assert_eq!(TranspositionTable::new(16).unwrap().len(), 1 << 20);
         assert_eq!(TranspositionTable::new(3).unwrap().len(), 2 * 65_536);
-        // Nothing asked for is still a table.
+        // Nothing asked for is still a table, of one bucket.
         let least = TranspositionTable::new(0).unwrap();
-        assert_eq!(least.len(), 1);
+        assert_eq!(least.len(), 4);
         assert!(!least.is_empty());
         // More than any machine has is refused, not died of.
         assert!(TranspositionTable::new(u32::MAX).is_none());
@@ -366,7 +442,7 @@ mod tests {
         assert_eq!(table.probe(42, 9), Some(entry));
         table.store(0, 0, 1, -3, Bound::Exact, None);
         assert_eq!(table.probe(0, 0).unwrap().score, -3);
-        // Another position that wants the same slot is not given this one.
+        // Another position that wants the same bucket is not given this one.
         let same_slot = 42 + table.len() as u64;
         assert_eq!(table.probe(same_slot, 0), None);
         table.clear();
@@ -378,7 +454,8 @@ mod tests {
     fn hashfull_counts_used_slots_per_thousand() {
         let mut table = TranspositionTable::new(1).unwrap();
         assert_eq!(table.hashfull(), 0);
-        // Slots 0 to 249 of the first thousand.
+        // One slot in each of the first 250 buckets, which are the first
+        // thousand slots.
         for key in 0..250 {
             table.store(key, 0, 1, 0, Bound::Exact, None);
         }
@@ -389,17 +466,26 @@ mod tests {
             table.store(key, 0, 2, 0, Bound::Exact, None);
         }
         assert_eq!(table.hashfull(), 250);
-        for key in 250..1_000 {
-            table.store(key, 0, 1, 0, Bound::Exact, None);
+        for bucket in 0..250 {
+            for key in rivals(&table, bucket).take(WAYS) {
+                table.store(key, 0, 1, 0, Bound::Exact, None);
+            }
         }
         assert_eq!(table.hashfull(), 1000);
+        // For the next search all of it is old, until it is met again.
+        table.new_search();
+        assert_eq!(table.hashfull(), 0);
+        for key in 0..125 {
+            table.store(key, 0, 1, 0, Bound::Exact, None);
+        }
+        assert_eq!(table.hashfull(), 125);
         table.clear();
         assert_eq!(table.hashfull(), 0);
         // A table smaller than the sample: all of it is counted.
         let mut least = TranspositionTable::new(0).unwrap();
         assert_eq!(least.hashfull(), 0);
         least.store(9, 0, 1, 0, Bound::Upper, None);
-        assert_eq!(least.hashfull(), 1000);
+        assert_eq!(least.hashfull(), 250);
     }
 
     #[test]
@@ -420,12 +506,96 @@ mod tests {
         );
         table.store(7, 0, 8, 30, Bound::Lower, Some(second));
         assert_eq!(table.probe(7, 0).unwrap().best, Some(second));
-        // Another position takes the slot whatever the depths, and does
-        // not inherit the move.
+        // Another position with the same bucket takes a slot of its own and
+        // does not inherit the move.
         let other = 7 + table.len() as u64;
         table.store(other, 0, 1, -5, Bound::Exact, None);
-        assert_eq!(table.probe(7, 0), None);
+        assert_eq!(table.probe(7, 0).unwrap().best, Some(second));
         assert_eq!(table.probe(other, 0).unwrap().best, None);
+    }
+
+    /// The hashes of positions that share the bucket of `first`.
+    fn rivals(table: &TranspositionTable, first: u64) -> impl Iterator<Item = u64> + use<> {
+        let step = (table.len() / WAYS) as u64;
+        (0..).map(move |n| first + n * step)
+    }
+
+    /// Four positions share a bucket in peace; a fifth takes the place of
+    /// the one searched least deep, wherever it is.
+    #[test]
+    fn a_full_bucket_gives_up_its_shallowest_result() {
+        let mut table = TranspositionTable::new(1).unwrap();
+        let keys: Vec<u64> = rivals(&table, 7).take(5).collect();
+        for (&key, depth) in keys.iter().zip([6, 9, 3, 8]) {
+            table.store(key, 0, depth, 10, Bound::Exact, None);
+        }
+        for &key in &keys[..4] {
+            assert!(table.probe(key, 0).is_some());
+        }
+        // Even a result shallower than all of them is taken in: it is what
+        // the search is working on.
+        table.store(keys[4], 0, 1, 10, Bound::Exact, None);
+        let left: Vec<bool> = keys
+            .iter()
+            .map(|&key| table.probe(key, 0).is_some())
+            .collect();
+        assert_eq!(left, [true, true, false, true, true]);
+    }
+
+    /// A result loses worth with every search begun since: a deep one of an
+    /// earlier search gives way before a shallow one of this search, and one
+    /// that this search has come upon again counts as its own.
+    #[test]
+    fn old_results_give_way_first() {
+        let mut table = TranspositionTable::new(1).unwrap();
+        let keys: Vec<u64> = rivals(&table, 7).take(6).collect();
+        table.store(keys[0], 0, 10, 1, Bound::Exact, None);
+        table.store(keys[1], 0, 10, 1, Bound::Exact, None);
+        table.new_search();
+        table.new_search();
+        table.store(keys[2], 0, 2, 1, Bound::Exact, None);
+        table.store(keys[3], 0, 2, 1, Bound::Exact, None);
+        // Met again, less deep: the deep result stays and is young again.
+        table.store(keys[0], 0, 4, 99, Bound::Upper, None);
+        let entry = table.probe(keys[0], 0).unwrap();
+        assert_eq!((entry.depth, entry.score), (10, 1));
+        table.store(keys[4], 0, 2, 1, Bound::Exact, None);
+        assert_eq!(table.probe(keys[1], 0), None);
+        for key in [keys[0], keys[2], keys[3], keys[4]] {
+            assert!(table.probe(key, 0).is_some());
+        }
+    }
+
+    /// The number of the search starts again from 0 after 64: the result of
+    /// the search before is still one search old there, not 63 young.
+    #[test]
+    fn ages_go_round() {
+        let mut table = TranspositionTable::new(1).unwrap();
+        for _ in 0..AGES - 1 {
+            table.new_search();
+        }
+        let data = Data::new(None, 0, 20, Bound::Exact, table.age);
+        assert_eq!(data.worth(table.age), 20);
+        table.new_search();
+        assert_eq!(table.age, 0);
+        assert_eq!(data.worth(table.age), 20 - AGE_PENALTY);
+    }
+
+    /// A position whose hash is 0 shares its key with the empty slots.
+    #[test]
+    fn the_hash_0_has_one_slot_like_any_other() {
+        let mut table = TranspositionTable::new(1).unwrap();
+        table.store(0, 0, 5, 1, Bound::Exact, None);
+        table.store(0, 0, 6, 2, Bound::Exact, None);
+        assert_eq!(table.probe(0, 0).unwrap().score, 2);
+        assert_eq!(
+            table.buckets[0]
+                .0
+                .iter()
+                .filter(|slot| slot.data != Data::EMPTY)
+                .count(),
+            1
+        );
     }
 
     /// A mate found three plies below a position that is four plies from

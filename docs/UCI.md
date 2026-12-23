@@ -179,11 +179,10 @@ long first depth, before and after" in [TESTING.md](TESTING.md).
   tablebase win is a `cp` score of 30,743 to 30,871, never a `mate`.
   Where the tables chose the root's moves, `score` is still the search's
   own, so a position they know to be drawn can show an advantage.
-  `hashfull` is how full the transposition table is, in slots per
-  thousand, counted over its first thousand slots. Nothing in the table
-  ages yet, so the figure rises through a game and goes back to 0 at
-  `ucinewgame` or with a new `Hash` size; it is not the share of entries
-  that are of use to the current search. It is left out for a weakened
+  `hashfull` is how full the transposition table is with results of the
+  current search, in slots per thousand, counted over its first thousand
+  slots. It starts from 0 with every search: what earlier searches left is
+  still used but not counted, since it is the first to give way. It is left out for a weakened
   move, whose search uses no table. `score` is from the side to move's point of view; `mate n` counts
   the engine's own moves and is negative when the engine is being mated.
 - `bestmove <move>` at the end. A position with no legal move (checkmate or

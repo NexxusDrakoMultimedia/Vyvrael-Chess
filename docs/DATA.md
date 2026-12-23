@@ -118,11 +118,17 @@ file.
 
 The games are played with the hand-crafted evaluation, which the tool
 names itself: the network the engine has by default (the embedded
-`vyvrael-40`), or a later one, does not change the data, so a recorded
-run can be repeated. A test of the tool
-(`datagen_still_makes_the_recorded_data`) checks that the first game
-with the default settings, 52 positions with `fnv1a64`
-`2219f2e39482dd36`, is still the beginning of the recorded file.
+`vyvrael-40`), or a later one, does not change the data.
+
+**A recorded run is repeated with the search it was made with.** The
+versions up to 0.5.0 (tag `v0.5.0`) make the pilot run and the full run
+byte for byte: their first game, 52 positions with `fnv1a64`
+`2219f2e39482dd36`, is the beginning of the recorded file. Milestone 11
+changes the search and with it the games, so later versions make other
+data from the same command. The manifest beside each file names the
+engine that made it. A test of the tool
+(`datagen_makes_the_pinned_first_game`) pins the first game of today's
+search, so that a change of the data never goes unnoticed.
 
 ```sh
 cargo run --release -p vyvrael-data -- datagen --out data/FILE.txt --positions N [--threads N] [--seed N] [--nodes N] [--hash MB] [--resume]

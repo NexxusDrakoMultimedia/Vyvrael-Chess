@@ -912,9 +912,18 @@ check extensions. Each was added on its own and accepted by an SPRT.
     or a bound that already lies outside the window. The quiescence search does not ask, and the
     root asks only for its move, never for a result. After searching,
     the node stores what it found; the root stores its best move.
-  - It is a flat array of 16-byte slots indexed by the low bits of the
-    hash, each holding the whole hash. A newer result takes the slot
-    unless the slot holds the same position searched deeper.
+  - It is an array of buckets of four 16-byte slots (64 bytes, a cache
+    line), and the low bits of the hash choose the bucket. A slot holds the
+    whole hash and one 64-bit number with the move, score, depth, bound and
+    age, the form that several threads can share without `unsafe`
+    (milestone 13).
+  - A new result takes the slot its position already has, or an empty one,
+    or the one worth least: its depth less 8 for every search begun since
+    it was stored (`AGE_PENALTY`; a customary kind of rule, to be tuned at
+    the end of milestone 11). The same position searched deeper is not
+    displaced; it only counts as this search's from then on. Before
+    milestone 11 there was one slot for a hash and no age, so a shallow
+    result took the place of a deep one of another position.
   - Mate scores count plies from the root, so they are stored as
     distances from the position and turned back for whoever asks.
   - A stored result ignores how the position was reached. So it is not
@@ -1300,11 +1309,11 @@ and option is listed in [UCI.md](UCI.md).
   with it compares the integer arithmetic of two builds. `tests/bench.rs`
   pins the quick bench's count with it at 16 hidden units (158,568).
   - **The counts** since the first net was accepted (2026-12-05): the
-    bench counts 4,345,701 nodes with the embedded network and the
-    quick bench 16,317. With the hand-crafted evaluation they count
-    5,248,883 and 22,887, as they did before the net; `tests/bench.rs`
-    pins those too, so the search with `UseNNUE` off is still held to
-    its old node counts. The counts given under "Search" above are of
+    bench counted 4,345,701 nodes with the embedded network and the
+    quick bench 16,317; with the hand-crafted evaluation 5,248,883 and
+    22,887, as before the net. The table's buckets (milestone 11) made
+    the two larger ones 4,249,489 and 5,374,905. `tests/bench.rs` pins
+    all four. The counts given under "Search" above are of
     the hand-crafted search, as each was recorded.
   - **Speed** with the trained net, measured 2026-12-05 on the Windows
     workstation with the avx2 build of commit 6a0a6ae: about 3,332,438

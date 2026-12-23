@@ -15,6 +15,14 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   test that is not accepted, or on request between two tests, and goes on
   from there when it is started again.
 
+### Changed
+
+- **The transposition table** keeps four results where it kept one, and
+  results of earlier moves give way first. `hashfull` now counts the
+  results of the current search only.
+- **Training data** from `vyvrael-data datagen` differs from that of 0.5.0,
+  since the search has changed. 0.5.0 still makes the recorded data.
+
 ## [0.5.0] - 2026-12-23
 
 Endgame tablebases. With a folder of Syzygy tables the engine plays

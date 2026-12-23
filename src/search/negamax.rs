@@ -738,6 +738,9 @@ impl<'a> Search<'a> {
         self.iir_reductions = 0;
         self.extended = 0;
         self.mate_checks = (0, 0);
+        if let Some(table) = self.table.as_deref_mut() {
+            table.new_search();
+        }
     }
 
     /// What the current or most recent search has counted: cutoffs, how
@@ -3692,10 +3695,8 @@ mod tests {
     /// reduced (from depth 4), so score and move are the same too. The last
     /// three are searched deeper and positions are reduced on the way; the
     /// score is still the same, because a mate is checked by a search with
-    /// no reductions before deepening stops (from `DEEP_QUEEN_MATE` a
-    /// reduction hides the mate in 3 until a mate in 4 fits inside the
-    /// depth, known issue KI-16), though the move can be another mate as
-    /// short.
+    /// no reductions before deepening stops (known issue KI-16, see
+    /// `HIDDEN_QUEEN_MATE`), though the move can be another mate as short.
     #[test]
     fn internal_iterative_reduction_still_finds_the_mates() {
         for (text, depth) in [
@@ -3721,7 +3722,13 @@ mod tests {
         }
     }
 
-    /// Known issue KI-16: from `DEEP_QUEEN_MATE`, deepening with a table
+    /// A mate in 3 that a reduction hides until a mate in 4 fits inside the
+    /// depth, with the table as it is since milestone 11. It was found by
+    /// trying about 3,500 placements of these three pieces: with buckets the
+    /// search sees the mate from `DEEP_QUEEN_MATE` by itself.
+    const HIDDEN_QUEEN_MATE: &str = "8/8/7Q/8/8/8/1k1K4/8 w - - 0 1";
+
+    /// Known issue KI-16: from `HIDDEN_QUEEN_MATE`, deepening with a table
     /// and internal iterative reduction first finds a mate in 4 inside the
     /// depth, because a reduction hid the mate in 3. The check of the mate
     /// finds the mate in 3, and the search ends there.
@@ -3732,7 +3739,7 @@ mod tests {
         let mut searcher = Search::new(&HandCrafted)
             .with_limits(Limits::depth(20))
             .with_table(&mut table);
-        let outcome = searcher.iterate(&fen(DEEP_QUEEN_MATE), &mut |report| {
+        let outcome = searcher.iterate(&fen(HIDDEN_QUEEN_MATE), &mut |report| {
             reports.push(report.score);
         });
         assert_eq!(outcome.score, mate_in(5), "mate in 3");
@@ -3783,7 +3790,7 @@ mod tests {
             .with_limits(Limits::depth(20))
             .with_table(&mut table);
         let mut before_check = 0;
-        probe.iterate(&fen(DEEP_QUEEN_MATE), &mut |report| {
+        probe.iterate(&fen(HIDDEN_QUEEN_MATE), &mut |report| {
             // The iteration whose mate fits inside its depth: the check
             // follows it.
             if report.score == mate_in(7) && report.depth >= 7 && before_check == 0 {
@@ -3795,7 +3802,7 @@ mod tests {
         let mut searcher = Search::new(&HandCrafted)
             .with_limits(Limits::nodes(before_check + 10))
             .with_table(&mut table);
-        let outcome = searcher.iterate(&fen(DEEP_QUEEN_MATE), &mut |report| {
+        let outcome = searcher.iterate(&fen(HIDDEN_QUEEN_MATE), &mut |report| {
             seen.push(report.score);
         });
         assert!(searcher.was_stopped());

@@ -1615,13 +1615,14 @@ mod tests {
         assert!(!path.exists() && !std::path::Path::new("x").exists());
     }
 
-    /// The data the first net was trained on can still be made: with the
-    /// decided settings the first game is, byte for byte, the beginning
-    /// of the recorded run (`docs/DATA.md`, "Full run"). Datagen plays
-    /// with the hand-crafted evaluation by name, so the network that
-    /// comes with the engine, or a later one, does not change the data.
+    /// The first game with the decided settings, pinned, so that a change
+    /// of the data never goes unnoticed. A search change moves it; the data
+    /// the first net was trained on is made by 0.5.0 and older
+    /// (`docs/DATA.md`). Datagen plays with the hand-crafted evaluation by
+    /// name, so the network that comes with the engine, or a later one,
+    /// does not change the data.
     #[test]
-    fn datagen_still_makes_the_recorded_data() {
+    fn datagen_makes_the_pinned_first_game() {
         let path = std::env::temp_dir().join(format!(
             "vyvrael-data-{}-datagen-recorded.txt",
             std::process::id()
@@ -1650,7 +1651,7 @@ mod tests {
 ",
             "positions written: 52
 ",
-            "fnv1a64: 2219f2e39482dd36
+            "fnv1a64: 6f8cec9f5c3e0f32
 ",
         ] {
             assert!(out.contains(line), "{line}: {out}");

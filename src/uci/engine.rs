@@ -1949,9 +1949,8 @@ mod tests {
     }
 
     /// Every `info` line of a full-strength search says how full the table
-    /// is: more as the search goes on and in the next search of the game,
-    /// nothing again after `ucinewgame`. A weakened search has no table
-    /// and says nothing.
+    /// is with that search's results: more as it goes on, and from 0 again
+    /// in the next one. A weakened search has no table and says nothing.
     #[test]
     fn hashfull_follows_the_table() {
         let go = "go depth 6";
@@ -1963,10 +1962,11 @@ mod tests {
             .collect();
         // Six depths, six again, and one after the new game.
         assert_eq!(fills.len(), 13);
-        assert!(fills[..12].is_sorted(), "{fills:?}");
+        assert!(fills[..6].is_sorted(), "{fills:?}");
+        assert!(fills[6..12].is_sorted(), "{fills:?}");
         assert_eq!(fills[0], 0);
         assert!(fills[5] > 0 && fills[5] < 1000, "{fills:?}");
-        assert!(fills[6] >= fills[5]);
+        assert!(fills[6] < fills[5], "{fills:?}");
         assert_eq!(fills[12], 0);
         let weak = played(&["setoption name UCI_LimitStrength value true", "go depth 3"]);
         let info: Vec<&String> = weak
