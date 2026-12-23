@@ -2484,7 +2484,7 @@ the same day. How it works is in [`website/README.md`](../website/README.md).
 
 Chunk checklist (branch `tooling/website`):
 
-- [ ] The avatar and the brand guide
+- [x] The avatar and the brand guide
 - [ ] Reading the results, with tests of every failure
 - [ ] The pages, the crawlers' files and the headers, with tests
 - [ ] Wrangler's configuration and the deploy guide
@@ -2568,7 +2568,8 @@ Nexxus Drako Multimedia's own work, not third-party material:
 
 - **The NXD fractal background** (`NXDFractal.svg`): a 500 by 500 low-poly
   field of triangles running from dark red (`#7f0000`) through orange to gold
-  (`#f3c601`). It also gives the branding its palette.
+  (`#f3c601`). It is a texture; the palette is the design system's (decided
+  2026-12-23).
 - **Renders of Nexxus Drako**, the dragon VTuber who owns Nexxus Drako
   Multimedia (red hair, red wings). The avatar shows the engine's maker as
   well as the engine. Among them are a square render already set on the fractal
@@ -2580,14 +2581,15 @@ brand assets are not covered by the code's GPL-3.0-or-later. They live in
 their own directory, `branding/`, with a notice saying so, and the README's
 licence section makes clear that the GPL covers the code only.
 
-**Avatar (decided by the maintainer, 2026-11-20): the square render of Nexxus
-Drako already set on the fractal background.** It is the image for the bot
-profile and wherever else one picture stands for the engine.
+**Avatar (decided by the maintainer, 2026-12-23): Lilith, head and shoulders
+on maroon in a gold ring** (`branding/vyvrael-avatar.png`). It is the image
+for the bot profile and wherever else one picture stands for the engine. It
+replaces the square render of Nexxus Drako chosen on 2026-11-20.
 
-In the repository: the avatar (`branding/vyvrael-avatar.png`, the
-maintainer's 1920 by 1920 original) and the fractal background
-(`branding/nxd-fractal.svg`). The other renders are not, and are added only
-if a use for them is decided.
+The name's spelling, the one line, the short paragraph, the mark and the
+colours are written down in [`branding/README.md`](../branding/README.md).
+Still open from the list above: putting the new avatar and the links on the
+bot's profile, which only the maintainer does.
 
 Artwork and other brand assets follow the project's rules for third-party
 material: nothing is used without a clear licence, and its source and licence
