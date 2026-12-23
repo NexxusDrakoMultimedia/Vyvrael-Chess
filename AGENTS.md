@@ -25,7 +25,7 @@ Layout:
   `attacks/` (attack tables per piece type), `movegen/` (move generation,
   SAN reading and writing), `perft.rs` (perft node
   counting), `eval/` (static evaluation: hand-crafted, and the network, with the
-  net `vyvrael-40` embedded from `eval/nnue/`), `search/`, `uci/` (parsing, options,
+  net `vyvrael-40` embedded from `eval/nnue/`), `search/`, `syzygy/` (endgame tablebases), `uci/` (parsing, options,
   time, engine loop), `bench.rs` (a fixed search workload), `epd.rs` and `suite.rs` (EPD records, test suites) and `cli.rs` (the
   binary's other commands: `perft`, `eval`, `search`, `bench`, `suite`, `help`).
 - `tests/`: integration tests that use only the public API.
@@ -40,7 +40,8 @@ Layout:
   (`config.rs`) and the export of a trained network to the engine's net
   file (`export.rs`).
 - `scripts/`: the tool, opening-file and ladder-engine installer, the match and rating
-  scripts (`linux/`, `windows/`), the SPRT recorder, `local.env.example`, and their tests.
+  scripts (`linux/`, `windows/`), the SPRT recorder, `syzygy_results.py` (writes the
+  tablebase test list with python-chess), `local.env.example`, and their tests.
 - `branding/`: brand assets, all rights reserved, not under the GPL.
 - `docs/`: architecture, UCI, testing, roadmap, releasing, dependencies,
   data, NNUE, Lichess and the bot's build history. `docs/prompts/` holds the
@@ -118,6 +119,9 @@ Update this table in the same commit that adds or changes a command.
   change (milestone 15) may instead be accepted when the style report
   moves in the wanted direction and an SPRT with non-regression bounds
   shows no loss, as `docs/TESTING.md` will define before the first one.
+  An option that is off by default and leaves default play unchanged (an
+  unchanged bench node count) may instead be accepted by an SPRT with
+  non-regression bounds; no gain is then claimed.
 - Before adding a dependency, check its licence is GPL-3.0-or-later
   compatible and record it in `docs/DEPENDENCIES.md`. One dependency per
   commit. Prefer none in the engine crate.

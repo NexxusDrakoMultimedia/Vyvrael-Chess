@@ -21,3 +21,6 @@ pub use options::{
 pub use output::{bestmove_line, bestmove_ponder_line, info_line, score_text};
 pub use time::{MOVES_ASSUMED, limits_for, time_for_move};
 pub use wdl::{WDL_HALF, WDL_SPREAD, wdl};
+
+#[cfg(test)]
+mod tablebase_tests;

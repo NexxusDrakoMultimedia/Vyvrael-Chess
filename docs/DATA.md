@@ -364,6 +364,24 @@ vyvrael-data records data/selfplay-0x31031996.txt --out data/selfplay-0x31031996
 Its manifest names the paths as they were typed (`.\data\...`); the
 files are the ones above.
 
+### Syzygy endgame tablebases, 3 to 5 pieces
+
+| Field | Value |
+| --- | --- |
+| Kind | tablebase (Syzygy: win, draw or loss, and the distance to a zeroing move) |
+| Source URL | The generator, by the tables' author: <https://github.com/syzygy1/tb>. The files came from two mirrors: <http://tablebase.sesse.net/syzygy/3-4-5/> and <https://tablebase.lichess.ovh/tables/standard/> (`3-4-5-wdl/`, `3-4-5-dtz/`); 64 of the 70 files of 3 and 4 pieces from the test data of <https://github.com/niklasf/python-chess> (`data/syzygy/regular`) |
+| Licence | "All tablebase files generated using this generator may be freely redistributed. In fact, those files are free of copyright at least under US law [...] and under EU law": "Terms of use" in the generator's README |
+| Licence checked on | 2026-12-22 |
+| Date fetched | 2026-12-22, with the maintainer's yes, one file at a time from each mirror. Both mirrors' `robots.txt` ask automated clients to stay out of these folders; the maintainer decided to fetch them all the same |
+| File(s) and size | 290 files, 983,957,920 bytes: 145 `.rtbw` (396,105,616 bytes) and 145 `.rtbz` (587,852,304 bytes) |
+| Checksum | Every file has the SHA-256 that <https://tablebase.lichess.ovh/tables/standard/sha256> lists. SHA-256 of the list of the 290 (`<sha256>  <name>`, sorted by name, LF): `606cf99a8ecbe993f916ef5364c256bdedff26b558f1f605e951dc25c5eb2f55` |
+| Local path | `/tablebases/syzygy/` (git-ignored). Never committed |
+| Processing | None. `scripts/syzygy_results.py` reads them to write `src/syzygy/known_results.txt` |
+| Used for | The option `SyzygyPath`; the tests that `VYVRAEL_SYZYGY_PATH` switches on (see [TESTING.md](TESTING.md)); the SPRT of milestone 10. Ladder baselines and the calibration of `UCI_Elo` do without them |
+
+python-chess's copies of KPvK, KQvK and KRvK are other files than the
+published ones (they gave the same results in the tests); they were
+replaced by the published files.
 ## Entry template
 
 ### *Name*
@@ -423,7 +441,6 @@ and each licence will be verified on the official page before first use.
   page as above, whose CC0 statement covers its exports; to be confirmed
   for this file before first use), for the `tune` tool (step 13, after 0.3.0; its
   reader was moved there from milestone 8).
-- Syzygy tablebases, only if milestone 10 is approved.
 
 ### Test suites for `vyvrael suite` (not fetched; no licence found)
 

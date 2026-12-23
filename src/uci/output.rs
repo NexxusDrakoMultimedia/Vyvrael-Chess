@@ -24,7 +24,8 @@ pub fn score_text(score: Score) -> String {
 /// score, nodes, speed, how full the transposition table is, time in
 /// milliseconds, and the principal variation.
 ///
-/// `hashfull` is left out for a search without a table.
+/// `hashfull` is left out for a search without a table, and `tbhits` for
+/// one without endgame tablebases.
 ///
 /// `seldepth` is left out when it is 0: the root had no legal move, or the
 /// line is for a move that was not found by one search from the root (a
@@ -52,8 +53,12 @@ pub fn info_line(report: &Report, show_wdl: bool) -> String {
         Some(per_mille) => format!(" hashfull {per_mille}"),
         None => String::new(),
     };
+    let tbhits = match report.tbhits {
+        Some(hits) => format!(" tbhits {hits}"),
+        None => String::new(),
+    };
     let mut line = format!(
-        "info depth {}{seldepth} score {}{chances} nodes {} nps {per_second}{hashfull} time {}",
+        "info depth {}{seldepth} score {}{chances} nodes {} nps {per_second}{hashfull}{tbhits} time {}",
         report.depth,
         score_text(report.score),
         report.nodes,
@@ -119,6 +124,7 @@ mod tests {
             nodes,
             elapsed,
             hashfull: None,
+            tbhits: None,
             pv,
         }
     }
@@ -181,6 +187,7 @@ mod tests {
         ] {
             let with_table = Report {
                 hashfull: Some(hashfull),
+                tbhits: None,
                 ..plain.clone()
             };
             assert_eq!(

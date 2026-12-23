@@ -28,6 +28,14 @@ pub const MOVE_OVERHEAD_DEFAULT: u32 = 30;
 /// Largest `Move Overhead` that can be asked for, in milliseconds.
 pub const MOVE_OVERHEAD_MAX: u32 = 5_000;
 
+/// Default of `SyzygyProbeDepth`, in plies.
+pub const SYZYGY_PROBE_DEPTH_DEFAULT: u32 = 1;
+/// Largest `SyzygyProbeDepth` that can be asked for.
+pub const SYZYGY_PROBE_DEPTH_MAX: u32 = 100;
+/// Largest `SyzygyProbeLimit`, and its default: the most pieces a table
+/// may have here.
+pub const SYZYGY_PROBE_LIMIT_MAX: u32 = crate::syzygy::MAX_PIECES as u32;
+
 /// An option of type `button`: it has no value, and sending its name is
 /// pressing it. What a press does is the engine's business.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,6 +98,17 @@ pub struct Options {
     /// and puts the old value back if it cannot; setting the value it
     /// already has reads nothing.
     pub eval_file: String,
+    /// `SyzygyPath`: the folders with endgame tablebases, separated by `;`
+    /// on Windows and `:` elsewhere, or empty (the default) for none. The
+    /// engine opens them when the option is set and empties it if they
+    /// cannot be used.
+    pub syzygy_path: String,
+    /// `SyzygyProbeDepth`: the least depth left at which the search probes
+    /// positions with as many pieces as are used at all.
+    pub syzygy_probe_depth: u32,
+    /// `SyzygyProbeLimit`: the most pieces, kings included, for which
+    /// tables are used; 0 uses none.
+    pub syzygy_probe_limit: u32,
 }
 
 impl Default for Options {
@@ -107,6 +126,9 @@ impl Default for Options {
             ponder: false,
             use_nnue: true,
             eval_file: String::new(),
+            syzygy_path: String::new(),
+            syzygy_probe_depth: SYZYGY_PROBE_DEPTH_DEFAULT,
+            syzygy_probe_limit: SYZYGY_PROBE_LIMIT_MAX,
         }
     }
 }
@@ -129,6 +151,19 @@ impl Options {
             check("Ponder", false),
             check("UseNNUE", true),
             string("EvalFile", ""),
+            string("SyzygyPath", ""),
+            spin(
+                "SyzygyProbeDepth",
+                SYZYGY_PROBE_DEPTH_DEFAULT,
+                1,
+                SYZYGY_PROBE_DEPTH_MAX,
+            ),
+            spin(
+                "SyzygyProbeLimit",
+                SYZYGY_PROBE_LIMIT_MAX,
+                0,
+                SYZYGY_PROBE_LIMIT_MAX,
+            ),
             button("Clear Hash"),
         ]
     }
@@ -177,6 +212,15 @@ impl Options {
             "ponder" => self.ponder = parse_check("Ponder", value)?,
             "usennue" => self.use_nnue = parse_check("UseNNUE", value)?,
             "evalfile" => self.eval_file = parse_string("EvalFile", value)?,
+            "syzygypath" => self.syzygy_path = parse_string("SyzygyPath", value)?,
+            "syzygyprobedepth" => {
+                self.syzygy_probe_depth =
+                    parse_spin("SyzygyProbeDepth", value, 1, SYZYGY_PROBE_DEPTH_MAX)?;
+            }
+            "syzygyprobelimit" => {
+                self.syzygy_probe_limit =
+                    parse_spin("SyzygyProbeLimit", value, 0, SYZYGY_PROBE_LIMIT_MAX)?;
+            }
             "clear hash" => return Err("Clear Hash: a button has no value to set".to_string()),
             _ => return Err(format!("unknown option: {name}")),
         }
@@ -399,6 +443,39 @@ mod tests {
         assert_eq!(options.hash_mb, 65_536);
     }
 
+    /// The tablebase options: none are used by default, the limits are
+    /// kept, and a refused value changes nothing.
+    #[test]
+    fn syzygy_options() {
+        let declared = Options::declarations();
+        for line in [
+            "option name SyzygyPath type string default <empty>",
+            "option name SyzygyProbeDepth type spin default 1 min 1 max 100",
+            "option name SyzygyProbeLimit type spin default 5 min 0 max 5",
+        ] {
+            assert!(declared.iter().any(|known| known == line), "{line}");
+        }
+        let mut options = Options::default();
+        for (name, bad) in [
+            ("SyzygyProbeDepth", "0"),
+            ("SyzygyProbeDepth", "101"),
+            ("SyzygyProbeLimit", "6"),
+            ("SyzygyProbeLimit", "-1"),
+        ] {
+            assert!(options.set(name, Some(bad)).is_err(), "{name} {bad}");
+        }
+        assert!(options.set("SyzygyPath", None).is_err());
+        assert_eq!(options, Options::default());
+        assert_eq!(options.set("SyzygyProbeLimit", Some("0")), Ok(()));
+        assert_eq!(options.set("SyzygyProbeDepth", Some("100")), Ok(()));
+        assert_eq!(options.set("SyzygyPath", Some("a b;c")), Ok(()));
+        assert_eq!(options.syzygy_path, "a b;c");
+        assert_eq!(
+            (options.syzygy_probe_depth, options.syzygy_probe_limit),
+            (100, 0)
+        );
+    }
+
     #[test]
     fn threads() {
         assert_eq!(
@@ -540,6 +617,9 @@ mod tests {
                 "Ponder",
                 "UseNNUE",
                 "EvalFile",
+                "SyzygyPath",
+                "SyzygyProbeDepth",
+                "SyzygyProbeLimit",
                 "Clear Hash"
             ]
         );
@@ -551,7 +631,7 @@ mod tests {
     #[test]
     fn clear_hash_is_a_button() {
         assert_eq!(
-            Options::declarations()[12],
+            Options::declarations()[15],
             "option name Clear Hash type button"
         );
         let buttons: Vec<(String, String)> = declared()
@@ -633,7 +713,7 @@ mod tests {
             Options::declarations()[7],
             "option name UCI_ShowWDL type check default false"
         );
-        assert_eq!(Options::declarations().len(), 13);
+        assert_eq!(Options::declarations().len(), 16);
         let mut options = Options::default();
         assert!(!options.show_wdl);
         assert_eq!(options.set("UCI_ShowWDL", Some("true")), Ok(()));

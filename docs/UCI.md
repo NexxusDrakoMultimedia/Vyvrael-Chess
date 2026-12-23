@@ -29,6 +29,9 @@ option name SearchStats type check default false
 option name Ponder type check default false
 option name UseNNUE type check default true
 option name EvalFile type string default <empty>
+option name SyzygyPath type string default <empty>
+option name SyzygyProbeDepth type spin default 1 min 1 max 100
+option name SyzygyProbeLimit type spin default 5 min 0 max 5
 option name Clear Hash type button
 info string rng seed 2137594356 (system entropy)
 uciok
@@ -157,7 +160,7 @@ long first depth, before and after" in [TESTING.md](TESTING.md).
 
 ### Output
 
-- `info depth <d> seldepth <s> score <cp x \| mate n> nodes <n> nps <n> hashfull <n> time <ms> pv <moves>`
+- `info depth <d> seldepth <s> score <cp x \| mate n> nodes <n> nps <n> hashfull <n> [tbhits <n>] time <ms> pv <moves>`
   after every completed depth. `nodes` and `time` count from the start of the
   search. `seldepth` is the selective depth: how many plies from the root
   the deepest position of that iteration was, the captures played out
@@ -171,6 +174,11 @@ long first depth, before and after" in [TESTING.md](TESTING.md).
   A depth is reported twice when the check of a mate (see `go mate`)
   finds a shorter mate than the one its iteration reported: the second
   line, with the shorter mate, stands.
+  `tbhits` is there only while tablebases are open and used: how many
+  times they gave a result, those for the root's moves included. A
+  tablebase win is a `cp` score of 30,743 to 30,871, never a `mate`.
+  Where the tables chose the root's moves, `score` is still the search's
+  own, so a position they know to be drawn can show an advantage.
   `hashfull` is how full the transposition table is, in slots per
   thousand, counted over its first thousand slots. Nothing in the table
   ages yet, so the figure rises through a game and goes back to 0 at
@@ -227,7 +235,9 @@ search.
 | `UCI_ShowWDL` | check | `false` | implemented, **a model, not a measurement** | Standard UCI option. When `true`, every `info` line of a search gives `wdl <win> <draw> <loss>` after the score: chances per thousand for the side to move. See "Win, draw and loss" below. It changes nothing about the search. |
 | `SearchStats` | check | `false` | implemented, a diagnostic | When `true`, a full-strength search sends its statistics as `info string stats ...` lines just before `bestmove`: the nodes each depth took, the effective branching factor, how often the first move tried gave the cutoff, and how often the transposition table knew a position or settled it. They are explained under "Running a search by hand" in [TESTING.md](TESTING.md), where `vyvrael search --stats` prints the same lines. It changes nothing about the search, which counts these in any case; a weakened search (`UCI_LimitStrength`) sends none, and with `Variety` the checks of a varied move are not counted. Leave it off in matches: it only fills their logs. |
 | `Ponder` | check | `false` | implemented | Standard UCI option: whether the GUI may let the engine ponder. When `true`, a full-strength `bestmove` names the reply the engine expects, the second move of its line: `bestmove e2e4 ponder e7e5`, which the GUI may send back as the position of a `go ponder`. No reply is named with `UCI_LimitStrength`, while `Variety` applies (the first 12 full moves, whether or not the move played is the best one), for `0000` or when the line is one move long. `go ponder` works whatever the option says, and the option changes nothing about how time is used. The calibration of `UCI_Elo` holds with pondering off only. |
-| `SyzygyPath` | string | empty | optional (milestone 10) | Path to Syzygy tablebases, only if that milestone is approved. |
+| `SyzygyPath` | string | `<empty>` (no tables) | implemented, off by default | Folders with Syzygy endgame tablebases of 3 to 5 pieces (`.rtbw` and `.rtbz` files), separated by `;` on Windows and `:` elsewhere. They are opened when the option is set, and the engine answers `info string SyzygyPath: <N> WDL and <N> DTZ tables, up to <N> pieces`; files that are not sound tables are left out and named, and missing DTZ files are pointed out. A folder that cannot be read, or none with a usable WDL file, is refused with the reason: no tables are then used and the option is empty. With tables, the search takes the result of a position they cover, just after a capture or pawn move, from them, and at the root only the moves that hold the best result are searched, or, with `searchmoves`, those of them; a win counts only if the fifty-move rule leaves time for it, and once a position has been repeated only the fastest wins are kept. Without the DTZ files a move needs, moves are kept by result alone. Never used with `UCI_LimitStrength`, and `Variety` does not apply where the tables chose the moves. Setting the path it already holds does nothing. A change to this option or the two below empties the transposition table before the next search. |
+| `SyzygyProbeDepth` | spin | `1` (1 to 100) | implemented | The least depth left, in plies, at which the search asks the tables about positions with as many pieces as are used at all (the smaller of `SyzygyProbeLimit` and the largest table found). Smaller positions are asked about at any depth. A larger value saves reading from a slow disk. |
+| `SyzygyProbeLimit` | spin | `5` (0 to 5) | implemented | The most pieces, kings included, for which tables are used. `0` uses none. |
 
 Strength limiting uses randomness to weaken play, so it is governed by
 `Seed`: non-deterministic by default (`Seed` 0), reproducible with any other

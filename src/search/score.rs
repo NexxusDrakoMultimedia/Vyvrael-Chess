@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Nexxus Drako Multimedia
 
-//! Search scores: the range of values and how checkmate is encoded in it.
+//! Search scores: the range of values and how checkmate, and a result from
+//! the endgame tablebases, are encoded in it.
 
 use crate::eval::Score;
 
@@ -25,10 +26,22 @@ pub const DRAW: Score = 0;
 /// evaluations. Evaluations stay far below it.
 pub const MATE_BOUND: Score = MATE - MAX_PLY as Score;
 
+/// The score of a position the tablebases call won, at the root. Like a
+/// mate it is worth a point less for every ply it is away, and it is worth
+/// less than any mate: the tables know the result, not the way to mate.
+pub const TABLEBASE_WIN: Score = MATE_BOUND - 1;
+
+/// Scores at least this large (in absolute value) are decided: a
+/// tablebase result or, from [`MATE_BOUND`], a mate. No evaluation is, so
+/// nothing may be pruned on the word of one against such a score.
+pub const DECIDED_BOUND: Score = TABLEBASE_WIN - MAX_PLY as Score;
+
 // Checked when the crate is compiled: the ranges nest, and evaluations (a few
 // thousand centipawns at most) stay far below mate scores.
 const _: () = assert!(MATE < INFINITY);
 const _: () = assert!(MATE_BOUND > 20_000);
+// The network's evaluations are the largest.
+const _: () = assert!(DECIDED_BOUND > crate::eval::nnue::MAX_EVAL);
 
 /// The score of a position in which the side to move is checkmated, `ply`
 /// plies from the root.
@@ -48,6 +61,19 @@ pub const fn mate_in(ply: usize) -> Score {
 #[must_use]
 pub const fn is_mate_score(score: Score) -> bool {
     score.abs() >= MATE_BOUND
+}
+
+/// The score of a position the tablebases call won for the side to move,
+/// `ply` plies from the root. A lost one has its negative.
+#[must_use]
+pub const fn tablebase_win_in(ply: usize) -> Score {
+    TABLEBASE_WIN - ply as Score
+}
+
+/// Whether `score` is that of a mate or of a tablebase win or loss.
+#[must_use]
+pub const fn is_decided_score(score: Score) -> bool {
+    score.abs() >= DECIDED_BOUND
 }
 
 /// For a mate score, the number of **moves** (not plies) until mate, as UCI
@@ -111,6 +137,22 @@ mod tests {
             assert!(!is_mate_score(score), "{score}");
             assert_eq!(moves_to_mate(score), None, "{score}");
         }
+    }
+
+    /// Every tablebase score lies above every evaluation and below every
+    /// mate, a nearer win is worth more, and none reads as a mate.
+    #[test]
+    fn tablebase_scores_lie_between_evaluations_and_mates() {
+        for ply in 0..=MAX_PLY {
+            let win = tablebase_win_in(ply);
+            assert!(win > crate::eval::nnue::MAX_EVAL && win < mate_in(MAX_PLY));
+            assert!(win > tablebase_win_in(ply + 1));
+            assert!(is_decided_score(win) && is_decided_score(-win));
+            assert!(!is_mate_score(win) && !is_mate_score(-win));
+            assert_eq!(moves_to_mate(win), None);
+        }
+        assert!(is_decided_score(mate_in(3)) && is_decided_score(mated_in(4)));
+        assert!(!is_decided_score(crate::eval::nnue::MAX_EVAL));
     }
 
     #[test]

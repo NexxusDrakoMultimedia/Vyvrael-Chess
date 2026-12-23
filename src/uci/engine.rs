@@ -26,12 +26,13 @@ use crate::attacks::rook_attacks;
 use crate::board::{Bitboard, Color, Move, Position, Square};
 use crate::eval::nnue::{Network, Nnue, embedded};
 use crate::eval::{self, Evaluator, HandCrafted};
-use crate::movegen::find_legal_move;
+use crate::movegen::{find_legal_move, legal_moves};
 use crate::rng::{Rng, entropy_seed, stream};
 use crate::search::{
-    DeadlineCell, Limits, Outcome, Report, Search, TranspositionTable, Weakening, split_deadline,
-    split_limits, stats_lines, varied_move, variety_applies, weakened_move,
+    DeadlineCell, Limits, Outcome, Report, Search, Tablebases, TranspositionTable, Weakening,
+    split_deadline, split_limits, stats_lines, varied_move, variety_applies, weakened_move,
 };
+use crate::syzygy::{Ranked, Tables};
 use crate::{ENGINE_AUTHOR, ENGINE_NAME, ENGINE_VERSION};
 
 /// Where protocol output goes, shared by the command thread and the search
@@ -116,8 +117,9 @@ pub struct Engine {
     /// The size the table was made with, in MiB: the option `Hash` as it
     /// was when a search last started.
     table_mb: u32,
-    /// Whether `Clear Hash` was pressed since the last search started: the
-    /// table is emptied before the next one.
+    /// Whether `Clear Hash` was pressed, or a tablebase option changed,
+    /// since the last search started: the table is emptied before the next
+    /// one.
     clear_table: bool,
     /// The seed of strength-affecting randomness: the option `Seed`, or
     /// one from system entropy while `Seed` is 0.
@@ -132,6 +134,8 @@ pub struct Engine {
     /// share of the network in use when it starts, with `UseNNUE` on, so
     /// a running search keeps the network it started with.
     network: Option<Arc<Nnue>>,
+    /// The endgame tablebases `SyzygyPath` opened, if any.
+    tables: Option<Arc<Tables>>,
 }
 
 impl Engine {
@@ -164,6 +168,7 @@ impl Engine {
             seed,
             rng: Rng::stream(seed, stream::STRENGTH),
             network: None,
+            tables: None,
         }
     }
 
@@ -236,6 +241,67 @@ impl Engine {
         }
     }
 
+    /// Acts on the tablebase options after an option was set, given their
+    /// values `before` it.
+    ///
+    /// A new `SyzygyPath` is opened at once and what was found is said. If
+    /// nothing usable is there, the reason is said, the option is emptied
+    /// and no tables are used. A change to any of the three empties the
+    /// transposition table before the next search, since its scores may
+    /// come from other tables.
+    fn choose_tablebases(&mut self, before: &(String, u32, u32)) {
+        if self.syzygy_options() == *before {
+            return;
+        }
+        self.clear_table = true;
+        let path = self.options.syzygy_path.clone();
+        if path == before.0 {
+            return;
+        }
+        self.tables = None;
+        if path.is_empty() {
+            return;
+        }
+        match Tables::open(&path) {
+            Ok(tables) => {
+                self.say(&format!(
+                    "info string SyzygyPath: {} WDL and {} DTZ tables, up to {} pieces",
+                    tables.wdl_count(),
+                    tables.dtz_count(),
+                    tables.largest()
+                ));
+                if !tables.bad().is_empty() {
+                    self.say(&format!(
+                        "info string SyzygyPath: left out, not sound tables: {}",
+                        tables.bad().join(", ")
+                    ));
+                }
+                if tables.dtz_count() < tables.wdl_count() {
+                    self.say(
+                        "info string SyzygyPath: DTZ tables are missing; where one is \
+                         needed, a won ending is not lost but may not make progress",
+                    );
+                }
+                self.tables = Some(Arc::new(tables));
+            }
+            Err(problem) => {
+                self.say(&format!(
+                    "info string SyzygyPath: {problem}; no tablebases are used"
+                ));
+                self.options.syzygy_path = String::new();
+            }
+        }
+    }
+
+    /// The values of the three tablebase options.
+    fn syzygy_options(&self) -> (String, u32, u32) {
+        (
+            self.options.syzygy_path.clone(),
+            self.options.syzygy_probe_depth,
+            self.options.syzygy_probe_limit,
+        )
+    }
+
     /// The network in use: the one `EvalFile` loaded, or the one that
     /// comes with the engine.
     fn network_in_use(&self) -> Arc<Nnue> {
@@ -302,12 +368,14 @@ impl Engine {
                 // the next one starts.
                 let previous = self.options.seed;
                 let before = self.options.eval_file.clone();
+                let tablebases = self.syzygy_options();
                 match Options::button(&name) {
                     Some(Button::ClearHash) => self.clear_table = true,
                     None => match self.options.set(&name, value.as_deref()) {
                         Ok(()) => {
                             self.reseed(previous);
                             self.choose_evaluation(before);
+                            self.choose_tablebases(&tablebases);
                         }
                         Err(problem) => self.say(&format!("info string {problem}")),
                     },
@@ -518,6 +586,33 @@ impl Engine {
         moves
     }
 
+    /// What the tablebases say about the moves the next search may play:
+    /// `wanted`, or every legal move if that is empty. `None` without
+    /// tables, with more pieces than `SyzygyProbeLimit`, when the tables do
+    /// not cover every move, and at limited strength, which must not play
+    /// perfect endings.
+    pub(super) fn rank_root(&self, wanted: &[Move]) -> Option<Ranked> {
+        let tables = self.tables.as_deref()?;
+        let pos = &self.position;
+        if self.options.limit_strength || pos.occupied().count() > self.options.syzygy_probe_limit {
+            return None;
+        }
+        // The positions since the last capture or pawn move, this one
+        // included: only they can come again.
+        let reversible = usize::from(pos.halfmove_clock()).min(self.history.len());
+        let mut keys = self.history[self.history.len() - reversible..].to_vec();
+        keys.push(pos.hash());
+        keys.sort_unstable();
+        let repeated = keys.windows(2).any(|pair| pair[0] == pair[1]);
+        let all = legal_moves(pos);
+        let moves = if wanted.is_empty() {
+            all.as_slice()
+        } else {
+            wanted
+        };
+        tables.rank_moves(pos, moves, repeated)
+    }
+
     /// `go`: starts a search of the current position on its own thread. A
     /// search still running is ended first.
     fn go(&mut self, params: &GoParams) {
@@ -546,7 +641,25 @@ impl Engine {
         // it, which may be never: at the end of the input it is stopped
         // like an infinite one.
         let endless = limits.depth.is_none() && limits.nodes.is_none() && limits.deadline.is_none();
-        let root_moves = self.root_moves(&params.searchmoves);
+        let mut root_moves = self.root_moves(&params.searchmoves);
+        // Where the tablebases know every move, only the best are searched.
+        let ranked = self.rank_root(&root_moves);
+        let by_tables = ranked.is_some();
+        let root_hits = match &ranked {
+            Some(_) if root_moves.is_empty() => legal_moves(&self.position).as_slice().len(),
+            Some(_) => root_moves.len(),
+            None => 0,
+        };
+        let probe_depth = self.options.syzygy_probe_depth;
+        let probe_limit = self.options.syzygy_probe_limit as usize;
+        if let Some(ranked) = ranked {
+            // An unrestricted search stays one when nothing is left out.
+            let all = legal_moves(&self.position);
+            if !root_moves.is_empty() || ranked.best.len() < all.as_slice().len() {
+                root_moves = ranked.best;
+            }
+        }
+        let tables = self.tables.clone();
         // A ponder search reads its deadlines from two cells, which
         // `ponderhit` sets; any other search has none.
         let cells = params
@@ -579,8 +692,10 @@ impl Engine {
         let show_wdl = self.options.show_wdl;
         let search_stats = self.options.search_stats;
         // Not with `searchmoves`: a varied move is chosen among all moves.
+        // Nor where the tablebases chose the moves.
         let varying = !self.options.limit_strength
             && root_moves.is_empty()
+            && !by_tables
             && variety_applies(&self.position, variety);
         // With `Ponder` on, a full-strength answer names the reply its
         // line expects; a weakened one names none, nor one while `Variety`
@@ -607,6 +722,14 @@ impl Engine {
                         .with_root_moves(&root_moves)
                         .with_stop_flag(&stop)
                         .with_table(&mut table);
+                    if let Some(tables) = tables.as_deref().filter(|_| probe_limit > 0) {
+                        search = search.with_tablebases(Tablebases {
+                            tables,
+                            pieces: tables.largest().min(probe_limit),
+                            min_depth: probe_depth,
+                            root_hits: root_hits as u64,
+                        });
+                    }
                     if let Some(cell) = search_cell.as_deref() {
                         search = search.with_deadline_cell(cell);
                     }
@@ -667,6 +790,7 @@ impl Engine {
                                                 // The checks of a varied
                                                 // move use no table.
                                                 hashfull: reached_hashfull,
+                                                tbhits: search.tbhits(),
                                                 pv: vec![varied.best_move],
                                             },
                                             show_wdl,
@@ -708,6 +832,7 @@ impl Engine {
                                 elapsed: started.elapsed(),
                                 // A weakened search uses no table.
                                 hashfull: None,
+                                tbhits: None,
                                 pv: weak.outcome.pv.clone(),
                             },
                             show_wdl,
@@ -716,6 +841,16 @@ impl Engine {
                     weak.outcome
                 }
             };
+            if let Some(tables) = &tables {
+                for name in tables.take_failures() {
+                    send(
+                        &out,
+                        &format!(
+                            "info string SyzygyPath: {name} is broken; it is not used any more"
+                        ),
+                    );
+                }
+            }
             // The protocol forbids answering an infinite search before
             // `stop`, or a ponder search before `ponderhit` or `stop`, even
             // when there is nothing left to search. `ponderhit` may lower

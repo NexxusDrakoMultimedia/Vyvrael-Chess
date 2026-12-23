@@ -26,7 +26,7 @@ them.
 | - | After 0.2.0: the second half of KI-12 and the rest of KI-10 | `task/ki12-ki10` | done, merged into `main`: KI-10 fixed; the overhead change measured and dropped, KI-12 kept as an accepted limit |
 | 8 | Open data tooling | `milestone/8-data` | done, merged into `main` on 2026-12-01 (see "Milestone 8: open data tooling"; KI-2 fixed). The October 2026 game file was downloaded and the Lichess bot's book built from it on 2026-12-01 (see DATA.md, "Artefacts in use", and "Opening book for the Lichess bot (step 11)"); the puzzle suite still waits for the maintainer |
 | 9 | Neural evaluation (NNUE) | `milestone/9-nnue` | done, merged into `main` on 2026-12-05 (see "Milestone 9: neural evaluation (NNUE)"): the first net, `vyvrael-40`, accepted by SPRT against 0.3.0 on 2026-12-05 (H1, 69 - 1 - 4 in 74 games) and embedded, `UseNNUE` on by default; 0.4.0, released on 2026-12-05, is the first release with it |
-| 10 | Endgame tablebases (optional, needs approval) | `milestone/10-tablebases` | approved and planned 2026-12-10, then on hold (the maintainer); see "Milestone 10: endgame tablebases (Syzygy)" for its open choices |
+| 10 | Endgame tablebases (optional, needs approval) | `milestone/10-tablebases` | done, merged into `main` on 2026-12-23: 3 to 5 pieces, off by default; SPRT [-5, 0] with the tables on against off: H1, +3.0 +/- 6.0 Elo in 7,315 games, no gain claimed; the speed on the Linux machine is still to be measured; see "Milestone 10: endgame tablebases (Syzygy)" |
 | 11 | Search, second pass | `milestone/11-search-second-pass` | not started; accepted by the maintainer on 2026-12-04 with milestones 12 to 16 (see "Milestones 11 to 16") |
 | 12 | Time management | `milestone/12-time-management` | not started |
 | 13 | Parallel search | `milestone/13-parallel-search` | not started |
@@ -104,13 +104,13 @@ What follows 0.2.0 was confirmed by the maintainer on 2026-11-29:
     - **Milestone 9:** NNUE. Chosen: begun on 2026-12-04 and merged on 2026-12-05 (see
       "Milestone 9: neural evaluation (NNUE)"). The `tune` tool and
       Chess960 keep their places as the maintainer's choices.
-14. **Milestone 10:** tablebases, optional; the maintainer is asked first.
+14. **Milestone 10:** tablebases, optional; approved by the maintainer on
+    2026-12-10, resumed on 2026-12-22 and merged on 2026-12-23.
 15. **Milestones 11 to 16**, in numerical order: search second pass,
     time management, parallel search, NNUE second generation, style,
     the road to 1.0.0. Proposed by the agent and accepted by the
     maintainer on 2026-12-04, who left the order to the agent; see
-    "Milestones 11 to 16". Milestone 10 stays optional and asked about
-    first, so milestone 11 does not wait for it.
+    "Milestones 11 to 16".
 
 An in-engine book reader is not scheduled: only if the maintainer asks.
 KI-14 is part of milestone 16; KI-11, KI-13 and KI-15 on a small tooling branch if the maintainer
@@ -224,7 +224,7 @@ row is gone. KI-17 came with the `EvalFile` option (milestone 9).
 | KI-13 | **A failed rating leaves Ordo's empty output files behind.** When Ordo fails (for example on games that are not connected), `rate.ps1` and `rate.sh` stop with Ordo's status, but the text and CSV files Ordo had already created stay in place, empty. | A stray pair of empty `-ratings.txt` and `.csv` files next to the PGNs after a failed rating; the next run with the same `-Out` overwrites them. Seen in the smoke test (TESTING.md). | Not scheduled: the maintainer decides. A fix would remove the two files when Ordo fails, if the script created them. |
 | KI-14 | **Nothing can be played between `UCI_Elo` 2030 and full strength.** The weakened search scores every legal move separately to the same depth, which costs far more than the ordinary search: at 10+0.1 a move gets about 0.26 s, six plies took 0.22 to 0.29 s and seven 0.62 to 0.65 s with the hand-crafted evaluation, and the network makes each node slower. So the calibration stops at six plies with 5 centipawns of misjudgement, measured at 2030 on Ladder Baseline 4's scale for 0.4.0 with the network (2020 on Baseline 3's), and full strength is about 2,590 on both ("Calibration of `UCI_Elo` against Ladder Baseline 4 (2026-12-08)" in TESTING.md). | A hole of about 560 points for 0.4.0 (about 570 on Baseline 3's scale, about 530 for 0.3.0, about 410 for 0.2.0), in which no strength can be chosen (about 700 before the range was extended from 1380). The six-ply settings also depend on the time for a move: measured at 10+0.1, where with the network they fell back to five or four plies on about one move in five, they play stronger than their number at slower time controls and weaker at faster ones. | Milestone 16 (the road to 1.0.0): another mechanism for the upper levels (the ordinary search with a depth cap), measured and calibrated like the others. |
 | KI-15 | **The installer cannot fetch 0.1.0-alpha.1.** `install_tools.py --vyvrael <version>` looks for release files named as they have been since 0.1.0-alpha.2. The files of 0.1.0-alpha.1 follow an older pattern (`vyvrael-0.1.0-alpha.1-windows-x86_64.exe` and the like), which it does not know. | Tools only: that one release cannot be put in place by the installer, for lichess-bot or beside the ladder's engines. Its files can still be downloaded from the release page by hand. No other release is affected. | Not scheduled; after 0.2.0 at the earliest. A fix would teach the installer the older names for that one version. |
-| KI-17 | **A path with a run of spaces or tabs cannot be given to `EvalFile`.** The command reader splits a line at white space and joins a value's words with single spaces, so `my  nets/a.nnue` (two spaces) arrives as `my nets/a.nnue`; so does a path with a tab. Single spaces are kept. | The file is not found and the option is refused with the path as it was read, so the cause is visible. No other option takes free text. | No fix planned unless someone needs it: keep the raw text of a string option's value. Rename the folder or use a path without such a run. |
+| KI-17 | **A path with a run of spaces or tabs cannot be given to `EvalFile` or `SyzygyPath`.** The command reader splits a line at white space and joins a value's words with single spaces, so `my  nets/a.nnue` (two spaces) arrives as `my nets/a.nnue`; so does a path with a tab. Single spaces are kept. | The file or folder is not found and the option is refused with the path as it was read, so the cause is visible. No other option takes free text. | No fix planned unless someone needs it: keep the raw text of a string option's value. Rename the folder or use a path without such a run. |
 
 ## Milestone 2: move generation
 
@@ -2045,62 +2045,253 @@ later"), and tablebases.
 
 ## Milestone 10: endgame tablebases (Syzygy)
 
-Approved by the maintainer on 2026-12-10 and planned the same day, then
-**put on hold** by the maintainer (2026-12-10) until she resumes it.
-Nothing is built yet. The open choices below are hers; each has the
-agent's recommendation, and none is decided until she says so.
+Approved by the maintainer on 2026-12-10, planned and put on hold the same
+day, **resumed on 2026-12-22**, when the choices below were made, and
+**done on 2026-12-23**.
+The maintainer said go on 2026-12-22, and approved the download of the 3
+to 5 piece files. Any other download needs its own yes.
 
-**Scope:** the engine reads Syzygy WDL and DTZ files through the UCI
-option `SyzygyPath` (already listed as planned in UCI.md): at the root it
-plays a move that keeps the tablebase result, and in the search it
-returns a WDL score once few enough pieces are left. Off by default
-(`SyzygyPath` empty); with it empty, play and the bench count are
-unchanged.
+**Scope:** the engine reads Syzygy WDL and DTZ files of 3 to 5 pieces
+through `SyzygyPath`. At the root it keeps to moves that hold the
+tablebase result; in the search it takes a result from the tables once few
+enough pieces are left. Off by default (`SyzygyPath` empty), and then play
+and the bench counts (4,345,701 with the network, 5,248,883 with
+`--hand-crafted`) are unchanged.
 
-**Facts checked on 2026-12-10** (to be confirmed on the official pages
-before any download or dependency, as AGENTS.md requires):
+**Facts checked on 2026-12-22** (these replace the ones of 2026-12-10):
 
-- `shakmaty-syzygy` (Rust) is GPL-3.0-or-later and probes through its
-  own board crate, `shakmaty`.
-- Fathom (C, the `jdart1` fork) is MIT; its probing code comes from
-  Ronald de Man's, released for use without restriction.
-- Sizes: the 3- to 5-piece set is about 939 MiB (WDL 378, DTZ 562); the
-  6-piece set about 150 GB; the 7-piece set over 16 TiB.
+| Fact | Source |
+| --- | --- |
+| The tables may be freely redistributed; their generator's author also holds them free of copyright under US and EU law | "Terms of use" in the README of <https://github.com/syzygy1/tb> |
+| 3 to 5 pieces: 145 WDL files, 379 MiB, and 145 DTZ files, 561 MiB | Listing of <http://tablebase.sesse.net/syzygy/>, added up from rounded sizes; the generator's README gives 378 and 561 MB |
+| 6 pieces: 365 WDL files, 72.9 GB, and 365 DTZ files, 87.2 GB; about 160 GB (149 GiB) together | The same listing; the 68.2 and 81.9 GB of the README fit GiB better than GB |
+| Fathom is MIT; `probetool`, by the tables' author, may be used without restriction | `LICENSE` of <https://github.com/jdart1/Fathom>; README of <https://github.com/syzygy1/probetool> |
+| `shakmaty-syzygy` 0.28.1 is GPL-3.0-or-later, with seven required direct dependencies (`shakmaty` among them) and `libc` on Linux | crates.io and <https://github.com/niklasf/shakmaty> |
+| What tables were worth to Stockfish at 10+0.1: 5 pieces about 9 Elo over none (a development version of 10), 6 pieces 2.7 +/- 1.4 (version 15) and -1.26 +/- 1.46 from an SSD (17.1) | "Elo gain using syzygy" in Stockfish's wiki, "Useful data" |
 
-**Open choices (the maintainer decides before the checklist starts):**
+The last row is another engine's measurement. It says what size of effect
+to plan a test for, not what Vyvræl will gain.
 
-1. **How to probe.** (a) Our own Rust port of the probing code, after
-   Fathom and the original: no dependency, no `unsafe` (files read with
-   the standard library's positioned reads), the most work. (b)
-   `shakmaty-syzygy`: least work, but two dependencies in the engine
-   crate and a board conversion at every probe. (c) Fathom through FFI:
-   a C compiler in every build and `unsafe` at the boundary.
-   *Recommended: (a)*, since the engine crate has no dependency today.
-2. **Which tables.** *Recommended: 3 to 5 pieces* on both machines
-   (under 1 GiB); 6 pieces only if the Linux machine has the disk and a
-   measured gain justifies it.
-3. **Where it is used.** The Lichess bot, matches (a gauntlet with and
-   without, as the SPRT), and datagen adjudication for milestone 14.
-   *Recommended:* all three, the ladder's own runs staying without
-   tablebases as now.
+### Decisions (the maintainer, 2026-12-22)
 
-**Chunk checklist** (for choice 1 (a); rewritten if another is chosen):
+1. **How to probe:** our own Rust port, after Fathom and `probetool`, with
+   Fathom's MIT notice kept. No dependency and no `unsafe`.
+2. **Which tables:** 3 to 5 pieces, WDL and DTZ. Before 6 pieces are
+   considered: a measured result with 5, the cost of a probe measured on
+   both machines, and room for about 160 GB.
+3. **Where:** the Lichess bot (the maintainer sets its `SyzygyPath`), the
+   match of tablebases on against off, and later the adjudication of
+   datagen games (milestone 14). Ladder runs and the calibration of
+   `UCI_Elo` stay without tablebases.
+4. **Options:** `SyzygyPath`, `SyzygyProbeDepth` and `SyzygyProbeLimit`.
+   No `Syzygy50MoveRule`: the fifty-move rule always counts.
+5. **Acceptance:** an SPRT for no loss, [-5, 0]. It needs an exception in
+   AGENTS.md, the first chunk below.
+6. **Independent check:** a retrograde solver for the 3-piece endings in
+   test code, and a list of positions with results from python-chess.
 
-- [ ] Record the tables' source, licence and date in `docs/DATA.md`,
-      confirmed on the official page; never commit them.
-- [ ] `SyzygyPath` option (empty by default), with tests; UCI.md.
-- [ ] Reading the files: headers, piece sets, the sizes found, with
-      tests against small tables (KQvK, KRvK) fetched by the test only
-      if present, skipped with a message otherwise.
-- [ ] WDL probe, checked against known results for a list of positions.
-- [ ] DTZ probe and the root move filter (keep the result, prefer the
-      shortest win under the fifty-move rule).
-- [ ] Probe in the search at a piece count and depth limit; `tbhits` in
-      `info` lines.
-- [ ] Bench unchanged with `SyzygyPath` empty; SPRT with tablebases on
-      against off, recorded in `sprt-history.md`.
-- [ ] Docs: ARCHITECTURE.md, TESTING.md, LICHESS.md (the bot's
-      `SyzygyPath`), CHANGELOG; review, merge.
+### Design
+
+**Options.**
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `SyzygyPath` | string | `<empty>` | Folders with the files, separated by `;` on Windows and `:` elsewhere, as other engines do |
+| `SyzygyProbeDepth` | spin, 1 to 100 | 1 | The least remaining depth at which the search probes positions of the largest piece count in use; smaller ones are probed at any depth |
+| `SyzygyProbeLimit` | spin, 0 to 5 | 5 | The most pieces, kings included, for which tables are used, at the root and in the search; 0 uses none |
+
+- A change to any of them empties the transposition table before the next
+  search, because its scores may come from other tables.
+- With `UCI_LimitStrength` on, no table is probed anywhere: a weakened
+  engine must not play perfect endings.
+- `Variety` does not vary a move when the root was decided by the tables,
+  and never offers a move with a tablebase score, as with mates.
+- KI-17 (a run of spaces in a path arrives as one) applies to
+  `SyzygyPath` too. Its row in "Known issues" is widened in the commit
+  that adds the option.
+
+**When a position may be probed.** Never with castling rights, which the
+tables do not know, nor with more pieces than `SyzygyProbeLimit` or the
+largest table found. In the search also only:
+
+- away from the root, after the draw checks and the transposition table;
+- with a halfmove clock of 0, because WDL assumes a fresh count;
+- outside the quiescence search and the check of a mate (KI-16's
+  `check_mate`), which must find a real mate.
+
+**What a probe must do beyond the lookup.** The tables ignore en passant,
+and may hold any convenient value where a capture is best. So a WDL probe
+tries the captures itself, en passant included, and takes the best of them
+and the stored value. DTZ files hold one side to move only: for the other
+side the probe looks one move ahead. DTZ may be one ply off where the file
+rounds, so the root never relies on the last ply of the fifty moves.
+
+**Cursed wins and blessed losses** (a win or loss the fifty-move rule
+turns into a draw) score as draws in the search. At the root a cursed win
+ranks above a plain draw and a blessed loss below one, since an opponent
+may still go wrong.
+
+**Scores.** Evaluations end at 30,000 (`MAX_EVAL`) and mates begin at
+30,872 (`MATE_BOUND`). A tablebase win is 30,871 less the distance from
+the root, so at least 30,743, and a loss is its negative. Compile-time
+checks keep the three ranges apart.
+
+- `info score` gives it as `cp`, never as `mate`: the tables know the
+  result, not the distance to mate. A mate the search finds outranks it.
+- In the transposition table it is counted from the position, as mates
+  are. A win is stored as a lower bound (a mate may be better), a loss as
+  an upper bound, a draw as exact.
+- The prunings that stand aside for mate scores (null move, reverse
+  futility, the aspiration window) stand aside for these too. No such
+  score exists without tables, so the bench cannot move.
+- **To watch:** delta pruning may report up to 30,871 for a capture it
+  leaves out, when the evaluation is itself near 30,000, and a test pins
+  that figure. It is only an upper bound there. If the work shows that it
+  must stop below the tablebase scores, the changed assertion goes to the
+  maintainer first.
+- **A limit shared by engines of this kind:** the table's key leaves out
+  the halfmove clock, so a win stored at clock 0 can be read later at a
+  higher clock, where it may be only a draw. `FIFTY_MOVE_GUARD` bounds
+  this, and the root filter, which knows the real clock, protects the
+  move played.
+
+**The root.** Every legal move (or every one in `searchmoves`) is ranked,
+and only the best rank is searched:
+
+- **With DTZ:** a win counts as safe when its DTZ and the clock together
+  stay within 99 plies. If no position has been repeated since the last
+  capture or pawn move, all safe wins rank equal and the search chooses
+  among them. Otherwise only the wins with the smallest DTZ stay, so that
+  progress is made. In a lost position the longest resistance is kept, and beside it
+  every capture or pawn move that loses too: it has no distance to
+  compare, and it may win a piece.
+- **With WDL files only:** moves are ranked by WDL. The result is not
+  thrown away by a single move, but nothing guarantees progress, and with
+  a clock above 0 a win may already be cursed. The engine says so with
+  `info string` when the path is set.
+- **If any table needed is missing or fails,** no move is filtered. A
+  ranking of some moves only could drop the best one.
+
+**Loading and bad files.** Setting the path opens the files, checks their
+names, sizes, first bytes and headers, and answers with one `info string`:
+how many WDL and DTZ files, up to how many pieces. A folder that does not
+exist, or holds no usable file, is refused with the reason, and the search
+goes on as without tables. A bad file is left out and named.
+
+- The release build aborts on a panic, so nothing may panic on what a
+  file holds: every offset, length and symbol is checked, and a probe that
+  fails gives no result. The table is then switched off with one
+  `info string`, and the position is searched normally.
+- **What this cannot catch:** a file with a sound structure and altered
+  data gives a wrong result. Finding that means reading all 940 MiB, too
+  slow at start-up, so the files' checksums are compared when they are
+  fetched (DATA.md).
+
+**Reading and memory.** Files are read at given positions with the
+standard library (`read_exact_at` on Unix, `seek_read` on Windows), not
+mapped into memory: the standard library has no mapping, and one would
+need a dependency and `unsafe`. The engine keeps only headers and decoding
+tables; their size is measured and recorded. File data stays in the
+system's cache, which gives it back under pressure: at most 379 MiB of WDL
+data, which the 7 GB machine has room for. If a probe proves too slow,
+reading the WDL files into memory is the next step, still without
+`unsafe`.
+
+**Threads, `Hash`, `ucinewgame`.** The tables are read-only once loaded
+and shared by reference, and a positioned read needs no lock, so milestone
+13 can use them from several threads. They take nothing from `Hash`.
+`ucinewgame` and `Clear Hash` leave them open.
+
+**Reporting.** `tbhits` appears in `info` lines only while tables are
+loaded, so output without them is unchanged. It counts the probes that
+gave a result, the root's included.
+
+**Datagen later (not in this milestone).** The prober is a public module
+of the engine library that takes a `Position` and knows nothing of the
+search. In milestone 14 `vyvrael-data` can open the same folder and end a
+game once a position has few enough pieces, no castling rights and a clock
+of 0. The tables would then belong in the run's manifest.
+
+**Randomness:** none is added, except seeded test cases, which go into the
+table in ARCHITECTURE.md.
+
+### Testing
+
+- **Without any file (CI):** the numbering of positions (every index in
+  range, no two different positions sharing one); headers and decoding on
+  small fixtures made for the project by an encoder in test code;
+  truncated and corrupted fixtures from seeded changes, none of which may
+  panic; score ranges and the transposition table; the root's ranking with
+  made-up results; the options; both bench pins.
+- **The solver:** works out win, draw or loss and DTZ for all five
+  3-piece endings by retrograde analysis, using only the engine's move
+  generator. At most 524,288 placements an ending (64 x 64 x 64 x 2), so
+  it is meant to take seconds. In CI it is checked against published
+  facts: the longest wins of KQvK (10 moves) and KRvK (16), and the
+  number of won positions of KPvK. It takes under two seconds.
+- **With files:** tests read the folder named by `VYVRAEL_SYZYGY_PATH`
+  and are skipped with a message without it. They compare every 3-piece
+  position with the solver, and a committed list of 4- and 5-piece
+  positions with the results of python-chess (2.0.0, installed on the
+  Windows workstation): ordinary wins and
+  draws, en passant, cursed wins, blessed losses, captures that decide.
+  The list records how it was made. python-chess is a tool here, not a
+  dependency.
+- **No tablebase file enters the repository, ever.**
+
+### Acceptance
+
+One build plays itself, `SyzygyPath` set against empty, with the 3 to 5
+piece tables: SPRT [-5, 0], alpha and beta 0.05, 10+0.1, `Hash` 64, at
+most 15,000 rounds. The clock is needed: a fixed node count would hide
+what probing costs. The maintainer runs it. It covers the root filter and
+the search probes together.
+
+- **H1:** kept, off by default. No gain is claimed.
+- **H0:** probing in the search is taken out, and probing at the root
+  alone goes to the maintainer as a new decision.
+- **Undecided:** not a pass; the maintainer decides what follows.
+
+### Chunk checklist
+
+Each is one commit, green, with its tests and docs.
+
+- [x] `docs(agents)`: the exception for this kind of option (approved by
+      the maintainer, 2026-12-22).
+- [x] Test code: the 3-piece solver, checked against published facts.
+- [x] `syzygy` module: piece sets, file names and the numbering of
+      positions; Fathom's notice recorded in DEPENDENCIES.md.
+- [x] Reading a file: headers and decoding, with the fixture encoder.
+- [x] Fuzzing of the reader with truncated and corrupted fixtures.
+- [x] Opening a folder: missing, partial and bad files, and the report.
+- [x] **Ask the maintainer for the download:** the 3 to 5 piece files,
+      290 files, 940 MiB, with the source and where its checksums come
+      from. Then the entry in DATA.md.
+- [x] WDL probe, captures and en passant included, against the solver.
+- [x] DTZ probe, against the solver.
+- [x] The committed list of 4- and 5-piece results from python-chess.
+- [x] Tablebase scores: their range, the transposition table, the
+      prunings that stand aside. Bench unchanged.
+- [x] The three options, with UCI.md, KI-17's row and the robustness
+      tests; no effect on play yet.
+- [x] The root filter, with `UCI_LimitStrength`, `Variety` and
+      `searchmoves`.
+- [x] Probes in the search and `tbhits`. Bench unchanged with the path
+      empty.
+- [x] Speed: the bench with no path, and the cost of a probe and the
+      memory used with one, in TESTING.md, on the Windows workstation.
+- [ ] The same on the Linux machine, once it runs again (it does not
+      start reliably, 2026-12-22).
+- [x] Independent review of the code, before the SPRT so that a fix does
+      not make a second one necessary; its two findings are fixed.
+- [x] The SPRT, run by the maintainer, recorded in `sprt-history.md`: H1
+      after 7,315 games, 2110 - 2046 - 3159 (run `d152567991f5`), so the
+      feature is kept, off by default. No gain is claimed: +3.0 +/- 6.0
+      Elo.
+- [x] LICHESS.md (the bot's `SyzygyPath`), README.md, and a last look at
+      ARCHITECTURE.md and CHANGELOG.
+- [x] Documentation pass, a review of what changed since the first one,
+      merge.
 
 ## Decisions for milestones 4 to 6
 
