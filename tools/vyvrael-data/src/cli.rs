@@ -1649,18 +1649,18 @@ mod tests {
 ",
             "games: 1
 ",
-            "positions written: 52
+            "positions written: 66
 ",
-            "fnv1a64: 6f8cec9f5c3e0f32
+            "fnv1a64: f0601d00395aee76
 ",
         ] {
             assert!(out.contains(line), "{line}: {out}");
         }
         assert_eq!(
             data.lines().next().unwrap(),
-            "rnq1kb1r/ppp1pp1p/3p3p/5P2/3P4/8/PPP2PPP/RN1QKBNR w KQkq - 0 6 | 333 | 1.0"
+            "rnq1kb1r/ppp1pppp/3p3n/5P2/3P4/8/PPPB1PPP/RN1QKBNR w KQkq - 1 5 | 354 | 1.0"
         );
-        assert_eq!(data.lines().count(), 52);
+        assert_eq!(data.lines().count(), 66);
     }
 
     #[test]

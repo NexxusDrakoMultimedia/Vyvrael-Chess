@@ -20,6 +20,9 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 - **The transposition table** keeps four results where it kept one, and
   results of earlier moves give way first. `hashfull` now counts the
   results of the current search only.
+- **Late move pruning:** near the end of a search, quiet moves that come
+  late in the order are skipped. In an SPRT at 100,000 nodes a move it
+  gained 86.9 +/- 24.0 Elo. `UCI_Elo` plays as before.
 - **Training data** from `vyvrael-data datagen` differs from that of 0.5.0,
   since the search has changed. 0.5.0 still makes the recorded data.
 
