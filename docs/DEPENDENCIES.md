@@ -190,6 +190,26 @@ lichess-bot installs its own Python packages (`chess`, `PyYAML`, `requests`,
 gives compatible-release ranges, not exact versions, so those packages are
 not pinned by this project.
 
+## The website
+
+The site's build uses Python's standard library only. These are the other
+programs and the files from elsewhere that it uses. None is part of the
+engine.
+
+| What | Version or source | Licence | Used for |
+| --- | --- | --- | --- |
+| Wrangler | 4.177.0, run through `npx`, not installed | MIT OR Apache-2.0 | Local preview and the maintainer's deploys. |
+| Pillow | 13.0.0, only for `website/make_images.py`, run by hand | MIT-CMU | Making the avatar, the icons and the share image. |
+| Exo 2, the Latin subset as a variable font | Google Fonts, v26, fetched 2026-12-23 | OFL-1.1 | Body text. Committed in `website/static/fonts/` with its licence. |
+| Orbitron, the Latin subset as a variable font | Google Fonts, v35, fetched 2026-12-23 | OFL-1.1 | Headings. Committed in the same place with its licence. |
+| Australian Aboriginal flag | designed by Harold Thomas; vector by Trisreed on Wikimedia Commons, as the WebP file of nexxusdrako.au | copyrighted free use | The footer. Credited beside it. |
+| Intersex-Inclusive Progress Pride flag | designed by Valentino Vecchietti; vector by Nikki on Wikimedia Commons, as the WebP file of nexxusdrako.au | CC0-1.0 | The footer. Credited beside it. |
+| 0RWX AI:X badge | Namtao Productions, <https://0rwx.com/> | CC0-1.0 | The footer. Credited beside it. |
+
+The fonts' licences were read in their `OFL.txt` files in the
+`google/fonts` repository on 2026-12-23. The flags' and the badge's licences
+are as the design system states them.
+
 ## Template for new entries
 
 | Crate | Version | Licence | Used by | Why it is needed |
