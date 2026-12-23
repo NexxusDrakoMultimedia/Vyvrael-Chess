@@ -2488,7 +2488,7 @@ Chunk checklist (branch `tooling/website`):
 - [x] Reading the results, with tests of every failure
 - [x] The pages, the crawlers' files and the headers, with tests
 - [x] Wrangler's configuration and the deploy guide
-- [ ] The share image, once the maintainer has seen it
+- [x] The share image, once the maintainer has seen it
 - [x] The other documents
 
 ## Decisions for milestones 4 to 6

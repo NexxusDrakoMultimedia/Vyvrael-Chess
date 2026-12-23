@@ -40,6 +40,7 @@ ASSETS = {
     "ndm_logo": "branding/web/ndm-horizontal-gold.webp",
     "icon_192": "branding/web/icon-192.png",
     "icon_512": "branding/vyvrael-avatar.png",
+    "share": "branding/web/share-1200x630.png",
 }
 STYLESHEET = "website/static/site.css"
 # Files served under a fixed name, because browsers ask for them by it.

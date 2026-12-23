@@ -66,7 +66,7 @@ def home_graph(site: Site, title: str, description: str) -> list[dict]:
             "@type": "SoftwareApplication", **engine, "name": "Vyvræl",
             "alternateName": "Vyvrael", "url": f"{site.url}/",
             "description": site.facts["tagline"],
-            "image": site.url + site.assets["icon_512"],
+            "image": site.url + site.assets["share"],
             "applicationCategory": "GameApplication",
             "operatingSystem": "Windows, Linux", "softwareVersion": site.version,
             "datePublished": site.released, "license": LICENCE,

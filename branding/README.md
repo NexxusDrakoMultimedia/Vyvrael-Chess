@@ -46,6 +46,7 @@ What is Vyvræl's own:
 | `vyvrael-lilith.webp` | Lilith, the full figure on a transparent ground, 924 by 2000 pixels. The other pictures of her are made from it. | Nexxus Drako Multimedia, a VRoid Studio model in a free outfit from its defaults; licences checked by the maintainer; added 2026-12-23 |
 | `vyvrael-avatar.png` | The engine's avatar: the mark on a maroon square, 512 by 512 pixels, for profiles and icons. Before 2026-12-23 this file was a render of Nexxus Drako. | made by `website/make_images.py` |
 | `web/avatar-ring.webp`, `web/icon-192.png`, `web/apple-touch-icon.png`, `web/favicon.ico` | The mark in the website's sizes. | made by `website/make_images.py` |
+| `web/share-1200x630.png` | The picture shown with a link to the website: the mark, the wordmark and what Vyvræl is. | made by `website/make_images.py` |
 | `web/ndm-horizontal-gold.webp` | The studio's logo, for the website's footer. 900 by 300 pixels. | Nexxus Drako Multimedia, copied unchanged from nexxusdrako.au on 2026-12-23 |
 | `nxd-fractal.svg` | The low-poly pattern, the design system's `lowpoly-gold.svg`. 500 by 500 units. | Nexxus Drako Multimedia, own work; added 2026-11-20 |
 

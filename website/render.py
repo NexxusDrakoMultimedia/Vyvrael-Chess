@@ -116,8 +116,8 @@ def shell(site: Site, *, path: str | None, title: str, description: str,
     else:
         meta = fill(
             site.templates["meta"], title=title, description=description,
-            url=site.url + path, image=site.url + site.assets["icon_512"],
-            image_alt="Lilith, the face of Vyvræl: "
+            url=site.url + path, image=site.url + site.assets["share"],
+            image_alt="Vyvræl, Australian chess engine, AI made, open source: "
                       "a red-haired girl with small horns in a gold ring on maroon",
             graph=script_json(graph or []))
     nav = join(
