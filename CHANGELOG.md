@@ -18,7 +18,8 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   <https://vyvrael.nexxusdrako.au/>, with a home page and a results page
   built from the result files in this repository. The build stops if a
   source is missing or has changed (`website/README.md`). Its security policy
-  lets Lighthouse read `robots.txt`.
+  allows Cloudflare's Web Analytics and bot detection scripts, and lets
+  Lighthouse read `robots.txt`.
 - **A brand guide** in `branding/README.md`: how the name is written, the
   short paragraph, the mark and the colours.
 
