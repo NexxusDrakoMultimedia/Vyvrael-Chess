@@ -2284,7 +2284,10 @@ Each is one commit, green, with its tests and docs.
       start reliably, 2026-12-22).
 - [x] Independent review of the code, before the SPRT so that a fix does
       not make a second one necessary; its two findings are fixed.
-- [ ] The SPRT, run by the maintainer, recorded in `sprt-history.md`.
+- [x] The SPRT, run by the maintainer, recorded in `sprt-history.md`: H1
+      after 7,315 games, 2110 - 2046 - 3159 (run `d152567991f5`), so the
+      feature is kept, off by default. No gain is claimed: +3.0 +/- 6.0
+      Elo.
 - [ ] LICHESS.md (the bot's `SyzygyPath`, which it now says to delete),
       README.md, and a last look at ARCHITECTURE.md and CHANGELOG.
 - [ ] Documentation pass, a review of what changed since the first one,
