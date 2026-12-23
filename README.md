@@ -65,7 +65,15 @@ Rodent IV and CT800 1.46: again an ordering, not a rating
 ([docs/testing/ladder-Baseline-4.md](docs/testing/ladder-Baseline-4.md)).
 I measured `UCI_Elo` again with the network on, and then once more
 against Ladder Baseline 4: it now runs from 850 to 2030 on that
-ladder's scale, with 1360 as the default. See
+ladder's scale, with 1360 as the default.
+
+Milestone 10 (endgame tablebases) is done too, and will be in the first
+release after 0.4.0. Give the option `SyzygyPath` a folder of Syzygy
+tables for 3 to 5 pieces, and the engine plays those endings by their
+known results. It is off by default, and the tables are a separate
+download. An SPRT at 10+0.1 found no loss of strength with them
+(2110 wins, 2046 losses and 3159 draws against the same build without
+them); I claim no gain from it. See
 [docs/NNUE.md](docs/NNUE.md) for the network,
 [docs/ROADMAP.md](docs/ROADMAP.md) for the milestone plan
 and [CHANGELOG.md](CHANGELOG.md) for what has landed.

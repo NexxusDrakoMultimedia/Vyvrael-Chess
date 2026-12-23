@@ -3380,8 +3380,14 @@ Build `avx2` of `b436bb4`, one search at a time, nothing else running.
   move gave a result away, and every game ended as the tables said. The
   last 1,040 are of this build, the others of builds before the review's
   two fixes.
+- **In play:** the SPRT of the tables on against off, [-5, 0] at 10+0.1,
+  accepted H1 after 7,315 games (run `d152567991f5` in
+  [sprt-history.md](testing/sprt-history.md)): no loss, and no gain
+  claimed. No game was lost on time, and no engine crashed or made an
+  illegal move.
 
 Not measured on the Linux machine yet.
+
 ### Smoke test of the scripts (Windows workstation, 2026-11-22)
 
 `match.ps1` and `rate.ps1` were run for real once in each mode, at the

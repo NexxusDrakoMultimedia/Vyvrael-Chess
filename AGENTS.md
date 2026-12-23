@@ -40,7 +40,8 @@ Layout:
   (`config.rs`) and the export of a trained network to the engine's net
   file (`export.rs`).
 - `scripts/`: the tool, opening-file and ladder-engine installer, the match and rating
-  scripts (`linux/`, `windows/`), the SPRT recorder, `local.env.example`, and their tests.
+  scripts (`linux/`, `windows/`), the SPRT recorder, `syzygy_results.py` (writes the
+  tablebase test list with python-chess), `local.env.example`, and their tests.
 - `branding/`: brand assets, all rights reserved, not under the GPL.
 - `docs/`: architecture, UCI, testing, roadmap, releasing, dependencies,
   data, NNUE, Lichess and the bot's build history. `docs/prompts/` holds the

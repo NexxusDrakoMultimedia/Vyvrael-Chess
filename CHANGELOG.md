@@ -10,16 +10,17 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ### Added
 
-- **Syzygy endgame tablebases, the prober (milestone 10, in progress):**
+- **Syzygy endgame tablebases, the prober (milestone 10):**
   the library module `syzygy` opens folders of 3- to 5-piece tables and
   gives a position's result (WDL) and distance (DTZ). It is a port of
   Fathom's prober, without a dependency or `unsafe`.
 - **The options `SyzygyPath`, `SyzygyProbeDepth` and `SyzygyProbeLimit`
-  (milestone 10, in progress):** with tables the engine keeps to moves
+  (milestone 10):** with tables the engine keeps to moves
   that hold the result at the root, the fifty-move rule included, and
   probes in the search; `info` lines then give `tbhits`. Not used with
   `UCI_LimitStrength`. Play is unchanged with the default, an empty
-  path.
+  path. An SPRT with bounds [-5, 0] at 10+0.1 showed no loss with the
+  tables on (2110 - 2046 - 3159 in 7,315 games); no gain is claimed.
 - **Opponents for Ladder Baseline 4 in the engine installer:**
   Inanis 1.6.0, Wahoo 4.0.0, Pounce 3.0.0, Simbelmyne 1.10.0, Svart 6,
   Mantissa 3.7.2, Carp 3.0.1, Black Marlin 9.0 and Koivisto 9.0.

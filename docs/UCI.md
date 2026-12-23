@@ -177,6 +177,8 @@ long first depth, before and after" in [TESTING.md](TESTING.md).
   `tbhits` is there only while tablebases are open and used: how many
   times they gave a result, those for the root's moves included. A
   tablebase win is a `cp` score of 30,743 to 30,871, never a `mate`.
+  Where the tables chose the root's moves, `score` is still the search's
+  own, so a position they know to be drawn can show an advantage.
   `hashfull` is how full the transposition table is, in slots per
   thousand, counted over its first thousand slots. Nothing in the table
   ages yet, so the figure rises through a game and goes back to 0 at
