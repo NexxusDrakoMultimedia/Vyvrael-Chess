@@ -165,8 +165,8 @@ def headers(site: Site) -> str:
     """
     policy = "; ".join((
         "default-src 'none'", "style-src 'self'", "font-src 'self'", "img-src 'self'",
-        "manifest-src 'self'", "base-uri 'none'", "form-action 'none'",
-        "frame-ancestors 'none'",
+        "manifest-src 'self'", "connect-src 'self'",
+        "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
     ))
     kept = "\n".join(
         f"{path}\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n"

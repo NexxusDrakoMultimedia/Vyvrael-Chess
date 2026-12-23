@@ -189,6 +189,9 @@ class SiteTests(unittest.TestCase):
         self.assertIn("default-src 'none'", headers)
         self.assertNotIn("unsafe", headers)
 
+    def test_the_policy_lets_lighthouse_fetch_robots_txt(self) -> None:
+        self.assertIn("; connect-src 'self';", self.files["_headers"].decode())
+
     def test_only_existing_hashed_files_are_cached_for_long(self) -> None:
         headers = self.files["_headers"].decode()
         kept = set(re.findall(r"^/(\S+)\n  ! Cache-Control\n", headers, re.MULTILINE))
