@@ -56,12 +56,59 @@ pub struct Entry {
 #[derive(Clone, Copy)]
 struct Slot {
     key: u64,
-    best: Option<Move>,
-    score: i16,
-    depth: u8,
-    /// `None` marks a slot that holds nothing: a hash of 0 is a hash like
-    /// any other and cannot serve.
-    bound: Option<Bound>,
+    data: Data,
+}
+
+/// What a slot says about its position, in one 64-bit number: from the
+/// lowest bit the move (16 bits, 0 for none), the score (16), the depth (8)
+/// and the bound (2). The rest is unused.
+///
+/// The bound is never 0 in a slot that holds something, so 0 marks a slot
+/// that holds nothing: a hash of 0 is a hash like any other and cannot
+/// serve.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Data(u64);
+
+impl Data {
+    const EMPTY: Data = Data(0);
+
+    /// `score` as the table keeps it (see [`to_table`]).
+    fn new(best: Option<Move>, score: Score, depth: u8, bound: Bound) -> Data {
+        let best = best.map_or(0, Move::bits);
+        let bound: u64 = match bound {
+            Bound::Exact => 1,
+            Bound::Lower => 2,
+            Bound::Upper => 3,
+        };
+        Data(
+            u64::from(best)
+                | u64::from(score as i16 as u16) << 16
+                | u64::from(depth) << 32
+                | bound << 40,
+        )
+    }
+
+    const fn best(self) -> Option<Move> {
+        Move::from_bits(self.0 as u16)
+    }
+
+    fn score(self) -> Score {
+        Score::from((self.0 >> 16) as u16 as i16)
+    }
+
+    const fn depth(self) -> u8 {
+        (self.0 >> 32) as u8
+    }
+
+    /// The bound, or `None` for a slot that holds nothing.
+    const fn bound(self) -> Option<Bound> {
+        match self.0 >> 40 & 3 {
+            0 => None,
+            1 => Some(Bound::Exact),
+            2 => Some(Bound::Lower),
+            _ => Some(Bound::Upper),
+        }
+    }
 }
 
 const _: () = assert!(std::mem::size_of::<Slot>() == 16);
@@ -71,10 +118,7 @@ const _: () = assert!(MAX_PLY <= u8::MAX as usize);
 
 const EMPTY: Slot = Slot {
     key: 0,
-    best: None,
-    score: 0,
-    depth: 0,
-    bound: None,
+    data: Data::EMPTY,
 };
 
 /// The table. See the module's description.
@@ -130,7 +174,10 @@ impl TranspositionTable {
     #[must_use]
     pub fn hashfull(&self) -> u32 {
         let sample = &self.slots[..self.slots.len().min(1000)];
-        let used = sample.iter().filter(|slot| slot.bound.is_some()).count();
+        let used = sample
+            .iter()
+            .filter(|slot| slot.data != Data::EMPTY)
+            .count();
         (used * 1000 / sample.len()) as u32
     }
 
@@ -144,12 +191,12 @@ impl TranspositionTable {
     #[must_use]
     pub fn probe(&self, key: u64, ply: usize) -> Option<Entry> {
         let slot = &self.slots[self.index(key)];
-        let bound = slot.bound?;
+        let bound = slot.data.bound()?;
         (slot.key == key).then(|| Entry {
-            depth: u32::from(slot.depth),
-            score: from_table(Score::from(slot.score), ply),
+            depth: u32::from(slot.data.depth()),
+            score: from_table(slot.data.score(), ply),
             bound,
-            best: slot.best,
+            best: slot.data.best(),
         })
     }
 
@@ -177,17 +224,21 @@ impl TranspositionTable {
         let index = self.index(key);
         let slot = &mut self.slots[index];
         let depth = depth.min(u32::from(u8::MAX)) as u8;
-        if slot.bound.is_some() && slot.key == key && slot.depth > depth {
+        // An empty slot may have the key 0 too, but then no depth and no move.
+        let known = if slot.key == key {
+            slot.data
+        } else {
+            Data::EMPTY
+        };
+        if known.depth() > depth {
             return;
         }
+        // Keep the move already known for the position when the new result
+        // has none to offer.
+        let best = best.or(known.best());
         *slot = Slot {
             key,
-            // Keep the move already known for the position when the new
-            // result has none to offer.
-            best: best.or(if slot.key == key { slot.best } else { None }),
-            score: to_table(score, ply) as i16,
-            depth,
-            bound: Some(bound),
+            data: Data::new(best, to_table(score, ply), depth, bound),
         };
     }
 }
@@ -252,6 +303,36 @@ mod tests {
                 assert!(!is_mate_score(from_table(to_table(score, ply), 0)));
             }
         }
+    }
+
+    #[test]
+    fn data_comes_back_as_it_was_packed() {
+        let moves = [
+            None,
+            Some(mv(Square::A1, Square::B1)),
+            Some(mv(Square::H8, Square::G8)),
+            Some(Move::new(
+                Square::H7,
+                Square::G8,
+                MoveKind::PromotionCapture(crate::board::PieceKind::Queen),
+            )),
+        ];
+        let scores = [-super::super::INFINITY, -1, 0, 1, super::super::INFINITY];
+        for best in moves {
+            for score in scores {
+                for depth in [0, 1, MAX_PLY as u8, u8::MAX] {
+                    for bound in [Bound::Exact, Bound::Lower, Bound::Upper] {
+                        let data = Data::new(best, score, depth, bound);
+                        assert_eq!(
+                            (data.best(), data.score(), data.depth(), data.bound()),
+                            (best, score, depth, Some(bound))
+                        );
+                        assert!(data != Data::EMPTY);
+                    }
+                }
+            }
+        }
+        assert_eq!(Data::EMPTY.bound(), None);
     }
 
     #[test]

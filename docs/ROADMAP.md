@@ -2437,7 +2437,7 @@ calibration is run again before the next release, not after every item.
 **The milestone** (branch `milestone/11-search-second-pass`):
 
 - [x] TESTING.md: the scaling rule as decided, and how to run it.
-- [ ] The table's entry packed into 64 bits. The bench is unchanged.
+- [x] The table's entry packed into 64 bits. The bench is unchanged.
 - [ ] Buckets and ageing. Two SPRTs, `Hash` 1 and `Hash` 64.
 - [ ] Item 1, late move pruning. SPRT.
 - [ ] Item 2, futility pruning. SPRT.
