@@ -27,7 +27,7 @@ them.
 | 8 | Open data tooling | `milestone/8-data` | done, merged into `main` on 2026-12-01 (see "Milestone 8: open data tooling"; KI-2 fixed). The October 2026 game file was downloaded and the Lichess bot's book built from it on 2026-12-01 (see DATA.md, "Artefacts in use", and "Opening book for the Lichess bot (step 11)"); the puzzle suite still waits for the maintainer |
 | 9 | Neural evaluation (NNUE) | `milestone/9-nnue` | done, merged into `main` on 2026-12-05 (see "Milestone 9: neural evaluation (NNUE)"): the first net, `vyvrael-40`, accepted by SPRT against 0.3.0 on 2026-12-05 (H1, 69 - 1 - 4 in 74 games) and embedded, `UseNNUE` on by default; 0.4.0, released on 2026-12-05, is the first release with it |
 | 10 | Endgame tablebases (optional, needs approval) | `milestone/10-tablebases` | done, merged into `main` on 2026-12-23: 3 to 5 pieces, off by default; SPRT [-5, 0] with the tables on against off: H1, +3.0 +/- 6.0 Elo in 7,315 games, no gain claimed; the speed on the Linux machine is still to be measured; see "Milestone 10: endgame tablebases (Syzygy)" |
-| 11 | Search, second pass | `milestone/11-search-second-pass` | not started; accepted by the maintainer on 2026-12-04 with milestones 12 to 16 (see "Milestones 11 to 16") |
+| 11 | Search, second pass | `milestone/11-search-second-pass` | planned and decided on 2026-12-23 (see "Milestone 11: search, second pass"); begins after `tooling/sprt-queue` |
 | 12 | Time management | `milestone/12-time-management` | not started |
 | 13 | Parallel search | `milestone/13-parallel-search` | not started |
 | 14 | NNUE, second generation | `milestone/14-nnue-2` | not started |
@@ -2294,6 +2294,172 @@ Each is one commit, green, with its tests and docs.
 - [x] Documentation pass, a review of what changed since the first one,
       merge.
 
+## Milestone 11: search, second pass
+
+Planned on 2026-12-23, and the six decisions below made by the maintainer
+the same day, all as recommended. The scope is that of "11. Search, second pass" under "Milestones 11 to 16".
+
+**What the search has today:** table move, captures by static exchange
+evaluation (SEE), killers and history for the order of moves; null move,
+reverse futility pruning, late move reductions, internal iterative
+reduction, check extensions, principal variation search and aspiration
+windows in the main search; delta pruning and SEE in quiescence. Bench
+4,345,701 nodes with the network, 5,248,883 with `--hand-crafted`.
+
+### Decisions (the maintainer, 2026-12-23)
+
+1. **Heuristics first, the tuner last.** The scope lists the tuner first.
+   Each new heuristic changes what the best values of the others are, so
+   constants tuned first would have to be tuned again. So: the
+   table, then the heuristics with customary values, then one tuning of
+   everything.
+2. **SPRTs at 100,000 nodes a move,** as for the small search items:
+   bounds [0, 5], `alpha` and `beta` 0.05, at most 30,000 games, undecided
+   counts as dropped, and a bench speed check for each item, since a fixed
+   node count hides what an item costs in time.
+3. **The scaling rule by nodes instead of a slower clock.** The scope asks
+   for a slower time control for items that work by depth. It is
+   1,000,000 nodes a move instead, bounds [-5, 0], at most 10,000 games,
+   for the items marked "scaling" below. That is ten times the search of
+   the first test, and other use of the computer cannot change the result.
+   A clock stays the judge of the whole milestone at the end.
+4. **Mate distance pruning left out.** It only shortens searches that
+   already see a mate, so an SPRT for a gain would very likely end
+   undecided, and `check_mate` (KI-16) has it where it matters.
+5. **The tuner plays its games inside one program,** in `vyvrael-data`,
+   with the self-play code of datagen, and not through cutechess-cli:
+   no dependency, one process for all threads, and a run
+   that can be repeated from its seed.
+6. **Pinned numbers.** Every item that is kept changes the bench counts,
+   and may change `tests/search_pins.rs` and the pinned first games of
+   datagen. **Node counts and the datagen fingerprint** are approved for
+   updating in the commit of an item whose SPRT passed. A
+   changed **score or line** is still shown to the maintainer first.
+
+### What the tests cost
+
+Measured on the Windows workstation:
+
+| Test | Speed | Source |
+| --- | --- | --- |
+| 100,000 nodes a move, 14 games at once | about 225 games a minute | the trial run of 2026-11-30, before the network |
+| 10+0.1, 4 games at once | about 9 games a minute | run `d152567991f5`, 7,315 games in 14 hours |
+
+So a test at 100,000 nodes takes at most about 2 hours 15 minutes, if the
+network has not changed the speed much; the first run measures it again.
+At 1,000,000 nodes ten times fewer games fit in the same time: 10,000 games
+are an estimated 7 to 8 hours, one night. A test at a fixed node count can
+run beside other work on the computer: it takes longer, but its result is
+the same.
+
+### Design
+
+**Common to every item.**
+
+- Each gets a switch in `Search`, as null moves and reductions have, so
+  that the tests which compare with plain minimax can turn it off.
+- None applies in `check_mate` (KI-16), which must find a real mate, or
+  when the side to move is in check.
+- None prunes when alpha or beta is a mate or tablebase score
+  (`DECIDED_BOUND`), nor before one legal move has been searched: a
+  position must never look like mate because its moves were skipped.
+- Whole numbers only, so that node counts are the same on every machine.
+
+**The transposition table.** Buckets of four entries, 64 bytes, and an age
+that goes up with every search. The entry to replace is the one with the
+least depth after a deduction for age; the position's own entry still
+comes first. An entry's data (move, score, depth, bound, age) is packed
+into 64 bits beside the 64-bit key, the form milestone 13 needs for
+sharing it between threads without `unsafe`. An entry stays 16 bytes, so
+`Hash` holds as many as before. `hashfull` then counts the entries of the
+current search only, which UCI.md must say.
+
+A fixed 100,000 nodes a move hardly fill 64 MiB (4,194,304 entries), so
+the test for a gain runs at `Hash` 1 (65,536 entries), and a second one
+for no loss, [-5, 0], at `Hash` 64.
+
+**The heuristics,** in this order, each against the commit before it:
+
+| # | Item | What it does | Scaling |
+| --- | --- | --- | --- |
+| 1 | Late move pruning | At low depth, quiet moves after the first few are not searched at all | no |
+| 2 | Futility pruning | At low depth, quiet moves are skipped when the evaluation and a margin stay below alpha | no |
+| 3 | Pruning by SEE | At low depth, moves that lose more material than a margin that grows with depth are skipped | no |
+| 4 | "Improving" flag | Whether the evaluation is better than two plies ago; it moves the margins of reverse futility, late move pruning and the reductions | yes |
+| 5 | History in the reductions | Late moves with a good history are reduced less, with a bad one more | yes |
+| 6 | Singular extensions | If every other move falls short of the table move's score by a margin, the table move is searched a ply deeper | yes |
+| 7 | Correction history | The evaluation is corrected by how far it was wrong before with the same pawns | no |
+| 8 | Continuation history, second try | Quiet moves are also ordered by the move that came before; +3.9 +/- 3.4 Elo, undecided, at the first try | no |
+
+- Item 4 needs the evaluation of every position not in check, which today
+  is worked out only when a pruning asks. The network's cost makes its
+  speed check matter most.
+- Item 6 searches a position again without its table move. That search
+  must not write to the table under the position's own key, and its
+  extensions need a limit along a line, tested with positions full of
+  forced moves.
+- Item 7 needs a key for the pawns alone, kept up to date by make and
+  unmake, with a test against working it out from nothing.
+
+**The tuner** (SPSA). It plays pairs of games between two copies of the
+engine whose constants are moved a little in opposite directions, and
+moves the constants towards the winner.
+
+- A Cargo feature `tune`, off by default, turns the constants into values
+  read while running, and into UCI options of that build only. Without the
+  feature they stay constants, and the bench count shows that nothing
+  changed.
+- `vyvrael-data` gets a feature of the same name that turns the engine's
+  on. It must stay off by default: Cargo joins the features of a workspace
+  build, and a tool that always asked for `tune` would put it into the
+  engine built beside it.
+- The command `tune`: the seed from `DEFAULT_SEED` (a derived stream, a
+  row in ARCHITECTURE.md's table), a fixed node count, checkpoints and
+  `--resume`, and a manifest with every parameter's range, step and
+  result.
+- The tuned set is one commit with one SPRT, plus the scaling test.
+
+**What it does to `UCI_Elo`.** The weakened play uses the same search at a
+fixed depth, so every item that is kept moves its strength. The
+calibration is run again before the next release, not after every item.
+
+### Chunk checklist
+
+**Before the milestone** (branch `tooling/sprt-queue`):
+
+- [ ] A queue of SPRTs over `match.ps1` and `match.sh`: a list of tests
+      run one after another from one command, `-DryRun` first. It stops
+      when a test does not end in H1, since the next one builds on it, can
+      be told to stop after the test in progress, and never starts a test
+      that already has a result.
+- [ ] Its tests and documentation, an independent review, the merge.
+
+**The milestone** (branch `milestone/11-search-second-pass`):
+
+- [ ] TESTING.md: the scaling rule as decided, and how to run it.
+- [ ] The table's entry packed into 64 bits. The bench is unchanged.
+- [ ] Buckets and ageing. Two SPRTs, `Hash` 1 and `Hash` 64.
+- [ ] Item 1, late move pruning. SPRT.
+- [ ] Item 2, futility pruning. SPRT.
+- [ ] Item 3, pruning by SEE. SPRT.
+- [ ] Item 4, the "improving" flag. SPRT, scaling.
+- [ ] Item 5, history in the reductions. SPRT, scaling.
+- [ ] Item 6, singular extensions. SPRT, scaling.
+- [ ] The pawn key in the board.
+- [ ] Item 7, correction history. SPRT.
+- [ ] Item 8, continuation history. SPRT.
+- [ ] The feature `tune`: the constants as values and options. The bench
+      is unchanged without it.
+- [ ] The `tune` command, with its tests, checkpoints and manifest.
+- [ ] The tuning run (the maintainer's), then the tuned set. SPRT,
+      scaling.
+- [ ] Independent review of the code, before the last measurement.
+- [ ] The confirmation: the finished build against `v0.5.0` at 10+0.1,
+      SPRT [0, 5], run by the maintainer.
+- [ ] Documentation pass, the merge, the report.
+
+An item that ends H0 or undecided is reverted, and its line here says so.
+
 ## Decisions for milestones 4 to 6
 
 Decided by the maintainer on 2026-11-20.
@@ -2484,6 +2650,9 @@ Chess960 and the `tune` tool keep their places as the maintainer's
 choices of step 13 in "Order of work"; neither is renumbered here.
 
 ### 11. Search, second pass
+
+Planned on 2026-12-23: see "Milestone 11: search, second pass". What
+follows is the scope as accepted.
 
 The heuristics that were left out of milestone 7 and the small search
 items, and the constants of those that are in.
