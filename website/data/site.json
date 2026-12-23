@@ -1,0 +1,180 @@
+{
+  "url": "https://vyvrael.nexxusdrako.au",
+  "repository": "https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess",
+  "written_for_release": "0.5.0",
+  "updated": {
+    "home": "2026-12-23",
+    "results": "2026-12-23"
+  },
+  "ladder": {
+    "source": "docs/testing/ladder-Baseline-4-ratings.csv",
+    "document": "docs/testing/ladder-Baseline-4.md",
+    "rows": 46,
+    "played": 270,
+    "releases": ["0.1.0", "0.2.0", "0.3.0", "0.4.0"],
+    "newest_measured": "0.4.0"
+  },
+  "matches": [
+    { "test": "0.4.0", "base": "0.3.0", "source": "docs/testing/results-0.4.0.md" },
+    { "test": "0.3.0", "base": "0.2.0", "source": "docs/testing/results-0.3.0.md" }
+  ],
+  "sprts": {
+    "source": "docs/testing/sprt-history.md",
+    "last_run": "d152567991f5",
+    "rows": 22,
+    "shown": [
+      {
+        "run": "63e0b41589cb",
+        "quote": "The first net, vyvrael-40",
+        "label": "The neural network vyvrael-40 against 0.3.0 and its hand-crafted evaluation",
+        "note": "Kept. It has been the default evaluation since 0.4.0."
+      },
+      {
+        "run": "d152567991f5",
+        "quote": "Syzygy tablebases of 3 to 5 pieces (milestone 10): one build on both sides",
+        "label": "Endgame tablebases on, against the same build with them off",
+        "note": "Kept as an option. This test asked only whether they lose strength, and it isn't evidence of a gain."
+      },
+      {
+        "run": "d35a397d5e43",
+        "quote": "Delta pruning in quiescence, margin 200, checking captures exempt (milestone 7, item 4)",
+        "label": "Delta pruning, first try",
+        "note": "Not kept from this test. A later version passed its own test on 2026-11-30."
+      },
+      {
+        "run": "263a261f3693",
+        "quote": "reverted in `10073ab`",
+        "label": "Countermoves",
+        "note": "Rejected and taken out."
+      },
+      {
+        "run": "f20f15927a60",
+        "quote": "reverted in `b4f5102`",
+        "label": "Continuation history",
+        "note": "Undecided isn't a pass, so I took it out."
+      }
+    ]
+  },
+  "facts": {
+    "tagline": {
+      "value": "A dragon-flavoured UCI chess engine in Rust, built with AI and playing for the attack.",
+      "source": "README.md",
+      "quote": "A dragon-flavoured UCI chess engine in Rust, built with AI and playing for the attack."
+    },
+    "guis": {
+      "value": "Cute Chess, Arena, En Croissant, Banksia",
+      "source": "README.md",
+      "quote": "**GUI** (Cute Chess, Arena, En Croissant, Banksia, ...)"
+    },
+    "gui_tried": {
+      "value": "0.1.0-alpha.1",
+      "source": "README.md",
+      "quote": "0.1.0-alpha.1 has also played in the Cute Chess GUI"
+    },
+    "gui_not_checked": {
+      "value": "a chess GUI with this release",
+      "source": "docs/releases/0.5.0.md",
+      "quote": "**Not checked:** a chess GUI with this release"
+    },
+    "unchanged_from": {
+      "value": "0.4.0",
+      "source": "docs/releases/0.5.0.md",
+      "quote": "without tables full-strength play is the same as in 0.4.0"
+    },
+    "bench_nodes": {
+      "value": "4,345,701",
+      "source": "docs/releases/0.5.0.md",
+      "quote": "the bench counts the same 4,345,701 nodes as 0.4.0"
+    },
+    "avx2_processors": {
+      "value": "Intel from Haswell, 2013; AMD from Excavator and Zen",
+      "source": "docs/releases/0.5.0.md",
+      "quote": "the primary build, for any processor with AVX2 and BMI2 (Intel from Haswell, 2013; AMD from Excavator and Zen)"
+    },
+    "pext_processors": {
+      "value": "Intel from Haswell, AMD from Zen 3",
+      "source": "docs/releases/0.5.0.md",
+      "quote": "PEXT is fast (Intel from Haswell, AMD from Zen 3); they play the same moves, but do not take them on AMD before Zen 3"
+    },
+    "bot_account": {
+      "value": "Vyvrael-Chess",
+      "source": "README.md",
+      "quote": "On Lichess the bot account `Vyvrael-Chess` plays **casual games only**"
+    },
+    "bot_version": {
+      "value": "0.3.0",
+      "source": "docs/LICHESS.md",
+      "quote": "It runs the 0.3.0 release since 2026-12-02"
+    },
+    "ladder_when": {
+      "value": "2026-12-05 20:38 to 2026-12-06 02:41 UTC",
+      "source": "docs/testing/ladder-Baseline-4.md",
+      "quote": "2026-12-05 20:38 to 2026-12-06 02:41 UTC (6 hours 2 minutes)"
+    },
+    "ladder_machine": {
+      "value": "Windows 11, Ryzen 7 5700X",
+      "source": "docs/testing/ladder-Baseline-4.md",
+      "quote": "the Windows workstation (Windows 11, Ryzen 7 5700X)"
+    },
+    "ladder_games": {
+      "value": "6,210",
+      "source": "docs/testing/ladder-Baseline-4.md",
+      "quote": "| Games | 6,210 (46 engines, 1,035 pairings, 6 games per pairing, 270 games per engine) |"
+    },
+    "ladder_format": {
+      "value": "Round robin, 3 rounds, 2 games per encounter with sides swapped, each opening played twice",
+      "source": "docs/testing/ladder-Baseline-4.md",
+      "quote": "| Format | Round robin, 3 rounds, 2 games per encounter with sides swapped, each opening played twice |"
+    },
+    "ladder_time": {
+      "value": "10+0.1, pondering off",
+      "source": "docs/testing/ladder-Baseline-4.md",
+      "quote": "| Time control | 10+0.1, pondering off |"
+    },
+    "ladder_hash": {
+      "value": "Hash 64 MB",
+      "source": "docs/testing/ladder-Baseline-4.md",
+      "quote": "| Engine options | Hash 64 MB for every engine (`-each`; Blunder 4.0.0 and MinimalChess 0.4.1 have no such option)"
+    },
+    "ladder_threads": {
+      "value": "Threads 1 where the engine has it",
+      "source": "docs/testing/ladder-Baseline-4.md",
+      "quote": "Threads 1 where the engine has it"
+    },
+    "ladder_openings": {
+      "value": "UHO_Lichess_4852_v1.epd",
+      "source": "docs/testing/ladder-Baseline-4.md",
+      "quote": "| Openings | `UHO_Lichess_4852_v1.epd`"
+    },
+    "ladder_draw": {
+      "value": "move 34, 10 moves, within 20 cp",
+      "source": "docs/testing/ladder-Baseline-4.md",
+      "quote": "| Draw adjudication | move 34, 10 moves, within 20 cp |"
+    },
+    "ladder_resign": {
+      "value": "3 moves, 700 cp, two-sided",
+      "source": "docs/testing/ladder-Baseline-4.md",
+      "quote": "| Resign adjudication | 3 moves, 700 cp, two-sided |"
+    },
+    "ladder_concurrency": {
+      "value": "6 games at once on 8 physical cores",
+      "source": "docs/testing/ladder-Baseline-4.md",
+      "quote": "| Concurrency | 6 games at once on 8 physical cores |"
+    },
+    "ladder_cutechess": {
+      "value": "1.5.1",
+      "source": "docs/testing/ladder-Baseline-4.md",
+      "quote": "| Tools | `cutechess-cli` 1.5.1;"
+    },
+    "ladder_ordo": {
+      "value": "1.2.6",
+      "source": "docs/testing/ladder-Baseline-4.md",
+      "quote": "Ordo 1.2.6 (`ordo-win64.exe`"
+    },
+    "ladder_sha": {
+      "value": "a781ca411a43b9db92cd3a6c353859992deff8ea1235d34d33aa840ef27aa222",
+      "source": "docs/testing/ladder-Baseline-4.md",
+      "quote": "**SHA-256 of the PGN:** `a781ca411a43b9db92cd3a6c353859992deff8ea1235d34d33aa840ef27aa222`"
+    }
+  }
+}
