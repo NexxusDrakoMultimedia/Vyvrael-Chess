@@ -1898,6 +1898,28 @@ results so far.
 - Nothing is recorded: do that for each run as the next section says. The
   path of its notes is in the results file.
 
+### Testing a search change (milestone 11)
+
+Decided by the maintainer on 2026-12-23 for the items of milestone 11:
+
+1. **For a gain:** SPRT at 100,000 nodes a move, `Hash` 64, bounds [0, 5],
+   `alpha` and `beta` 0.05, at most 15,000 rounds (30,000 games), against
+   the commit before it. Undecided counts as dropped.
+2. **For its cost:** a fixed node count hides what a change costs in time,
+   so the bench's speed is compared with the build before it. A change that
+   loses more speed than it saves in nodes is brought to the maintainer.
+3. **For scaling:** a change that works by depth (extensions, reductions,
+   and what moves their margins) may help a shallow search and hurt a deep
+   one. After test 1 it is played again at 1,000,000 nodes a move, bounds
+   [-5, 0], `alpha` and `beta` 0.05, at most 5,000 rounds (10,000 games).
+   Only H1 keeps it. The first test showed the gain; this one shows that a
+   search ten times as large does not lose it.
+4. **The whole milestone** is confirmed against the last release at
+   10+0.1, where time counts.
+
+Tests 1 and 3 have no clock, so the computer can be used while they run:
+they take longer and the result is the same.
+
 ### Recording an SPRT result
 
 ```sh
