@@ -20,9 +20,9 @@ file the engine reads.
 
 ## Status
 
-**Version 0.4.0: milestones 1 to 9 (board representation, move
+**Version 0.5.0: milestones 1 to 10 (board representation, move
 generation, hand-crafted evaluation, search core, UCI, strength testing,
-search heuristics, open data tooling, the neural evaluation), queued tasks 1 and 2 (the options
+search heuristics, open data tooling, the neural evaluation, endgame tablebases), queued tasks 1 and 2 (the options
 `Seed` and `Variety`, `bench`, and a faster search), the small search
 items, pondering (`go ponder`, `ponderhit` and the option `Ponder`) and
 the opening book for the Lichess bot are complete and merged; known
@@ -67,13 +67,14 @@ I measured `UCI_Elo` again with the network on, and then once more
 against Ladder Baseline 4: it now runs from 850 to 2030 on that
 ladder's scale, with 1360 as the default.
 
-Milestone 10 (endgame tablebases) is done too, and will be in the first
-release after 0.4.0. Give the option `SyzygyPath` a folder of Syzygy
+Milestone 10 (endgame tablebases) is done too, and 0.5.0 is the first
+release with it. Give the option `SyzygyPath` a folder of Syzygy
 tables for 3 to 5 pieces, and the engine plays those endings by their
 known results. It is off by default, and the tables are a separate
 download. An SPRT at 10+0.1 found no loss of strength with them
 (2110 wins, 2046 losses and 3159 draws against the same build without
-them); I claim no gain from it. See
+them); I claim no gain from it. Without tables, full-strength play in
+0.5.0 is the same as in 0.4.0. See
 [docs/NNUE.md](docs/NNUE.md) for the network,
 [docs/ROADMAP.md](docs/ROADMAP.md) for the milestone plan
 and [CHANGELOG.md](CHANGELOG.md) for what has landed.
@@ -185,7 +186,7 @@ Nexxus Drako Multimedia is queer-run and queer-made. Trans, nonbinary, intersex,
 
 ## AI usage disclosure
 
-This project follows the [0RWX](https://0rwx.com/) framework at level **EXECUTE (AI:X)**, which 0RWX calls AI made. Claude, by Anthropic (Claude Fable 5.2 and Claude Opus 5.5, working as coding agents in Claude Code), writes the code, the tests and the documentation; I set the direction, make the decisions, run the matches and curate the result, without reading every line.
+This project follows the [0RWX](https://0rwx.com/) framework at level **EXECUTE (AI:X)**, which 0RWX calls AI made. Claude, by Anthropic (Claude Fable 5.2, Claude Opus 5.5 and Claude Opus 5.6, working as coding agents in Claude Code), writes the code, the tests and the documentation; I set the direction, make the decisions, run the matches and curate the result, without reading every line.
 
 I'm not anti-AI, and I'm not pro-AI either. I'm pro choice: you get to decide what you're comfortable with, and this disclosure is here to help you do that. If generative AI really isn't your thing, that's fair, and this project probably isn't for you. And if you're bringing far-right politics along, this isn't the place for you either.
 

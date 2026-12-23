@@ -8,6 +8,14 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-23
+
+Endgame tablebases. With a folder of Syzygy tables the engine plays
+endings of 3 to 5 pieces by their known results; without one,
+full-strength play is the same as in 0.4.0 (the bench still counts
+4,345,701 nodes). `UCI_Elo` is now on the scale of a new reference ladder.
+Release notes: [docs/releases/0.5.0.md](docs/releases/0.5.0.md).
+
 ### Added
 
 - **Syzygy endgame tablebases, the prober (milestone 10):**
@@ -1213,7 +1221,8 @@ shipped; they are kept as a record of what the reviews caught.
   back from every time limit for delays the engine cannot measure, such as
   the network between a Lichess game and the engine.
 
-[Unreleased]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.1.0...v0.2.0

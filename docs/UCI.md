@@ -15,7 +15,7 @@ network, the default, the scores, node counts and moves differ):
 ```text
 $ vyvrael
 uci
-id name Vyvræl 0.4.0
+id name Vyvræl 0.5.0
 id author Nexxus Drako Multimedia
 option name Hash type spin default 16 min 1 max 65536
 option name Threads type spin default 1 min 1 max 1
@@ -439,7 +439,7 @@ this means for a GUI:
   seconds plus 0.1 a move, where they ran short of time on about one
   move in five and looked five or four plies ahead; with more time they
   play stronger than their number, with less weaker. **The numbers
-  changed after 0.4.0** because the scale did, not the play: a setting
+  changed in 0.5.0** because the scale did, not the play: a setting
   carried over from 0.4.0 is accepted and plays a nearby weakening
   (930 now plays two plies with 257 centipawns, where it played 300).
   **They changed in 0.4.0** because the evaluation did (a 0.3.0 setting
