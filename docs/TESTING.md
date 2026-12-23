@@ -575,6 +575,7 @@ with `python3 -m unittest discover -s scripts/tests`.
 | `scripts/tests/test_rate_sh.py` | Python driving bash, offline; skipped without bash. `scripts/linux/rate.sh` is given a stand-in Ordo. The default command is the baseline's (`-a 0 -A "Stockfish 19" -W -s 500`); each option; several PGN files go through Ordo's list file, or one joined file for an Ordo without that option, and the helper file is removed afterwards; a real run prints the order and the reminder and writes both output files; refusals when the anchor played in none of the games (naming the players found), for a missing PGN, bad values, a missing Ordo (a warning only in a dry run), an Ordo without a needed option, and an Ordo that fails; a table left by an earlier run does not pass for this one's; Ordo's location read from the local file. |
 | `scripts/tests/test_rate_ps1.py` | Python driving PowerShell, offline; skipped without PowerShell. The same cases as `test_rate_sh.py`, against `scripts/windows/rate.ps1` with a stand-in Ordo written in PowerShell. |
 | `scripts/tests/test_record_sprt.py` | `record_sprt.py` on notes and logs written by the tests in both scripts' forms (line feeds or carriage returns, a byte-order mark, `%q` or quoted command lines). It reads the builds and their SHA-256, the options, bounds, `alpha`, `beta`, time control, hash, round cap and games at once from the notes, and the last score, Elo and SPRT lines from the log; an undecided run is read as undecided. Refused: a run that is not an SPRT, one that was interrupted or failed, a log that is missing or has no score or SPRT line, notes and a log that disagree on the outcome, a command without bounds. The row is pinned cell for cell (white space in the change folded, a `|` escaped, no path of the notes in it); a row is appended with line feeds only and once only; a dry run writes nothing; an undecided run is written as `undecided`, without emphasis, and said not to be an acceptance; a history file without the heading or with text after the table, a missing file, an empty change and a run that is not an SPRT are refused with status 2 and nothing written; the committed history file takes a row. Two guards against drift run the real `match.sh` and `match.ps1` (where bash and PowerShell exist) in SPRT mode against the stand-in `cutechess-cli` and read back the notes and log they left: the builds with the digests of their files, the bounds, the conditions, the score and the outcome. A run at a fixed node count is recorded as "N nodes", and one with `tc=inf` but no node count is refused. |
+| `scripts/tests/test_sprt_queue.py` | Python, offline. `sprt_queue.py` with a stand-in for the match script: the tests run in order while H1 is accepted; H0, undecided and a failed match stop the queue; a test with a result is not played again, and an interrupted one is played under a new name; a request to stop is kept between two tests and an old one is ignored; a mistake in the last test is found before the first is played; a result does not count for another build, network, opening file or other bounds, nor when one of these files changed during its test; Ctrl+C leaves no result; a queue cannot run twice; every mistake in the list is named; damaged results are refused and left as they are. One test runs this system's real match script with a stand-in `cutechess-cli`, skipped without its shell. |
 | `scripts/tests/test_public_text.py` | Python, offline. The public-facing files that `AGENTS.md` names (README, `CONTRIBUTING.md`, `CHANGELOG.md`, `docs/RELEASING.md`, `docs/LICHESS.md`, `branding/README.md` and every release's notes) exist and hold no em dash and no middle dot, as the design system asks; a failure names the file, line and column. The check itself finds both characters where they are and leaves hyphens, en dashes and other text alone, and at least the five published release notes are found, so it cannot pass by reading nothing. |
 | `tests/perft.rs` | Perft acceptance tests; see "Perft" below for the positions and counts. |
 | `tests/uci.rs` | The real binary over real pipes. A whole conversation (`uci`, `isready`, `ucinewgame`, `position`, `go depth 3`, `quit`) gives the same node count and move as a direct library search with the default evaluator (the network that comes with the engine), `UseNNUE` is listed with the default `true`, and after `setoption name UseNNUE value false` and `ucinewgame` the same `go` gives the node count and move of the hand-crafted search, which are others; the name arrives in UTF-8, thirteen options are listed, nothing follows `quit` and nothing is written to stderr; during `go infinite` the first depth arrives at once, `isready` is answered and no `bestmove` is sent until `stop`, which is obeyed within five seconds; `quit` ends a running search and the process; the end of input lets a search finish; twelve lines of bad input (one blank, two not valid UTF-8, one `go` with no usable limit) and a `stop` produce ten refusals, leave the position unchanged and leave the engine alive; with arguments the binary is not a UCI engine. Reading blocks until a line arrives, so an engine that did not flush every line would hang these tests. `go searchmoves` answers with one of the moves named and reports a word that is no legal move. `go mate 2` answers by itself with `score mate 2`; `go mate 1 movetime 300` ends by the move time without such a line; `go mate 3` from the start position searches on, answering `isready`, until `stop`. A ponder hit: `go ponder movetime 1` reaches depth 6 without answering, answers `isready` meanwhile, and answers with a legal move within five seconds of `ponderhit`; a ponder miss: `stop` gives one `bestmove`, then the position actually reached and `go depth 3` give a legal move of it. |
@@ -1828,6 +1829,74 @@ SPRT: llr 1.83 (62.3%), lbound -2.94, ubound 2.94
 - Record the result as the next section says: a row in the history file,
   and its one-line summary in the commit message of the change
   (AGENTS.md).
+
+### A queue of SPRTs
+
+`scripts/sprt_queue.py` runs several SPRTs one after another from one
+command, on Windows with `match.ps1` and on Linux with `match.sh`. The
+tests are written down in a JSON file, for example `matches/m11.json`
+(`matches/` is ignored by git):
+
+```json
+{
+  "defaults": {"elo0": 0, "elo1": 5, "alpha": 0.05, "beta": 0.05,
+               "rounds": 15000, "nodes": 100000, "concurrency": 14,
+               "openings": "C:/path/to/UHO_Lichess_4852_v1.epd"},
+  "tests": [
+    {"label": "m11-lmp",
+     "test": "../target/builds/vyvrael-dev-2222222-avx2.exe",
+     "test-name": "Vyvrael dev-2222222",
+     "base": "../target/builds/vyvrael-dev-1111111-avx2.exe",
+     "base-name": "Vyvrael dev-1111111"}
+  ]
+}
+```
+
+```powershell
+python scripts/sprt_queue.py matches/m11.json --dry-run
+python scripts/sprt_queue.py matches/m11.json
+python scripts/sprt_queue.py matches/m11.json --stop
+```
+
+(`python3` on Linux.) `--dry-run` checks every test that has no result and
+prints its command. Without an option the queue plays. `--stop`, given in a
+second terminal, ends it after the test in progress; `--status` shows the
+results so far.
+
+- **The names are those of `match.sh`'s options** without the dashes:
+  `tc`, `nodes`, `hash`, `concurrency`, `openings`, `seed`, `out-dir`,
+  `deterministic`, `low-priority`, and the lists `test-option` and
+  `base-option`. `defaults` holds for every test; a test's own value comes
+  first. The bounds, `alpha`, `beta` and `rounds` have no built-in value
+  here either, and `openings` must be named, not left to `local.env`.
+  Every test needs a `label` of its own, which also goes into its file
+  names. Relative paths start at the folder of the JSON file; an `EvalFile`
+  among the options needs its full path.
+- **It goes on only after H1.** The next build usually contains the change
+  the last test was about, so H0 and undecided both stop the queue, also
+  when it is started again. Take the test out of the list and rebuild what
+  was built on it. Put tests that do not depend on each other into lists of
+  their own.
+- **All tests are checked before the first game,** so that a mistake in the
+  last one does not show up in the middle of the night.
+- **Results are kept** in `m11.results.json` beside the list, so starting
+  the queue again goes on where it stopped. A result belongs to the two
+  builds, the opening file and any `EvalFile` network (each by SHA-256) and
+  to the settings it was played with; if they changed, the queue refuses to
+  go on, and a test during which one of the files changed gets no result.
+  Tablebase files behind a `SyzygyPath` are not checked. Only the number of
+  games at once, the priority and the output folder may change.
+- **Ctrl+C ends the match too,** and an SPRT cannot be continued, so its
+  games are lost. The next start plays that test afresh, as `m11-lmp-try2`;
+  the old files stay where they are. Use `--stop` where it can wait.
+- **If the queue's own process was killed** (Task Manager, `kill`), the match
+  may still be playing. Check that no `cutechess-cli` is running before
+  starting the queue again.
+- The program's status is 0 when every test is accepted or it stopped as
+  asked, 1 when a test was not accepted, 2 for a mistake or a failed match,
+  and 130 after Ctrl+C.
+- Nothing is recorded: do that for each run as the next section says. The
+  path of its notes is in the results file.
 
 ### Recording an SPRT result
 

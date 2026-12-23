@@ -33,7 +33,7 @@ them.
 | 14 | NNUE, second generation | `milestone/14-nnue-2` | not started |
 | 15 | Style: measuring "playing for the attack" | `milestone/15-style` | not started; its acceptance rule is decided (2026-12-04) |
 | 16 | The road to 1.0.0 | `milestone/16-road-to-1.0.0` | not started |
-| - | Smaller features accepted on 2026-12-04 (the table in "Ideas for later") | `tooling/sprt-queue`, `tooling/bot-summary`, `tooling/fuzzing`; the rest within milestones 14 and 16 | not started |
+| - | Smaller features accepted on 2026-12-04 (the table in "Ideas for later") | `tooling/sprt-queue`, `tooling/bot-summary`, `tooling/fuzzing`; the rest within milestones 14 and 16 | the queue of SPRTs done on 2026-12-23; the others not started |
 
 ## Order of work
 
@@ -2427,12 +2427,12 @@ calibration is run again before the next release, not after every item.
 
 **Before the milestone** (branch `tooling/sprt-queue`):
 
-- [ ] A queue of SPRTs over `match.ps1` and `match.sh`: a list of tests
+- [x] A queue of SPRTs over `match.ps1` and `match.sh`: a list of tests
       run one after another from one command, `-DryRun` first. It stops
       when a test does not end in H1, since the next one builds on it, can
       be told to stop after the test in progress, and never starts a test
       that already has a result.
-- [ ] Its tests and documentation, an independent review, the merge.
+- [x] Its tests and documentation, an independent review, the merge.
 
 **The milestone** (branch `milestone/11-search-second-pass`):
 
@@ -2867,7 +2867,7 @@ Where each is done is in the table after the list:
 
 | Feature | Where | Still needed first |
 | --- | --- | --- |
-| A queue for SPRTs | `tooling/sprt-queue`, before milestone 11, which runs the most tests | nothing |
+| A queue for SPRTs | `tooling/sprt-queue`, before milestone 11, which runs the most tests | done on 2026-12-23: `scripts/sprt_queue.py` (TESTING.md, "A queue of SPRTs") |
 | A summary of the bot's games | `tooling/bot-summary`, any time after milestone 9 | a PGN export from the maintainer to build it against |
 | Coverage fuzzing of the readers | `tooling/fuzzing`, before milestone 16 | the tool's licence checked and recorded (the dependency rule), and the maintainer's yes to that tool by name |
 | Datagen writing records directly | milestone 14, with its datagen work | nothing |
