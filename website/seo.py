@@ -162,11 +162,21 @@ def headers(site: Site) -> str:
 
     Each file has its own rule. One rule for /assets/* would also match a
     missing file, and browsers would keep that 404 for a year.
+
+    The pages have no scripts of their own. The policy allows the two that
+    Cloudflare adds: the Web Analytics beacon, by its host, and the inline bot
+    detection script. The text of the second changes with every request, so no
+    hash fits, but Cloudflare copies the nonce in this header onto it. The
+    nonce is fixed, as no code runs for a request: it is no secret and does not
+    stop an attacker who can already add HTML to a page. It is still narrower
+    than 'unsafe-inline'. Both scripts, and Lighthouse's check of robots.txt,
+    need connect-src.
     """
     policy = "; ".join((
         "default-src 'none'", "style-src 'self'", "font-src 'self'", "img-src 'self'",
-        "manifest-src 'self'", "base-uri 'none'", "form-action 'none'",
-        "frame-ancestors 'none'",
+        "manifest-src 'self'", "connect-src 'self'",
+        "script-src 'self' 'nonce-vyvrael-cloudflare' https://static.cloudflareinsights.com",
+        "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
     ))
     kept = "\n".join(
         f"{path}\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n"

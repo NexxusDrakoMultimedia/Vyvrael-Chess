@@ -2479,7 +2479,10 @@ the same day. How it works is in [`website/README.md`](../website/README.md).
 - Where the design system and the older branding notes differ, the design
   system wins: gold is `#ffd900`, and the fractal is a texture, not the
   source of the palette.
-- The fonts are served by the site itself. No analytics and no cookies.
+- The fonts are served by the site itself. The site was planned with no
+  analytics and no cookies; later the same day the maintainer decided to
+  allow the two scripts that Cloudflare adds, Web Analytics and bot
+  detection, which can set a cookie.
 - The maintainer reviews and merges the branch, deploys, and changes DNS.
 
 Chunk checklist (branch `tooling/website`):

@@ -4,7 +4,8 @@ The source of <https://vyvrael.nexxusdrako.au/>: a home page, a results page
 and a 404 page. `build.py` (Python 3, standard library only) writes them from
 the result files of this repository to `website/dist/`, which is not
 committed. Cloudflare serves that folder as an assets-only Worker: there is
-no Worker script, no JavaScript, no analytics and no cookie.
+no Worker script, and the pages have no JavaScript of their own. Cloudflare
+adds two scripts to them, see "Cloudflare's two scripts" below.
 
 ## Where the numbers come from
 
@@ -80,9 +81,25 @@ The first must say `200` and show `content-security-policy`; the second must
 say `404`. Then open both pages and compare the version and the ladder's
 first and last rows with their sources.
 
-If Cloudflare's own features add a script to the pages (Web Analytics,
-Rocket Loader, e-mail obfuscation), the Content-Security-Policy blocks it.
-Turn the feature off for this host name instead of loosening the policy.
+## Cloudflare's two scripts
+
+The Content-Security-Policy, written by `headers()` in `seo.py`, allows two
+scripts that Cloudflare adds to the pages (the maintainer's decision,
+2026-12-23):
+
+| Script | What it does | What allows it |
+| --- | --- | --- |
+| [Web Analytics](https://developers.cloudflare.com/web-analytics/faq/) beacon | measures page loads; sets no cookie | its host in `script-src`; `connect-src 'self'` for `/cdn-cgi/rum` |
+| [JavaScript Detections](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/javascript-detections/), inline | looks for bots; can set the cookie `cf_clearance` | the nonce in `script-src`, which Cloudflare copies onto the script; `'self'` for `/cdn-cgi/challenge-platform/` |
+
+The nonce is the same for every request, because no code runs that could
+change it. It is narrower than `'unsafe-inline'`, but it is not a secret.
+
+The policy still blocks scripts from other hosts and inline scripts without
+the nonce. It does not block a Cloudflare feature whose script comes from
+this host name, under `/cdn-cgi/`. Turn off features the site does not need
+(Rocket Loader, e-mail obfuscation) for this host name instead of loosening
+the policy further.
 
 ## Later deploys and going back
 
