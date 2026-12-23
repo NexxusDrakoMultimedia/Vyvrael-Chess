@@ -302,7 +302,7 @@ pub fn weakened_move(
                 .with_history(&keys)
                 .with_limits(budget)
                 .with_stop_flag(stop)
-                .without_late_pruning();
+                .searching_every_move();
             if let Some(cell) = deadline {
                 search = search.with_deadline_cell(cell);
             }
@@ -436,7 +436,7 @@ mod tests {
 
     /// Without noise, scoring the root moves one by one finds exactly what
     /// the ordinary search finds at the same depth when it, too, skips no
-    /// late moves: the same move and the same score.
+    /// moves: the same move and the same score.
     #[test]
     fn without_noise_it_is_the_ordinary_search() {
         for (text, depth) in [
@@ -459,7 +459,7 @@ mod tests {
             ("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", 2),
         ] {
             let plain = Search::new(&HandCrafted)
-                .without_late_pruning()
+                .searching_every_move()
                 .fixed_depth(&fen(text), depth);
             let weak = choose(text, exact(depth), DEFAULT_SEED);
             assert_eq!(weak.outcome.score, plain.score, "{text}");

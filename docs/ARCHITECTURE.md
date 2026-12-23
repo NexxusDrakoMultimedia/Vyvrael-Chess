@@ -706,17 +706,30 @@ check extensions. Each was added on its own and accepted by an SPRT.
       makes a position look like mate, which a test checks on the
       positions of random games.
     - Whether a quiet move gives check is worked out without making it
-      (`quiet_move_checks`), which is quicker than playing every skipped
-      move on a copy of the board.
+      (`quiet_move_checks`), which is a little quicker than playing every
+      skipped move on a copy of the board.
     - It makes a search of a few plies less exact: a quiet defence can be
       missed until the search is deeper (see "Pinned search results" in
       TESTING.md). Weakened play, which searches only a few plies, does
-      without it (`without_late_pruning`), so the strengths of `UCI_Elo`
+      without it (`searching_every_move`), so the strengths of `UCI_Elo`
       are unchanged by it. The checks of `Variety` use it, since they
       compare a move with the score the search found.
     - It halves the bench's nodes (2,000,080 from 4,249,489). The nodes
       left out are the cheapest ones, so fewer are searched a second, by
       about 28%, and the bench takes about 35% less time.
+  - **Futility pruning** (`may_prune_futile` and `futility_margin` in
+    `negamax.rs`, since milestone 11). Up to 6 plies from the horizon, a
+    quiet move is not searched when the static evaluation and a margin,
+    100 points and 100 more for every ply of depth left, do not come above
+    alpha: the position is so far behind that a quiet move is not expected
+    to make up for it.
+    - The conditions are those of late move pruning, and like it weakened
+      play does without it (`searching_every_move` switches both off).
+    - The evaluation and the margin count as a score of the position, since
+      the skipped move was not shown to be worse. That is never above
+      alpha, so it only makes the bound the table keeps more careful.
+    - The bench counts 1,755,572 nodes with it, from 2,000,080, at about 8%
+      fewer nodes a second and in about 4% less time.
   - **Reverse futility pruning** (`reverse_futility_cutoff` in
     `negamax.rs`, since milestone 7). Up to 6 plies from the horizon, a
     position whose static evaluation is at least 100 points above beta
@@ -895,12 +908,12 @@ check extensions. Each was added on its own and accepted by an SPRT.
     KI-16 fix). A mate within the depth is the shortest only if the
     search was full width, and the reductions and prunings are not:
     internal iterative reduction, late move reductions, the null move,
-    reverse futility pruning and late move pruning can all search a shorter mate's line too
+    reverse futility pruning, late move pruning and futility pruning can all search a shorter mate's line too
     shallow to see it (from `8/3k4/8/3K4/8/8/8/7Q w - - 0 1` deepening
     with a table found a mate in 4 at depth 7 and stopped, where there is
     a mate in 3; that was known issue KI-16). So before deepening stops
     the root is searched once more to the same depth, with the whole
-    window and all five switched off, and the table ordering moves but
+    window and all six switched off, and the table ordering moves but
     settling none, since its entries come from the searches that pruned
     (a null move's cutoff is stored as a bound at the full depth). That
     search sees every line to the depth, and its value is exact there.
@@ -1332,14 +1345,15 @@ and option is listed in [UCI.md](UCI.md).
   timing, of small random weights from stream `stream::BENCH_NET` of the
   default seed: the same on every run and machine, so the node count
   with it compares the integer arithmetic of two builds. `tests/bench.rs`
-  pins the quick bench's count with it at 16 hidden units (49,634).
+  pins the quick bench's count with it at 16 hidden units (49,613).
   - **The counts** since the first net was accepted (2026-12-05): the
     bench counted 4,345,701 nodes with the embedded network and the
     quick bench 16,317; with the hand-crafted evaluation 5,248,883 and
     22,887, as before the net. The table's buckets (milestone 11) made
     the two larger ones 4,249,489 and 5,374,905, and late move pruning
-    all four 2,000,080, 7,930, 2,400,248 and 7,544. `tests/bench.rs`
-    pins them. The counts given under "Search" above are of
+    all four 2,000,080, 7,930, 2,400,248 and 7,544. With futility pruning
+    they are 1,755,572, 7,576, 2,133,663 and 7,274; `tests/bench.rs` pins
+    them. The counts given under "Search" above are of
     the hand-crafted search, as each was recorded.
   - **Speed** with the trained net, measured 2026-12-05 on the Windows
     workstation with the avx2 build of commit 6a0a6ae: about 3,332,438

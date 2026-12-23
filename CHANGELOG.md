@@ -23,6 +23,10 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 - **Late move pruning:** near the end of a search, quiet moves that come
   late in the order are skipped. In an SPRT at 100,000 nodes a move it
   gained 86.9 +/- 24.0 Elo. `UCI_Elo` plays as before.
+- **Futility pruning:** near the end of a search, quiet moves are skipped
+  when the position is too far behind for them to matter. In an SPRT at
+  100,000 nodes a move it gained 53.0 +/- 18.3 Elo. `UCI_Elo` plays as
+  before.
 - **Training data** from `vyvrael-data datagen` differs from that of 0.5.0,
   since the search has changed. 0.5.0 still makes the recorded data.
 
