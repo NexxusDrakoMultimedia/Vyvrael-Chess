@@ -109,7 +109,8 @@ fn a_whole_conversation() {
             .iter()
             .filter(|line| line.starts_with("option name "))
             .count(),
-        16
+        // A build for tuning has seventeen more.
+        if cfg!(feature = "tune") { 33 } else { 16 }
     );
     assert!(hello.contains(&"option name Variety type spin default 0 min 0 max 100".to_string()));
     assert!(

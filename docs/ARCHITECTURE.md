@@ -826,6 +826,25 @@ check extensions. Each was added on its own and accepted by an SPRT.
       weights made no difference.
     - The bench counts 1,217,496 nodes with it, from 1,265,907, at about 2%
       fewer nodes a second and in about 2% less time.
+  - **The numbers to be tuned** (`Tunables` in `tune.rs`, since milestone
+    11): seventeen margins, reductions and steps of the heuristics here,
+    each with its value, range and step in one list.
+    - In a normal build they are constants: `Tunables` is empty, its
+      methods return the numbers, and nothing is stored or read.
+    - With the Cargo feature `tune` (off by default) each is a value of the
+      `Tunables` a search is given (`Search::with_tunables`), so searches
+      with different ones can run side by side in one program, as the tuner
+      needs. Each is then a UCI option too (see UCI.md, "Options of a
+      tuning build"). Until one is changed the build counts the same nodes.
+    - Build it in a folder of its own, or it takes the place of the normal
+      program: `cargo build --release --features tune --target-dir target/tune`.
+      Never use it for a release or a match of strength.
+    - Where a whole number would be too coarse a step, the number counts
+      hundredths, so that the search still uses whole numbers only.
+    - Not in the list: the depths from which or up to which a heuristic
+      works, which are too coarse to tune this way, and the numbers of
+      correction history, where the calibration found no difference.
+    - `Variety` and weakened play always use the numbers of a normal build.
   - **Reverse futility pruning** (`reverse_futility_cutoff` in
     `negamax.rs`, since milestone 7). Up to 6 plies from the horizon, a
     position whose static evaluation is at least 100 points above beta

@@ -14,6 +14,9 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   after another with the match script of the system. It stops at the first
   test that is not accepted, or on request between two tests, and goes on
   from there when it is started again.
+- **A build for tuning** (Cargo feature `tune`, off by default): seventeen
+  margins and steps of the search become UCI options. Release builds do not
+  have them and play as before.
 
 ### Changed
 

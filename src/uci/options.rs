@@ -11,7 +11,7 @@
 use std::time::Duration;
 
 use crate::rng::SEED_MAX;
-use crate::search::{ELO_DEFAULT, ELO_MAX, ELO_MIN, VARIETY_MAX};
+use crate::search::{ELO_DEFAULT, ELO_MAX, ELO_MIN, Tunables, VARIETY_MAX};
 
 /// Default size of the transposition table, in mebibytes.
 pub const HASH_DEFAULT: u32 = 16;
@@ -109,6 +109,10 @@ pub struct Options {
     /// `SyzygyProbeLimit`: the most pieces, kings included, for which
     /// tables are used; 0 uses none.
     pub syzygy_probe_limit: u32,
+    /// The search's margins, reductions and steps, for full-strength play.
+    /// Only a build with the Cargo feature `tune` has options for them, one
+    /// each, named as in `Tunables::PARAMETERS`.
+    pub tunables: Tunables,
 }
 
 impl Default for Options {
@@ -129,6 +133,7 @@ impl Default for Options {
             syzygy_path: String::new(),
             syzygy_probe_depth: SYZYGY_PROBE_DEPTH_DEFAULT,
             syzygy_probe_limit: SYZYGY_PROBE_LIMIT_MAX,
+            tunables: Tunables::DEFAULT,
         }
     }
 }
@@ -138,7 +143,8 @@ impl Options {
     /// order a GUI should show them.
     #[must_use]
     pub fn declarations() -> Vec<String> {
-        vec![
+        #[allow(unused_mut, reason = "more are added with the feature `tune`")]
+        let mut lines = vec![
             spin("Hash", HASH_DEFAULT, 1, HASH_MAX),
             spin("Threads", 1, 1, THREADS_MAX),
             spin("Seed", 0, 0, SEED_MAX),
@@ -165,7 +171,14 @@ impl Options {
                 SYZYGY_PROBE_LIMIT_MAX,
             ),
             button("Clear Hash"),
-        ]
+        ];
+        #[cfg(feature = "tune")]
+        lines.extend(Tunables::PARAMETERS.iter().map(|parameter| {
+            let [default, min, max] =
+                [parameter.default, parameter.min, parameter.max].map(i32::unsigned_abs);
+            spin(parameter.name, default, min, max)
+        }));
+        lines
     }
 
     /// The button called `name` (letter case does not matter), if it is
@@ -222,9 +235,29 @@ impl Options {
                     parse_spin("SyzygyProbeLimit", value, 0, SYZYGY_PROBE_LIMIT_MAX)?;
             }
             "clear hash" => return Err("Clear Hash: a button has no value to set".to_string()),
-            _ => return Err(format!("unknown option: {name}")),
+            _ => return self.set_tunable(name, value),
         }
         Ok(())
+    }
+
+    /// Sets one of the search's numbers, or says that there is no option
+    /// called `name`.
+    #[cfg(feature = "tune")]
+    fn set_tunable(&mut self, name: &str, value: Option<&str>) -> Result<(), String> {
+        let parameter = Tunables::PARAMETERS
+            .iter()
+            .find(|parameter| parameter.name.eq_ignore_ascii_case(name))
+            .ok_or_else(|| format!("unknown option: {name}"))?;
+        let [min, max] = [parameter.min, parameter.max].map(i32::unsigned_abs);
+        let value = parse_spin(parameter.name, value, min, max)?;
+        self.tunables.set(parameter.name, value.cast_signed())
+    }
+
+    /// Without the feature `tune` no other option exists.
+    #[cfg(not(feature = "tune"))]
+    #[allow(clippy::unused_self, clippy::needless_pass_by_ref_mut)]
+    fn set_tunable(&mut self, name: &str, _value: Option<&str>) -> Result<(), String> {
+        Err(format!("unknown option: {name}"))
     }
 }
 
@@ -288,6 +321,13 @@ fn parse_spin(name: &str, value: Option<&str>, min: u32, max: u32) -> Result<u32
 mod tests {
     use super::*;
 
+    /// How many options for tuning follow the usual ones: none in a normal
+    /// build.
+    #[cfg(not(feature = "tune"))]
+    const TUNING: usize = 0;
+    #[cfg(feature = "tune")]
+    const TUNING: usize = Tunables::PARAMETERS.len();
+
     /// Every declared option, as (name, type) pairs read back from the
     /// declarations. A name may be several words: it runs up to `type`.
     fn declared() -> Vec<(String, String)> {
@@ -331,6 +371,35 @@ mod tests {
             // Setting the declared default changes nothing: the declaration
             // and the real default agree.
             assert_eq!(options, Options::default(), "{name}");
+        }
+    }
+
+    /// The search's numbers are options of a build for tuning only.
+    #[cfg(not(feature = "tune"))]
+    #[test]
+    fn a_normal_build_has_no_options_for_tuning() {
+        assert_eq!(declared().last().unwrap().0, "Clear Hash");
+        assert_eq!(
+            Options::default().set("LmrBase", Some("75")),
+            Err("unknown option: LmrBase".to_string())
+        );
+    }
+
+    #[cfg(feature = "tune")]
+    #[test]
+    fn a_build_for_tuning_has_an_option_for_every_number() {
+        let lines = Options::declarations();
+        assert!(lines.contains(&"option name LmrBase type spin default 75 min 0 max 200".into()));
+        for parameter in Tunables::PARAMETERS {
+            let mut options = Options::default();
+            let value = parameter.max.to_string();
+            assert_eq!(options.set(parameter.name, Some(&value)), Ok(()));
+            assert_eq!(options.tunables.get(parameter.name), Some(parameter.max));
+            let beyond = (parameter.max + 1).to_string();
+            for bad in [Some(beyond.as_str()), Some("-1"), Some("x"), None] {
+                assert!(options.set(parameter.name, bad).is_err(), "{bad:?}");
+            }
+            assert_eq!(options.tunables.get(parameter.name), Some(parameter.max));
         }
     }
 
@@ -603,7 +672,7 @@ mod tests {
     fn the_declared_options() {
         let names: Vec<String> = declared().into_iter().map(|(name, _)| name).collect();
         assert_eq!(
-            names,
+            names[..names.len() - TUNING],
             [
                 "Hash",
                 "Threads",
@@ -713,7 +782,7 @@ mod tests {
             Options::declarations()[7],
             "option name UCI_ShowWDL type check default false"
         );
-        assert_eq!(Options::declarations().len(), 16);
+        assert_eq!(Options::declarations().len(), 16 + TUNING);
         let mut options = Options::default();
         assert!(!options.show_wdl);
         assert_eq!(options.set("UCI_ShowWDL", Some("true")), Ok(()));

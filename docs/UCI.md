@@ -248,6 +248,17 @@ Full-strength play with `Variety` 0 draws no random numbers at all, so at a
 fixed depth it is the same with any `Seed`; the seed matters for limited
 strength and for `Variety`.
 
+### Options of a tuning build
+
+A build with the Cargo feature `tune` has one more spin option for each of
+the search's numbers that can be tuned: `LmrBase`, `LmrDivisor`, `LmpBase`,
+`LmpFactor`, `FpBase`, `FpMargin`, `SeeQuiet`, `SeeNoisy`, `RfpMargin`,
+`RfpImproving`, `NullBase`, `NullSlope`, `SingularMargin`,
+`AspirationWindow`, `DeltaMargin`, `BonusFactor` and `BonusMax`. They apply to
+full-strength play. `src/search/tune.rs` says what each does. No release and
+no normal build has them; there, setting one is answered with
+`unknown option`.
+
 ### Variety
 
 An engine that always plays its best move repeats its games: the same

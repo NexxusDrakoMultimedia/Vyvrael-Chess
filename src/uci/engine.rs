@@ -689,6 +689,7 @@ impl Engine {
         // their own, drawn only when it applies. With `Variety` 0 nothing
         // here changes the search or touches the generator.
         let variety = self.options.variety;
+        let tunables = self.options.tunables;
         let show_wdl = self.options.show_wdl;
         let search_stats = self.options.search_stats;
         // Not with `searchmoves`: a varied move is chosen among all moves.
@@ -717,6 +718,7 @@ impl Engine {
                 None => {
                     let mut table = table.lock().unwrap_or_else(PoisonError::into_inner);
                     let mut search = Search::new(evaluator)
+                        .with_tunables(tunables)
                         .with_history(&history)
                         .with_limits(search_limits)
                         .with_root_moves(&root_moves)
@@ -1311,6 +1313,19 @@ mod tests {
         let first = lines.iter().position(|line| line.starts_with("option "));
         assert!(first.unwrap() >= 2, "after the id lines");
         assert_eq!(lines.last().unwrap(), "uciok");
+    }
+
+    /// A number set by its option is the one the search works with.
+    #[cfg(feature = "tune")]
+    #[test]
+    fn a_tuning_option_reaches_the_search() {
+        let nodes = |setting: &str| {
+            let lines = session(&[setting, GO_KIWIPETE[0], GO_KIWIPETE[1]]);
+            answered(&lines).1
+        };
+        let usual = nodes("setoption name RfpMargin value 100");
+        assert_eq!(usual, nodes("isready"));
+        assert_ne!(usual, nodes("setoption name RfpMargin value 30"));
     }
 
     #[test]

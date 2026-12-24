@@ -22,23 +22,21 @@
 //! last move) and after the move two plies before (its own move before
 //! that) ([`QuietScores`]).
 
+use super::Tunables;
 use crate::board::{Color, Move, PieceKind, Position};
 
 /// No history value ever leaves `-HISTORY_MAX..=HISTORY_MAX`.
 pub(super) const HISTORY_MAX: i32 = 16_384;
 
-/// The largest step a single cutoff makes.
-const BONUS_MAX: i32 = 1_200;
-
 /// How much a cutoff at `depth` plies from the horizon counts: more the
 /// deeper it is, because a deep cutoff saved a large subtree and came from
-/// a search that saw more.
-pub(super) fn bonus(depth: u32) -> i32 {
+/// a search that saw more. At most [`Tunables::bonus_max`].
+pub(super) fn bonus(tunables: &Tunables, depth: u32) -> i32 {
     let depth = i32::try_from(depth).unwrap_or(i32::MAX);
     depth
         .saturating_mul(depth)
-        .saturating_mul(16)
-        .min(BONUS_MAX)
+        .saturating_mul(tunables.bonus_factor())
+        .min(tunables.bonus_max())
 }
 
 /// How well each quiet move has done in the current search: one number per
@@ -247,8 +245,14 @@ impl<'a> QuietScores<'a> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::tune::BONUS_MAX;
     use super::*;
     use crate::board::{MoveKind, Square};
+
+    /// The bonus with the numbers of a normal build.
+    fn bonus(depth: u32) -> i32 {
+        super::bonus(&Tunables::DEFAULT, depth)
+    }
 
     fn quiet(from: Square, to: Square) -> Move {
         Move::new(from, to, MoveKind::Quiet)

@@ -24,8 +24,8 @@ use super::ordering::{
 };
 use super::{
     Bound, DECIDED_BOUND, DRAW, DeadlineCell, Entry, INFINITY, Limits, MATE, MATE_BOUND, MAX_PLY,
-    SearchStats, TranspositionTable, fifty_moves_reached, insufficient_material, is_repetition,
-    mate_in, mated_in, moves_to_mate, tablebase_win_in,
+    SearchStats, TranspositionTable, Tunables, fifty_moves_reached, insufficient_material,
+    is_repetition, mate_in, mated_in, moves_to_mate, tablebase_win_in,
 };
 use crate::attacks::{bishop_attacks, knight_attacks, pawn_attacks, rook_attacks};
 use crate::board::{Color, Move, MoveKind, PieceKind, Position, Square};
@@ -268,6 +268,9 @@ pub struct Search<'a> {
     /// The depth the root is being searched to: no line is made longer by
     /// singular extensions from twice as many plies on.
     root_depth: u32,
+    /// The margins, reductions and steps to search with: those of a normal
+    /// build unless [`Search::with_tunables`] gave others.
+    tunables: Tunables,
     /// Whether the search running is the check of a mate (see
     /// [`Search::check_mate`]): nothing is reduced or pruned on a guess,
     /// the table orders moves but settles nothing, and lines that cannot
@@ -317,9 +320,15 @@ const LN_THOUSANDTHS: [u32; 63] = [
 /// the first late moves at low depth, more the later the move and the
 /// deeper the search, since both make it likelier that the move changes
 /// nothing. Always at least one ply is left to search.
-fn late_move_reduction(depth: u32, searched: u32) -> u32 {
+///
+/// 0.75 and 2.25 are [`Tunables::lmr_base`] and [`Tunables::lmr_divisor`],
+/// in hundredths; both sides of the division are multiplied by what makes
+/// them whole numbers.
+fn late_move_reduction(tunables: &Tunables, depth: u32, searched: u32) -> u32 {
     let ln = |n: u32| LN_THOUSANDTHS[n.clamp(1, 63) as usize - 1];
-    let reduction = (1_687_500 + ln(depth) * ln(searched)) / 2_250_000;
+    let divisor = tunables.lmr_divisor().unsigned_abs();
+    let base = tunables.lmr_base().unsigned_abs() * divisor * 100;
+    let reduction = (base + ln(depth) * ln(searched)) / (divisor * 10_000);
     reduction.min(depth.saturating_sub(2))
 }
 
@@ -329,10 +338,12 @@ const LMP_MAX_DEPTH: u32 = 6;
 
 /// How many moves of a position are searched at `depth` before the quiet
 /// moves still to come are skipped (late move pruning): three, and the
-/// square of the depth, a customary formula, to be tuned at the end of
-/// milestone 11. The deeper the search, the more moves get their chance.
-const fn late_move_limit(depth: u32) -> u32 {
-    3 + depth * depth
+/// square of the depth, a customary formula ([`Tunables::lmp_base`] and
+/// [`Tunables::lmp_factor`], in hundredths). The deeper the search, the more
+/// moves get their chance.
+const fn late_move_limit(tunables: &Tunables, depth: u32) -> u32 {
+    let (base, factor) = (tunables.lmp_base(), tunables.lmp_factor());
+    (base.unsigned_abs() + factor.unsigned_abs() * depth * depth) / 100
 }
 
 /// Futility pruning of moves is used up to this depth, as reverse
@@ -341,10 +352,10 @@ const FP_MAX_DEPTH: u32 = 6;
 
 /// How much a quiet move is expected to improve on the static evaluation
 /// at most, with `depth` plies left (futility pruning): a pawn for each of
-/// them and one more, the customary size, to be tuned at the end of
-/// milestone 11.
-const fn futility_margin(depth: u32) -> Score {
-    100 + 100 * depth as Score
+/// them and one more, the customary size ([`Tunables::fp_margin`] and
+/// [`Tunables::fp_base`]).
+const fn futility_margin(tunables: &Tunables, depth: u32) -> Score {
+    tunables.fp_base() + tunables.fp_margin() * depth as Score
 }
 
 /// Pruning by static exchange evaluation is used up to this depth, as the
@@ -355,26 +366,21 @@ const SEE_MAX_DEPTH: u32 = 6;
 /// searched, with `depth` plies left (pruning by static exchange
 /// evaluation): the deeper the search, the more room for a sacrifice to pay
 /// off. A capture or promotion may lose a pawn for every ply; a quiet move,
-/// which has won nothing, half of that. Customary sizes, to be tuned at the
-/// end of milestone 11, in the values of the exchange evaluation.
-const fn exchange_margin(depth: u32, quiet: bool) -> i32 {
-    (if quiet { 50 } else { 100 }) * depth as i32
+/// which has won nothing, half of that. Customary sizes
+/// ([`Tunables::see_noisy`] and [`Tunables::see_quiet`]), in the values of
+/// the exchange evaluation.
+const fn exchange_margin(tunables: &Tunables, depth: u32, quiet: bool) -> i32 {
+    let a_ply = if quiet {
+        tunables.see_quiet()
+    } else {
+        tunables.see_noisy()
+    };
+    a_ply * depth as i32
 }
 
 /// Reverse futility pruning is used up to this depth: further from the
 /// horizon too much can still happen for the evaluation to be trusted.
 const RFP_MAX_DEPTH: u32 = 6;
-
-/// How far above beta the evaluation must be, per ply of depth left, for
-/// reverse futility pruning: about a pawn for each move the opponent has
-/// to change things with.
-const RFP_MARGIN: Score = 100;
-
-/// How much smaller the margin of reverse futility pruning is when the side
-/// to move stands better than at its move before: half a pawn. A position
-/// on the way up is less likely to fall back below beta. To be tuned at
-/// the end of milestone 11.
-const RFP_IMPROVING: Score = 50;
 
 /// Principal variation search asks with a window of one point from this
 /// depth up. At depth 1 every move leads to a quiescence search, where a
@@ -394,10 +400,6 @@ const IIR_MIN_DEPTH: u32 = 4;
 /// next, so a window around them would miss often for nothing saved.
 const ASPIRATION_MIN_DEPTH: u32 = 4;
 
-/// How far on each side of the score of the iteration before the first
-/// window of an iteration reaches: a quarter of a pawn.
-const ASPIRATION_WINDOW: Score = 25;
-
 /// Once the widening step of an aspiration window passes this, the side
 /// that missed is opened completely: the score has moved by many pawns,
 /// and further narrow guesses would only cost more searches.
@@ -411,9 +413,11 @@ const NULL_MIN_DEPTH: u32 = 3;
 /// How much shallower the search after a null move is than the search of
 /// a real move would be, at `depth`: two plies, and one more for every
 /// four plies of depth. The deeper the search, the more it can afford to
-/// take on trust.
-const fn null_reduction(depth: u32) -> u32 {
-    2 + depth / 4
+/// take on trust. ([`Tunables::null_base`] and [`Tunables::null_slope`], in
+/// hundredths.)
+const fn null_reduction(tunables: &Tunables, depth: u32) -> u32 {
+    let (base, slope) = (tunables.null_base(), tunables.null_slope());
+    (base.unsigned_abs() + slope.unsigned_abs() * depth) / 100
 }
 
 /// The least depth at which the table's move is tested for being singular
@@ -424,10 +428,6 @@ const SINGULAR_MIN_DEPTH: u32 = 8;
 /// How many plies shallower than now the table's result may have been
 /// found to still say what its move is worth.
 const SINGULAR_ENTRY_PLIES: u32 = 3;
-
-/// How far below the table's score every other move must stay for the
-/// table's move to be singular, in centipawns for every ply of depth.
-const SINGULAR_MARGIN: Score = 2;
 
 /// The pieces of the side to move that are not pawns or the king.
 fn pieces_of_mover(pos: &Position) -> u32 {
@@ -545,6 +545,7 @@ impl<'a> Search<'a> {
             singular_tests: (0, 0),
             excluded: vec![None; MAX_PLY + 2],
             root_depth: 0,
+            tunables: Tunables::DEFAULT,
             checking_mate: false,
             mate_checks: (0, 0),
         }
@@ -584,6 +585,15 @@ impl<'a> Search<'a> {
     #[must_use]
     pub fn with_limits(mut self, limits: Limits) -> Search<'a> {
         self.limits = limits;
+        self
+    }
+
+    /// Searches with these margins, reductions and steps instead of the
+    /// usual ones. Without the Cargo feature `tune` there are no others, and
+    /// this changes nothing.
+    #[must_use]
+    pub const fn with_tunables(mut self, tunables: Tunables) -> Search<'a> {
+        self.tunables = tunables;
         self
     }
 
@@ -1002,7 +1012,7 @@ impl<'a> Search<'a> {
     }
 
     /// One iteration of [`Search::iterate`] with an aspiration window:
-    /// the root is first searched with a window of [`ASPIRATION_WINDOW`]
+    /// the root is first searched with a window of [`Tunables::aspiration_window`]
     /// on each side of `guess`, the score of the iteration before. A
     /// narrow window cuts off more of the tree; if the score falls outside
     /// it, the side it missed on is widened, twice as far each time, and
@@ -1013,7 +1023,7 @@ impl<'a> Search<'a> {
     /// A decided score (a mate or a tablebase result), or a step past [`ASPIRATION_MAX_STEP`], opens the
     /// side that missed completely.
     fn search_aspirated(&mut self, pos: &Position, depth: u32, guess: Score) -> Outcome {
-        let mut step = ASPIRATION_WINDOW;
+        let mut step = self.tunables.aspiration_window();
         let (mut lower, mut upper) = (guess - step, guess + step);
         loop {
             let outcome = self.search_root(pos, depth, lower, upper);
@@ -1389,11 +1399,14 @@ impl<'a> Search<'a> {
                 && alpha.abs() < DECIDED_BOUND
                 && is_quiet(pos, mv)
             {
-                let late =
-                    may_prune_late && searched >= late_move_limit(depth) >> u32::from(worsening);
+                let late = may_prune_late
+                    && searched >= late_move_limit(&self.tunables, depth) >> u32::from(worsening);
                 // What the move is expected to reach at most.
                 let hoped = (may_prune_futile && !late)
-                    .then(|| self.static_eval(pos, ply, &mut static_eval) + futility_margin(depth))
+                    .then(|| {
+                        self.static_eval(pos, ply, &mut static_eval)
+                            + futility_margin(&self.tunables, depth)
+                    })
                     .filter(|&hoped| hoped <= alpha);
                 if (late || hoped.is_some()) && !gives_check(pos, mv) {
                     if let Some(hoped) = hoped {
@@ -1412,7 +1425,11 @@ impl<'a> Search<'a> {
                 && any_legal
                 && best.abs() < DECIDED_BOUND
                 && alpha.abs() < DECIDED_BOUND
-                && loses_more_than(pos, mv, exchange_margin(depth, is_quiet(pos, mv)))
+                && loses_more_than(
+                    pos,
+                    mv,
+                    exchange_margin(&self.tunables, depth, is_quiet(pos, mv)),
+                )
                 && !gives_check(pos, mv)
             {
                 self.exchange_pruned += 1;
@@ -1444,7 +1461,8 @@ impl<'a> Search<'a> {
                 let reduction = if reduce {
                     // A ply more where things are getting worse, but one is
                     // always left to search.
-                    (late_move_reduction(depth, searched) + u32::from(worsening)).min(depth - 2)
+                    (late_move_reduction(&self.tunables, depth, searched) + u32::from(worsening))
+                        .min(depth - 2)
                 } else {
                     0
                 };
@@ -1471,7 +1489,7 @@ impl<'a> Search<'a> {
                             self.killers[ply].remember(mv);
                             // The move that cut off gains, and the quiet
                             // moves tried in vain before it lose as much.
-                            let (side, step) = (pos.side_to_move(), bonus(depth));
+                            let (side, step) = (pos.side_to_move(), bonus(&self.tunables, depth));
                             self.history.reward(side, mv, step);
                             for &tried in &quiet_failures {
                                 self.history.punish(side, tried, step);
@@ -1634,7 +1652,7 @@ impl Search<'_> {
     /// if it fails there is nothing to fall back on, so it is worth looking
     /// at more closely. Whether it is, is found out by searching the
     /// position without it, about half as deep, with a window of one point
-    /// at the table's score less a margin ([`SINGULAR_MARGIN`]): if the
+    /// at the table's score less a margin ([`Tunables::singular_margin`]): if the
     /// others all stay below, the move is singular. With no other legal move
     /// it always is.
     ///
@@ -1649,7 +1667,7 @@ impl Search<'_> {
         known: Option<Entry>,
     ) -> Option<Move> {
         let (mv, score) = self.singular_candidate(pos, depth, ply, known)?;
-        let bar = score - SINGULAR_MARGIN * depth as Score;
+        let bar = score - self.tunables.singular_margin() * depth as Score / 100;
         self.singular_tests.0 += 1;
         self.excluded[ply] = Some(mv);
         let others = self.negamax(pos, (depth - 1) / 2, ply, bar - 1, bar);
@@ -1844,8 +1862,8 @@ impl Search<'_> {
     /// evaluation is far above beta is cut off without being searched.
     /// Returns the score to cut off with, or `None`.
     ///
-    /// "Far" is [`RFP_MARGIN`] for every ply of depth left, less
-    /// [`RFP_IMPROVING`] if the side to move is improving: the side to
+    /// "Far" is [`Tunables::rfp_margin`] for every ply of depth left, less
+    /// [`Tunables::rfp_improving`] if the side to move is improving: the side to
     /// move is so well off that the few moves left to search are not
     /// expected to bring it below beta, whatever they are. It is the
     /// mirror image of futility pruning, which gives up on moves that
@@ -1875,9 +1893,10 @@ impl Search<'_> {
         {
             return None;
         }
-        let mut margin = RFP_MARGIN * depth as Score;
+        let mut margin = self.tunables.rfp_margin() * depth as Score;
         if self.improving(ply) == Some(true) {
-            margin -= RFP_IMPROVING;
+            // Never less than nothing, whatever the numbers are tuned to.
+            margin = (margin - self.tunables.rfp_improving()).max(0);
         }
         let cautious = self.static_eval(pos, ply, static_eval) - margin;
         (cautious >= beta).then_some(cautious)
@@ -2075,7 +2094,7 @@ impl Search<'_> {
         if !self.null_move_applies(pos, depth, ply, beta, static_eval) {
             return None;
         }
-        let reduced = depth.saturating_sub(1 + null_reduction(depth));
+        let reduced = depth.saturating_sub(1 + null_reduction(&self.tunables, depth));
         let mut next = pos.clone();
         next.make_null_move();
         // No piece moves: the child's accumulator is a copy of this one.
@@ -2208,7 +2227,7 @@ impl Search<'_> {
             // evaluation can be large enough for the sum to pass them, and
             // no capture makes a position that is not a mate into one.
             if let Some(stand_pat) = standing {
-                let hopeful = stand_pat + gain(pos, mv) + DELTA_MARGIN;
+                let hopeful = stand_pat + gain(pos, mv) + self.tunables.delta_margin();
                 if hopeful <= alpha && !next.in_check() {
                     best = best.max(hopeful.min(MATE_BOUND - 1));
                     continue;
@@ -2241,12 +2260,6 @@ impl Search<'_> {
         }
     }
 }
-
-/// The margin of delta pruning in the quiescence search, in centipawns: how
-/// much more than the material it takes a capture is allowed to be worth,
-/// by what it does to the placing of the pieces, before it is given up as
-/// unable to reach alpha. Two pawns is the customary figure.
-const DELTA_MARGIN: Score = 200;
 
 /// Whether the side to move, which must **not be in check**, has a pawn or
 /// a knight that is certain to have a legal move. `false` means "not
@@ -2362,8 +2375,63 @@ fn no_moves_score(pos: &Position, ply: usize) -> Score {
 #[cfg(test)]
 mod tests {
     use super::super::mate_in;
+    use super::super::tune::{DELTA_MARGIN, RFP_IMPROVING, RFP_MARGIN};
     use super::*;
     use crate::eval::HandCrafted;
+
+    // The formulas with the numbers of a normal build.
+
+    fn late_move_reduction(depth: u32, searched: u32) -> u32 {
+        super::late_move_reduction(&Tunables::DEFAULT, depth, searched)
+    }
+
+    fn late_move_limit(depth: u32) -> u32 {
+        super::late_move_limit(&Tunables::DEFAULT, depth)
+    }
+
+    fn futility_margin(depth: u32) -> Score {
+        super::futility_margin(&Tunables::DEFAULT, depth)
+    }
+
+    fn exchange_margin(depth: u32, quiet: bool) -> i32 {
+        super::exchange_margin(&Tunables::DEFAULT, depth, quiet)
+    }
+
+    fn null_reduction(depth: u32) -> u32 {
+        super::null_reduction(&Tunables::DEFAULT, depth)
+    }
+
+    /// Every number that can be tuned is one the search uses: a search with
+    /// it at one end of its range or the other visits other positions.
+    #[cfg(feature = "tune")]
+    #[test]
+    fn every_tunable_number_changes_the_search() {
+        let nodes = |tunables: Tunables| {
+            // A middlegame, and one deep enough for singular extensions.
+            [
+                (KIWIPETE, 7),
+                ("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1", 11),
+            ]
+            .map(|(text, depth)| {
+                let mut table = TranspositionTable::new(8).unwrap();
+                let mut searcher = Search::new(&HandCrafted)
+                    .with_limits(Limits::depth(depth))
+                    .with_tunables(tunables)
+                    .with_table(&mut table);
+                searcher.iterate(&fen(text), &mut |_| {});
+                searcher.nodes()
+            })
+        };
+        let usual = nodes(Tunables::DEFAULT);
+        for parameter in Tunables::PARAMETERS {
+            let changed = [parameter.min, parameter.max].map(|value| {
+                let mut tunables = Tunables::DEFAULT;
+                tunables.set(parameter.name, value).unwrap();
+                nodes(tunables) != usual
+            });
+            assert_eq!(changed, [true, true], "{}", parameter.name);
+        }
+    }
 
     fn fen(text: &str) -> Position {
         Position::from_fen(text).unwrap()
