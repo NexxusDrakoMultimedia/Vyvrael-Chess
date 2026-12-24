@@ -745,6 +745,20 @@ check extensions. Each was added on its own and accepted by an SPRT.
       back promotes as well, so there the exchange is always worked out.
     - The bench counts 1,451,111 nodes with it, from 1,755,572, at about 5%
       fewer nodes a second and in about 13% less time.
+  - **The "improving" flag** (`improving` and `eval_to_compare` in
+    `negamax.rs`, since milestone 11). Whether the side to move stands
+    better, by the static evaluation, than when it was last to move two
+    plies before, or four plies before if it was in check then. A side that
+    is improving needs 50 points less of a margin for reverse futility
+    pruning; for one that is not, late move pruning lets half as many moves
+    through and late moves are reduced a ply more, with a ply always left.
+    - In check, near the root and after two checks there is nothing to
+      compare; the flag is unknown and changes nothing.
+    - It needs the evaluation of every position not in check, which before
+      was worked out only when a pruning asked for it.
+    - Weakened play and the check of a mate do without it.
+    - The bench counts 1,141,634 nodes with it, from 1,451,111, at about 9%
+      fewer nodes a second and in about 14% less time.
   - **Reverse futility pruning** (`reverse_futility_cutoff` in
     `negamax.rs`, since milestone 7). Up to 6 plies from the horizon, a
     position whose static evaluation is at least 100 points above beta
@@ -1361,7 +1375,7 @@ and option is listed in [UCI.md](UCI.md).
   timing, of small random weights from stream `stream::BENCH_NET` of the
   default seed: the same on every run and machine, so the node count
   with it compares the integer arithmetic of two builds. `tests/bench.rs`
-  pins the quick bench's count with it at 16 hidden units (45,737).
+  pins the quick bench's count with it at 16 hidden units (41,208).
   - **The counts** since the first net was accepted (2026-12-05): the
     bench counted 4,345,701 nodes with the embedded network and the
     quick bench 16,317; with the hand-crafted evaluation 5,248,883 and
@@ -1369,8 +1383,9 @@ and option is listed in [UCI.md](UCI.md).
     the two larger ones 4,249,489 and 5,374,905, and late move pruning
     all four 2,000,080, 7,930, 2,400,248 and 7,544. With futility pruning
     they were 1,755,572, 7,576, 2,133,663 and 7,274, and with pruning by
-    exchange they are 1,451,111, 6,528, 1,874,664 and 6,222;
-    `tests/bench.rs` pins them. The counts given under "Search" above are of
+    exchange 1,451,111, 6,528, 1,874,664 and 6,222. With the "improving"
+    flag they are 1,141,634, 5,816, 1,296,110 and 5,711; `tests/bench.rs`
+    pins them. The counts given under "Search" above are of
     the hand-crafted search, as each was recorded.
   - **Speed** with the trained net, measured 2026-12-05 on the Windows
     workstation with the avx2 build of commit 6a0a6ae: about 3,332,438

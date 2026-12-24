@@ -1905,10 +1905,10 @@ mod tests {
         assert_eq!(shown[..3], plain[..3]);
         assert_eq!(shown[3], "info string stats depth 1 nodes 21");
         assert_eq!(shown[4], "info string stats depth 2 nodes 47 ebf 2.23");
-        assert_eq!(shown[5], "info string stats depth 3 nodes 140 ebf 2.97");
+        assert_eq!(shown[5], "info string stats depth 3 nodes 112 ebf 2.38");
         assert!(shown[6].starts_with("info string stats cutoffs "));
         assert!(shown[7].starts_with("info string stats qnodes "));
-        assert!(shown[7].contains(" of 208 ("));
+        assert!(shown[7].contains(" of 180 ("));
         assert!(shown[8].starts_with("info string stats table probes "));
         assert_eq!(shown[9], plain[3]);
         assert!(shown[9].starts_with("bestmove "));
@@ -2049,8 +2049,8 @@ mod tests {
         engine.handle("go infinite");
         // Deep enough for the table to hold something that shows.
         let started = Instant::now();
-        while captured.lines().len() < 6 {
-            assert!(started.elapsed() < Duration::from_secs(60), "no depth 6");
+        while captured.lines().len() < 10 {
+            assert!(started.elapsed() < Duration::from_secs(60), "no depth 10");
             thread::sleep(Duration::from_millis(1));
         }
         engine.handle(press);

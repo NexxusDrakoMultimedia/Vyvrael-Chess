@@ -30,6 +30,11 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 - **Pruning by exchange:** near the end of a search, moves that lose too
   much material are skipped, unless they give check. In an SPRT at 100,000
   nodes a move it gained 61.8 +/- 19.9 Elo. `UCI_Elo` plays as before.
+- **Improving or not:** the search notices whether a side stands better
+  than at its move before, and looks less deeply into late moves where it
+  does not. In an SPRT at 100,000 nodes a move it gained 8.5 +/- 6.2 Elo,
+  and a second one at 1,000,000 nodes showed no loss. `UCI_Elo` plays as
+  before.
 - **Training data** from `vyvrael-data datagen` differs from that of 0.5.0,
   since the search has changed. 0.5.0 still makes the recorded data.
 

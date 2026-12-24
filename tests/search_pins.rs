@@ -6,7 +6,7 @@
 //! A fixed-depth search uses no clock and no randomness, so its score, best
 //! move and node count are fully determined by the code. These values are
 //! **recorded from this implementation** (first on 2026-11-20, last
-//! updated on 2026-12-23 with pruning by exchange); they are not an
+//! updated on 2026-12-24 with the "improving" flag); they are not an
 //! independent reference the way perft counts are. Their job is to notice
 //! change: any edit to move generation order, evaluation or search that
 //! alters what the engine does at fixed depth will fail here.
@@ -25,9 +25,9 @@ const PINS: [(&str, u32, i32, u64, &str); 7] = [
     (
         "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
         4,
-        0,
-        968,
-        "d2d4 d7d5 b1c3 b8c6",
+        3,
+        465,
+        "d2d4 b8c6 e2e3 d7d6",
     ),
     (
         "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
@@ -39,9 +39,9 @@ const PINS: [(&str, u32, i32, u64, &str); 7] = [
     (
         "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
         5,
-        45,
-        3_675,
-        "b4f4 h4g3 f4f7 h5c5 a5b4 g3g2",
+        35,
+        2_990,
+        "e2e3 c7c5 b4f4 h4g3 b5b6 g3g2",
     ),
     (
         "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1",
@@ -67,9 +67,9 @@ const PINS: [(&str, u32, i32, u64, &str); 7] = [
     (
         "4k3/8/3p4/4p3/8/8/4Q3/4K3 w - - 0 1",
         4,
-        686,
-        4_265,
-        "e2h5 e8d7 h5f7 d7d8 f7f6 d8d7 e1d2",
+        683,
+        2_023,
+        "e2c4 e8e7 e1e2 e7f6",
     ),
 ];
 

@@ -156,6 +156,14 @@ pub struct Search<'a> {
     /// verify a null move: its own moves must then really be searched, so
     /// nothing may cut it off from its evaluation alone.
     verifying: Vec<bool>,
+    /// `evals[p]` is the static evaluation of the position at ply `p` of
+    /// the line being searched, for its side to move; `None` if that side is
+    /// in check or it was not worked out. See [`Search::improving`].
+    evals: Vec<Option<Score>>,
+    /// Whether evaluations are compared along the line (the "improving"
+    /// flag). Always true outside the tests, which compare the search with
+    /// and without it, and weakened play.
+    trends: bool,
     /// Whether null-move pruning is used at all. Always true outside the
     /// tests, which compare the search with and without it.
     null_moves: bool,
@@ -325,6 +333,12 @@ const RFP_MAX_DEPTH: u32 = 6;
 /// to change things with.
 const RFP_MARGIN: Score = 100;
 
+/// How much smaller the margin of reverse futility pruning is when the side
+/// to move stands better than at its move before: half a pawn. A position
+/// on the way up is less likely to fall back below beta. To be tuned at
+/// the end of milestone 11.
+const RFP_IMPROVING: Score = 50;
+
 /// Principal variation search asks with a window of one point from this
 /// depth up. At depth 1 every move leads to a quiescence search, where a
 /// bound costs hardly less than the value, so a move that beat alpha
@@ -449,6 +463,8 @@ impl<'a> Search<'a> {
             history: History::new(),
             no_null: vec![false; MAX_PLY + 2],
             verifying: vec![false; MAX_PLY + 2],
+            evals: vec![None; MAX_PLY + 2],
+            trends: true,
             null_moves: true,
             nulls: NullCounts::default(),
             futility: true,
@@ -475,14 +491,16 @@ impl<'a> Search<'a> {
     }
 
     /// Searches every move, without the prunings that skip moves (late move
-    /// pruning, futility pruning and pruning by exchange). For weakened play, which scores each
-    /// root move by a search of its own to a depth of a few plies: there
-    /// they would leave out moves the opponent really has, and change the
-    /// strengths that `UCI_Elo` was calibrated to.
+    /// pruning, futility pruning and pruning by exchange), and without
+    /// comparing evaluations along the line, which steers what is left. For
+    /// weakened play, which scores each root move by a search of its own to
+    /// a depth of a few plies: there the prunings would leave out moves the
+    /// opponent really has, and all of it would change the strengths that
+    /// `UCI_Elo` was calibrated to.
     #[must_use]
     pub(super) fn searching_every_move(mut self) -> Search<'a> {
         (self.late_pruning, self.move_futility) = (false, false);
-        self.exchange_pruning = false;
+        (self.exchange_pruning, self.trends) = (false, false);
         self
     }
 
@@ -760,11 +778,12 @@ impl<'a> Search<'a> {
             self.late_pruning,
             self.move_futility,
             self.exchange_pruning,
+            self.trends,
         );
         self.shield = Shield::Nothing;
         (self.iir, self.reductions, self.null_moves) = (false, false, false);
         (self.futility, self.late_pruning, self.move_futility) = (false, false, false);
-        self.exchange_pruning = false;
+        (self.exchange_pruning, self.trends) = (false, false);
         self.checking_mate = true;
         let outcome = self.search_root(pos, depth, -INFINITY, INFINITY);
         self.checking_mate = false;
@@ -777,6 +796,7 @@ impl<'a> Search<'a> {
             self.late_pruning,
             self.move_futility,
             self.exchange_pruning,
+            self.trends,
         ) = saved;
         outcome
     }
@@ -813,6 +833,7 @@ impl<'a> Search<'a> {
         self.history.clear();
         self.no_null.fill(false);
         self.verifying.fill(false);
+        self.evals.fill(None);
         self.nulls = NullCounts::default();
         self.reduced = (0, 0);
         self.late_pruned = 0;
@@ -959,6 +980,7 @@ impl<'a> Search<'a> {
     fn search_root(&mut self, pos: &Position, depth: u32, lower: Score, upper: Score) -> Outcome {
         self.pv[0].clear();
         self.refresh_accumulator(pos, 0);
+        self.evals[0] = self.eval_to_compare(pos, 0);
         let mut alpha = lower;
         let mut best = -INFINITY;
         let mut best_move = None;
@@ -1200,9 +1222,13 @@ impl<'a> Search<'a> {
         // `internal_reduction`).
         let depth = depth - self.internal_reduction(depth, table_move);
 
-        // The static evaluation, worked out at most once for the two
-        // prunings below, and only if one of them gets as far as asking.
-        let mut static_eval = None;
+        // The static evaluation, worked out at most once: here, to be
+        // compared along the line, or if that is switched off when one of
+        // the prunings below asks for it.
+        let mut static_eval = self.eval_to_compare(pos, ply);
+        self.evals[ply] = static_eval;
+        // Unknown counts as neither better nor worse.
+        let worsening = self.improving(ply) == Some(false);
         if undecided
             && !self.verifying[ply]
             && let Some(score) =
@@ -1249,7 +1275,8 @@ impl<'a> Search<'a> {
                 && alpha.abs() < DECIDED_BOUND
                 && is_quiet(pos, mv)
             {
-                let late = may_prune_late && searched >= late_move_limit(depth);
+                let late =
+                    may_prune_late && searched >= late_move_limit(depth) >> u32::from(worsening);
                 // What the move is expected to reach at most.
                 let hoped = (may_prune_futile && !late)
                     .then(|| self.static_eval(pos, ply, &mut static_eval) + futility_margin(depth))
@@ -1298,7 +1325,9 @@ impl<'a> Search<'a> {
                     && is_quiet(pos, mv)
                     && !next.in_check();
                 let reduction = if reduce {
-                    late_move_reduction(depth, searched)
+                    // A ply more where things are getting worse, but one is
+                    // always left to search.
+                    (late_move_reduction(depth, searched) + u32::from(worsening)).min(depth - 2)
                 } else {
                     0
                 };
@@ -1563,7 +1592,8 @@ impl Search<'_> {
     /// evaluation is far above beta is cut off without being searched.
     /// Returns the score to cut off with, or `None`.
     ///
-    /// "Far" is [`RFP_MARGIN`] for every ply of depth left: the side to
+    /// "Far" is [`RFP_MARGIN`] for every ply of depth left, less
+    /// [`RFP_IMPROVING`] if the side to move is improving: the side to
     /// move is so well off that the few moves left to search are not
     /// expected to bring it below beta, whatever they are. It is the
     /// mirror image of futility pruning, which gives up on moves that
@@ -1593,9 +1623,37 @@ impl Search<'_> {
         {
             return None;
         }
-        let margin = RFP_MARGIN * depth as Score;
+        let mut margin = RFP_MARGIN * depth as Score;
+        if self.improving(ply) == Some(true) {
+            margin -= RFP_IMPROVING;
+        }
         let cautious = self.static_eval(pos, ply, static_eval) - margin;
         (cautious >= beta).then_some(cautious)
+    }
+
+    /// The static evaluation of `pos`, at `ply` of the line being searched,
+    /// to be compared with those before and after it: `None` in check, where
+    /// it says little, and when comparing is switched off.
+    fn eval_to_compare(&self, pos: &Position, ply: usize) -> Option<Score> {
+        (self.trends && !pos.in_check()).then(|| self.evaluate_at(pos, ply))
+    }
+
+    /// The "improving" flag: whether the side to move at `ply` stands better
+    /// than when it was last to move, two plies before, by the static
+    /// evaluation; if it was in check then, than four plies before. `None`
+    /// if there is nothing to compare: in check, near the root, or after
+    /// two checks.
+    ///
+    /// A side whose moves are working out is worth searching with care, and
+    /// is likelier to hold a score above beta; one that is getting worse
+    /// will hardly find its rescue among the late quiet moves. So the flag
+    /// moves the margin of reverse futility pruning, halves the moves that
+    /// late move pruning lets through, and adds a ply to the reductions.
+    /// Where it is `None` all three are as they are without it.
+    fn improving(&self, ply: usize) -> Option<bool> {
+        let now = self.evals[ply]?;
+        let before = |plies: usize| ply.checked_sub(plies).and_then(|at| self.evals[at]);
+        before(2).or_else(|| before(4)).map(|then| now > then)
     }
 
     /// The static evaluation of `pos`, worked out the first time it is
@@ -4254,6 +4312,91 @@ mod tests {
             ("3q2k1/5ppp/8/8/Q7/8/6K1/4R3 w - - 0 1", 5),
         ] {
             let [(with, _, _), (without, _, _)] = with_and_without_exchange_pruning(text, depth);
+            assert!(crate::search::is_mate_score(without.score), "{text}");
+            assert_eq!(with.score, without.score, "{text}");
+            assert_eq!(with.best_move, without.best_move, "{text}");
+        }
+    }
+
+    /// The flag compares with two plies before, with four if that was a
+    /// check, and knows nothing where there is nothing to compare.
+    #[test]
+    fn improving_compares_with_the_same_sides_last_move() {
+        let mut searcher = Search::new(&HandCrafted);
+        searcher.evals[..6].copy_from_slice(&[
+            Some(10),
+            Some(-50),
+            Some(11),
+            None,
+            Some(11),
+            Some(-49),
+        ]);
+        // The first two plies have nothing before them.
+        assert_eq!(searcher.improving(0), None);
+        assert_eq!(searcher.improving(1), None);
+        assert_eq!(searcher.improving(2), Some(true));
+        // In check.
+        assert_eq!(searcher.improving(3), None);
+        // No better is not improving.
+        assert_eq!(searcher.improving(4), Some(false));
+        // In check two plies before: compared with four.
+        assert_eq!(searcher.improving(5), Some(true));
+        searcher.evals[1] = None;
+        assert_eq!(searcher.improving(5), None);
+    }
+
+    /// In check there is no evaluation to compare, nor when comparing is
+    /// switched off, as weakened play has it.
+    #[test]
+    fn evaluations_are_compared_only_out_of_check() {
+        let quiet = fen(KIWIPETE);
+        let checked = fen("4r1k1/8/8/8/8/8/8/R2QK3 w - - 0 1");
+        let searcher = Search::new(&HandCrafted);
+        let stands = HandCrafted.evaluate(&quiet);
+        assert_eq!(searcher.eval_to_compare(&quiet, 1), Some(stands));
+        assert_eq!(searcher.eval_to_compare(&checked, 1), None);
+        let without = Search::new(&HandCrafted).searching_every_move();
+        assert_eq!(without.eval_to_compare(&quiet, 1), None);
+    }
+
+    /// Reverse futility pruning asks for half a pawn less of a side that is
+    /// improving, and for the whole margin otherwise.
+    #[test]
+    fn an_improving_side_needs_less_of_a_margin() {
+        let ahead = fen("r3k3/8/8/8/8/8/8/R2QK3 w - - 0 1");
+        let stands = HandCrafted.evaluate(&ahead);
+        for (before, margin) in [
+            (None, 2 * RFP_MARGIN),
+            (Some(stands), 2 * RFP_MARGIN),
+            (Some(stands - 1), 2 * RFP_MARGIN - RFP_IMPROVING),
+        ] {
+            let mut searcher = Search::new(&HandCrafted);
+            (searcher.evals[1], searcher.evals[3]) = (before, Some(stands));
+            let cutoff = |beta| searcher.reverse_futility_cutoff(&ahead, 2, 3, beta, &mut None);
+            assert_eq!(cutoff(stands - margin), Some(stands - margin));
+            assert_eq!(cutoff(stands - margin + 1), None);
+        }
+    }
+
+    /// The flag steers the search, and the mates it finds stay the same.
+    #[test]
+    fn comparing_evaluations_changes_the_work_and_not_the_mates() {
+        let run = |text: &str, depth: u32, trends: bool| {
+            let mut searcher = Search::new(&HandCrafted);
+            searcher.trends = trends;
+            let outcome = searcher.fixed_depth(&fen(text), depth);
+            (outcome, searcher.nodes())
+        };
+        let (_, with) = run(KIWIPETE, 5, true);
+        let (_, without) = run(KIWIPETE, 5, false);
+        assert_ne!(with, without);
+        for (text, depth) in [
+            ("7k/8/8/8/8/8/R7/1R4K1 w - - 0 1", 5),
+            ("7k/1R6/8/8/8/8/R7/6K1 b - - 0 1", 4),
+            ("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", 3),
+            ("3q2k1/5ppp/8/8/Q7/8/6K1/4R3 w - - 0 1", 5),
+        ] {
+            let ((with, _), (without, _)) = (run(text, depth, true), run(text, depth, false));
             assert!(crate::search::is_mate_score(without.score), "{text}");
             assert_eq!(with.score, without.score, "{text}");
             assert_eq!(with.best_move, without.best_move, "{text}");
