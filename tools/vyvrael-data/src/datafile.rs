@@ -427,7 +427,7 @@ fn open(
 /// Writes `manifest` beside `path`, by way of a second file that takes
 /// the manifest's place only when it is whole and on disk. A failure
 /// names the manifest, not the data file.
-fn write_manifest(manifest: &Manifest, path: &Path) -> Result<(), RunError> {
+pub(crate) fn write_manifest(manifest: &Manifest, path: &Path) -> Result<(), RunError> {
     let beside = path_for(path);
     let mut partial = beside.clone().into_os_string();
     partial.push(".partial");

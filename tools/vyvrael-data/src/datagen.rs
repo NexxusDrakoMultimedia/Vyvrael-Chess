@@ -210,7 +210,11 @@ impl Game {
 /// if the random moves ended the game.
 #[must_use]
 pub fn opening(seed: u32, index: u64) -> Option<(Position, Vec<u64>)> {
-    let mut rng = game_rng(seed, index);
+    random_opening(&mut game_rng(seed, index))
+}
+
+/// [`opening`] with the moves drawn from `rng`.
+pub(crate) fn random_opening(rng: &mut Rng) -> Option<(Position, Vec<u64>)> {
     let mut pos = Position::startpos();
     let mut keys = Vec::new();
     for _ in 0..OPENING_PLIES {

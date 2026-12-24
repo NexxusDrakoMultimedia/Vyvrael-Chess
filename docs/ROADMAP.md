@@ -2468,7 +2468,7 @@ calibration is run again before the next release, not after every item.
       Elo in 1,865 games. Weakened play does without it.
 - [x] The feature `tune`: the constants as values and options. The bench
       is unchanged without it. Seventeen numbers, in `src/search/tune.rs`.
-- [ ] The `tune` command, with its tests, checkpoints and manifest.
+- [x] The `tune` command, with its tests, checkpoints and manifest.
 - [ ] The tuning run (the maintainer's), then the tuned set. SPRT,
       scaling.
 - [ ] Independent review of the code, before the last measurement.

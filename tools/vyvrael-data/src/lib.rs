@@ -3,7 +3,8 @@
 
 //! Open data tooling for Vyvræl (milestone 8): reading game collections and
 //! building what the engine and its tools use from them, and (milestone 9)
-//! self-play games for training data. It depends on the engine crate, never
+//! self-play games for training data, and (milestone 11, with the Cargo
+//! feature `tune`) the tuning of the search's numbers. It depends on the engine crate, never
 //! the other way round. Reading and building use no randomness; the
 //! self-play games draw their openings from streams of a fixed seed, and
 //! the trainer's records their order from another. Either way the same
@@ -27,3 +28,5 @@ pub mod polyglot;
 pub mod puzzles;
 pub mod random64;
 pub mod records;
+#[cfg(feature = "tune")]
+pub mod tune;

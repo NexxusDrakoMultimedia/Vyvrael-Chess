@@ -17,6 +17,9 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 - **A build for tuning** (Cargo feature `tune`, off by default): seventeen
   margins and steps of the search become UCI options. Release builds do not
   have them and play as before.
+- **`vyvrael-data tune`** (in such a build only) tunes those numbers by
+  self-play. A run can be stopped and carried on, and the same settings give
+  the same result at any number of threads.
 
 ### Changed
 

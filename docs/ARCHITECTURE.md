@@ -1489,8 +1489,9 @@ binary on the engine crate. It reads game collections and builds what
 the engine and its tools use from them; nothing it writes is committed.
 Reading and building use no randomness: every selection is
 deterministic. The self-play games of milestone 9 (`datagen.rs`) draw
-their openings from streams of a fixed seed, and the trainer's records
-(`records.rs`) their order from another. Either way the same input and
+their openings from streams of a fixed seed, as the tuner of milestone 11
+does (`tune.rs`), and the trainer's records (`records.rs`) their order from
+another. Either way the same input and
 arguments give the same output.
 
 - **Command line** (`cli.rs`): `cli::run(args, input, out, err)` returns
@@ -1650,6 +1651,30 @@ arguments give the same output.
   A file that is there is not overwritten without `--resume`. The
   threads and the file's name are not in the manifest, since neither
   changes a byte of the file.
+- **The tuner** (`tune.rs`, `vyvrael-data tune`, milestone 11): SPSA over
+  the engine's `Tunables`, only in a build with the feature `tune`, which
+  turns the engine's on. It stays off by default because Cargo joins the
+  features of one build: a tool that always asked for it would put it into
+  the engine built beside it.
+  - For pair `n` of games every number is moved up or down at random by its
+    step times `(pairs / n)^(1/8)`; one side plays with the numbers so, the
+    other with the opposite moves; both games start from one opening, with
+    colours changed. Then each number goes towards the side that scored
+    more: at the end of a run by 0.002 steps a point (`RATE`), earlier by
+    more, with the exponent 5/8. Both exponents are close to the customary
+    0.602 and 0.101 and need square roots only, which every machine rounds
+    the same (`powf` need not be).
+  - A pair is played with the numbers as they were 64 pairs before (`LAG`).
+    So the threads seldom wait for one another, and still nothing depends on
+    their number or on which pair is finished first.
+  - Openings are datagen's random plies, drawn again until the first search
+    scores one within 200 of zero; games end as datagen's do; each side has
+    its own table; the evaluation is the one the engine comes with.
+  - The file of a run is the list of results alone. `--resume` goes through
+    it again to find the numbers (`replay`), so nothing half saved can be
+    wrong; a line cut short is played again. The manifest must agree in every
+    setting, in every parameter's default, range and step, and in the node
+    count of the bench, which tells another search or evaluation.
 - **Training records** (`records.rs`, `vyvrael-data records`): `convert`
   reads the data file's lines and `record` packs each into the 32 bytes
   the trainer reads (the layout of `bulletformat`'s `ChessBoard`; the
@@ -1784,6 +1809,7 @@ plays; such uses are non-deterministic by default (`Seed` 0), with a fixed
 | The bench's stand-in network (`bench::random_net`, used by `vyvrael bench --random-net` and `tests/bench.rs`) | implemented | No | `Rng::stream(DEFAULT_SEED, stream::BENCH_NET)`, stream 3 | It exists to time a network of any width and to compare builds by node count (it was made before a trained net existed), so it must be the same on every run and machine. It is never the engine's evaluation: only the `bench` command, asked for it by name, searches with it. |
 | Datagen openings (`vyvrael_data::datagen::opening`: eight random legal plies before each self-play game) | implemented | No | `Rng::stream(seed, 2^48 + game)`, one stream for each game; the seed is `DEFAULT_SEED` unless a run names another | The random moves only make the games differ; the engine then plays at full strength with `Variety` 0 and the hand-crafted evaluation, which `vyvrael-data datagen` names (not the default evaluator), so a new network does not change the data. One stream a game makes a game the same whichever thread plays it and in whatever order, so a data file can be made again exactly. |
 | Initial weights of a trained network (`vyvrael_train::config::TrainConfig::seed`, handed to the trainer's own generator) | implemented | No | `DEFAULT_SEED` unless `vyvrael-train train --seed` names another; printed with the run's values | The trainer fills the weights from its own seeded generator (`rand_xoshiro`, its dependency, not our `rng`), so the same seed gives the same initial network: a test pins that the same seed gives the same quantised file and another seed another. It decides which net comes out of training, not how the engine plays a given net; a net is accepted by SPRT only. A whole GPU run does not repeat bit for bit (two runs of one command differed, 2026-12-04; `docs/NNUE.md`, "Training"), so a net is identified by its checksums, not by its seed. |
+| The tuner's signs and openings (`vyvrael_data::tune`: which way each number is moved for a pair of games, and the pair's random opening plies) | implemented | No | `Rng::stream(seed, 2^49 + pair)`, one stream for each pair; the seed is `DEFAULT_SEED` unless `--seed` names another | They decide what a tuning run tries, not how the engine plays: the numbers it finds are constants, accepted by SPRT. A fixed seed makes a run repeatable. |
 | Training shuffle (`vyvrael_data::records::shuffle`: the order of the records in the trainer's file) | implemented | No | `Rng::stream(seed, 2^47)`; the seed is `DEFAULT_SEED` unless `--seed` names another | The trainer reads its file from front to back, so the order decides which positions share a batch. It changes no position, score or result, and a fixed stream makes the file, and so a training run's input, the same every time. A stream of its own keeps the order apart from the games' openings even with the same seed. |
 | Placements for the tablebase numbering test (`syzygy::index` tests) | implemented | No | `rng::test_stream(60)` | They only choose which positions of each table the test numbers. Tests must give the same result on every run. |
 | Damage to tables (`syzygy::reader_tests`) | implemented | No | `rng::test_stream(61)` | Test input only: which bytes of a sound table are changed or cut off. A fixed stream makes a failure reproducible. |
@@ -1803,7 +1829,9 @@ Self-play games take stream `2^48 + n` of the seed for game `n`
 (`vyvrael_data::datagen::GAME_STREAMS`), above the engine's indices here
 and its test fixtures' (from `2^32`), so a game shares its numbers with
 nothing. The order of the training records takes stream `2^47`
-(`vyvrael_data::records::SHUFFLE_STREAM`), between the two.
+(`vyvrael_data::records::SHUFFLE_STREAM`), between the two. The tuner's
+pairs of games take streams `2^49 + n` (`vyvrael_data::tune::PAIR_STREAMS`),
+above the games'.
 
 Planned uses: none at present (each gets a real row when it lands).
 
