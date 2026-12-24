@@ -214,6 +214,7 @@ impl Position {
         self.en_passant = undo.en_passant;
         self.halfmove_clock = undo.halfmove_clock;
         // `place`/`lift` moved the hash around; the saved value is exact.
+        // The pawn hash holds nothing but pieces, so they restored it.
         self.hash = undo.hash;
         self.hashed_en_passant = undo.hashed_en_passant;
         debug_assert!(

@@ -162,6 +162,13 @@ from `board`.
   initialise and to verify (`is_consistent()` compares the two). The hash
   covers placement, side to move, castling rights and the en passant file.
   The halfmove clock and fullmove number are not hashed.
+- **Pawn hash** (`position.rs`): beside its hash a position keeps the XOR of
+  the piece keys of its pawns alone, both colours, 0 without pawns
+  (`Position::pawn_hash()`). It needs no keys of its own. `place` and `lift`
+  keep it current, and since nothing but pieces is in it, taking a move back
+  restores it without a saved value. `is_consistent()` compares it with
+  `compute_pawn_hash()`. Nothing reads it yet: it is for the correction
+  history of milestone 11.
 - **En passant hashing rule:** the en passant file is hashed only when the
   side to move has a *legal* en passant capture. A double push that cannot be
   answered en passant then hashes the same as the identical position reached

@@ -2461,7 +2461,7 @@ calibration is run again before the next release, not after every item.
       100,000 nodes [0, 5], +13.7 +/- 8.5 Elo in 3,823 games; 1,000,000
       nodes [-5, 0], +24.7 +/- 13.3 in 1,211. Weakened play does without
       it.
-- [ ] The pawn key in the board.
+- [x] The pawn key in the board. The bench is unchanged.
 - [ ] Item 7, correction history. SPRT.
 - [ ] Item 8, continuation history. SPRT.
 - [ ] The feature `tune`: the constants as values and options. The bench

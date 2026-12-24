@@ -15,7 +15,8 @@ use super::{Bitboard, CastlingRights, Color, Piece, PieceKind, Square, zobrist};
 /// `board` array answers "what is on e4?" without scanning bitboards.
 ///
 /// The position also carries its Zobrist hash, kept up to date by every
-/// operation that changes it (see [`Position::hash`]).
+/// operation that changes it (see [`Position::hash`]), and beside it a key
+/// for the pawns alone (see [`Position::pawn_hash`]).
 ///
 /// Two positions compare equal only if every field is equal, including the
 /// move counters.
@@ -40,6 +41,9 @@ pub struct Position {
     /// this position can take it out of the hash without working out
     /// again whether the capture is legal.
     pub(super) hashed_en_passant: Option<u8>,
+    /// Zobrist hash of the pawns alone. Always equals
+    /// `compute_pawn_hash()`.
+    pub(super) pawn_hash: u64,
 }
 
 impl Position {
@@ -61,6 +65,7 @@ impl Position {
             fullmove_number: 1,
             hash: 0,
             hashed_en_passant: None,
+            pawn_hash: 0,
         }
     }
 
@@ -151,6 +156,18 @@ impl Position {
         self.hash
     }
 
+    /// The Zobrist hash of the pawns alone, of both colours: the XOR of the
+    /// keys [`Position::hash`] uses for them, 0 without pawns.
+    ///
+    /// Two positions have the same pawn hash when their pawns stand on the
+    /// same squares (barring a 64-bit collision). Nothing else counts: not
+    /// the other pieces, the side to move, the castling rights or an en
+    /// passant capture.
+    #[must_use]
+    pub const fn pawn_hash(&self) -> u64 {
+        self.pawn_hash
+    }
+
     /// The en passant file to include in the hash, if any; see
     /// [`Position::hash`] for the rule.
     pub(super) fn hashed_en_passant_file(&self) -> Option<u8> {
@@ -207,6 +224,22 @@ impl Position {
         hash
     }
 
+    /// Computes the hash of the pawns from scratch.
+    ///
+    /// [`Position::pawn_hash`] returns the same value in constant time; this
+    /// recomputation exists to verify it.
+    #[must_use]
+    pub fn compute_pawn_hash(&self) -> u64 {
+        let mut hash = 0;
+        for color in Color::ALL {
+            let pawn = Piece::new(color, PieceKind::Pawn);
+            for square in self.pieces_of(color, PieceKind::Pawn) {
+                hash ^= zobrist::piece(pawn, square);
+            }
+        }
+        hash
+    }
+
     /// Places `piece` on `square`.
     ///
     /// This is a low-level editing tool for building positions. It keeps the
@@ -259,8 +292,18 @@ impl Position {
         self.hash = self.compute_hash();
     }
 
-    /// Places `piece` on `square`, updating the placement views and the
-    /// piece part of the hash only. Callers that can change whether the en
+    /// Puts the key of `piece` on `square` into the hash, or takes it out
+    /// (the same operation), and for a pawn into or out of the pawn hash.
+    fn toggle_key(&mut self, square: Square, piece: Piece) {
+        let key = zobrist::piece(piece, square);
+        self.hash ^= key;
+        if piece.kind == PieceKind::Pawn {
+            self.pawn_hash ^= key;
+        }
+    }
+
+    /// Places `piece` on `square`, updating the placement views, the piece
+    /// part of the hash and the pawn hash only. Callers that can change whether the en
     /// passant square is hashed must account for that themselves.
     ///
     /// # Panics
@@ -274,11 +317,12 @@ impl Position {
         self.board[square.index()] = Some(piece);
         self.pieces[piece.kind.index()].set(square);
         self.colors[piece.color.index()].set(square);
-        self.hash ^= zobrist::piece(piece, square);
+        self.toggle_key(square, piece);
     }
 
     /// Removes and returns the piece on `square`, updating the placement
-    /// views and the piece part of the hash only; see [`Position::place`].
+    /// views, the piece part of the hash and the pawn hash only; see
+    /// [`Position::place`].
     ///
     /// # Panics
     ///
@@ -289,13 +333,13 @@ impl Position {
         };
         self.pieces[piece.kind.index()].clear(square);
         self.colors[piece.color.index()].clear(square);
-        self.hash ^= zobrist::piece(piece, square);
+        self.toggle_key(square, piece);
         piece
     }
 
     /// Whether the bitboards and the square array describe the same
-    /// placement, the stored hash matches a from-scratch recomputation, and
-    /// the stored en passant file of the hash is the one
+    /// placement, the stored hash and pawn hash match a from-scratch
+    /// recomputation, and the stored en passant file of the hash is the one
     /// `hashed_en_passant_file()` gives.
     /// This must hold after every operation; tests and debug assertions use
     /// it to catch a view going out of step.
@@ -315,6 +359,7 @@ impl Position {
         }
         if union != self.occupied()
             || self.hash != self.compute_hash()
+            || self.pawn_hash != self.compute_pawn_hash()
             || self.hashed_en_passant != self.hashed_en_passant_file()
         {
             return false;
@@ -670,6 +715,82 @@ mod hash_tests {
         pos.remove_piece(Square::H5);
         assert_eq!(pos.hashed_en_passant_file(), Some(2));
         assert_eq!(pos, fen("7k/8/8/K1pP4/8/8/8/8 w - c6 0 2"));
+    }
+
+    /// Golden values computed with an independent implementation, which
+    /// also gives the hashes of `golden_hashes`.
+    #[test]
+    fn golden_pawn_hashes() {
+        assert_eq!(Position::empty().pawn_hash(), 0);
+        assert_eq!(Position::startpos().pawn_hash(), 0x6021_2FDD_8338_70C9);
+        let after_e4 = fen("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1");
+        assert_eq!(after_e4.pawn_hash(), 0xC21D_383D_90A9_779B);
+    }
+
+    /// The pawns alone make the pawn hash: another side to move, other
+    /// rights, an en passant capture and other pieces leave it as it is, a
+    /// pawn elsewhere or of the other colour does not.
+    #[test]
+    fn only_the_pawns_are_in_the_pawn_hash() {
+        let base = fen("r3k2r/2p5/8/3pP3/8/8/8/R3K2R w KQkq d6 0 2");
+        for same in [
+            "r3k2r/2p5/8/3pP3/8/8/8/R3K2R b KQkq - 0 2",
+            "r3k2r/2p5/8/3pP3/8/8/8/R3K2R w Kq - 9 40",
+            "4k3/2p5/8/3pP3/8/8/8/1N2KQ2 w - - 0 1",
+        ] {
+            let pos = fen(same);
+            assert_eq!(pos.pawn_hash(), base.pawn_hash(), "{same}");
+            assert_ne!(pos.hash(), base.hash(), "{same}");
+        }
+        for other in [
+            "r3k2r/8/2p5/3pP3/8/8/8/R3K2R w KQkq - 0 2",
+            "r3k2r/2p5/8/3PP3/8/8/8/R3K2R w KQkq - 0 2",
+            "r3k2r/2p5/8/4P3/8/8/8/R3K2R w KQkq - 0 2",
+        ] {
+            assert_ne!(fen(other).pawn_hash(), base.pawn_hash(), "{other}");
+        }
+    }
+
+    /// The moves that change the pawns in every way there is, and three that
+    /// do not, keep the pawn hash exact, and taking them back restores it.
+    #[test]
+    fn moves_keep_the_pawn_hash_exact() {
+        for (before, text, changes) in [
+            ("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1", "e2e3", true),
+            ("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1", "e2e4", true),
+            ("4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1", "e4d5", true),
+            ("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1", "e5d6", true),
+            ("4k3/8/8/3p4/8/4N3/8/4K3 w - - 0 1", "e3d5", true),
+            ("4k3/P7/8/8/8/8/8/4K3 w - - 0 1", "a7a8q", true),
+            ("1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1", "a7b8n", true),
+            ("4k3/8/8/8/8/8/p7/1N2K3 b - - 0 1", "a2b1q", true),
+            ("4k3/p7/8/3n4/8/4N3/8/4K3 w - - 0 1", "e3d5", false),
+            ("4k3/p7/8/8/8/8/8/4K2R w K - 0 1", "e1g1", false),
+            ("4k3/p7/8/8/8/8/8/4K2R w K - 0 1", "h1h5", false),
+        ] {
+            let original = fen(before);
+            let mut pos = original.clone();
+            let mv = pos.parse_move(text).unwrap();
+            let undo = pos.make_move(mv);
+            assert_eq!(pos.pawn_hash(), pos.compute_pawn_hash(), "{text}");
+            assert_eq!(
+                pos.pawn_hash() != original.pawn_hash(),
+                changes,
+                "{text} in {before}"
+            );
+            pos.unmake_move(mv, undo);
+            assert_eq!(pos.pawn_hash(), original.pawn_hash(), "{text}");
+        }
+        let mut passed = Position::startpos();
+        passed.make_null_move();
+        assert_eq!(passed.pawn_hash(), Position::startpos().pawn_hash());
+    }
+
+    #[test]
+    fn is_consistent_detects_a_stale_pawn_hash() {
+        let mut pos = Position::startpos();
+        pos.pawn_hash ^= 1;
+        assert!(!pos.is_consistent());
     }
 
     #[test]
