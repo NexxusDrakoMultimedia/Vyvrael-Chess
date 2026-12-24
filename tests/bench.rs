@@ -20,22 +20,22 @@ use vyvrael::uci::HASH_DEFAULT;
 /// positions of queued task 2 (from 2026-11-29), with the network that
 /// comes with the engine, `vyvrael-40` (from 2026-12-05, when it was
 /// accepted and `UseNNUE` went on by default).
-const BENCH_NODES: u64 = 1_217_496;
+const BENCH_NODES: u64 = 1_137_120;
 
 /// The same with the hand-crafted evaluation, `vyvrael bench
 /// --hand-crafted`: the bench's count until the first net was accepted,
 /// and still what the search does with `UseNNUE` off.
-const HAND_CRAFTED_BENCH_NODES: u64 = 1_504_086;
+const HAND_CRAFTED_BENCH_NODES: u64 = 1_503_535;
 
 /// The count of the quick bench, the seven positions at depth 4 that were
 /// the bench until queued task 2, with the network that comes with the
 /// engine.
-const QUICK_NODES: u64 = 5_801;
+const QUICK_NODES: u64 = 5_844;
 
 /// The same with the hand-crafted evaluation. It was 16,611,416 from
 /// 2026-11-22 until milestone 7 began to change the search;
 /// `docs/testing/bench-history.md` has every value since.
-const HAND_CRAFTED_QUICK_NODES: u64 = 5_719;
+const HAND_CRAFTED_QUICK_NODES: u64 = 5_717;
 
 #[test]
 fn the_bench_node_count_is_pinned() {
@@ -67,7 +67,7 @@ fn the_hand_crafted_node_counts_are_pinned() {
 /// arithmetic is in whole numbers, so the count must be the same on every
 /// machine and in every build; it changes when the search, the stand-in
 /// net or the network's arithmetic changes.
-const QUICK_NET_NODES: u64 = 40_916;
+const QUICK_NET_NODES: u64 = 41_326;
 
 #[test]
 fn the_quick_bench_with_the_stand_in_network_is_pinned() {

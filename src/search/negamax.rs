@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use super::correction::Corrections;
-use super::history::{History, bonus};
+use super::history::{Continuation, ContinuationHistory, History, QuietScores, bonus};
 #[cfg(test)]
 use super::ordering::is_tactical;
 use super::ordering::{
@@ -149,6 +149,17 @@ pub struct Search<'a> {
     /// How well each quiet move has done in this search, wherever it was
     /// played (see `history.rs`). Like the killers it lasts for one search.
     history: History,
+    /// How well each quiet move has done after the moves one and two plies
+    /// before it (see `history.rs`). It lasts for one search too.
+    continuation: ContinuationHistory,
+    /// Whether the quiet moves are ordered by it as well. Always true
+    /// outside the tests, which compare the search with and without it, and
+    /// weakened play.
+    continued: bool,
+    /// `played[p]` is the move being searched at ply `p`, as continuation
+    /// history knows it, so that the positions below know the moves that
+    /// led to them; `None` for a null move.
+    played: Vec<Option<Continuation>>,
     /// `no_null[p]` is set while the position at ply `p` must not try a
     /// null move: it was reached by one, or it is being searched to verify
     /// one.
@@ -500,6 +511,9 @@ impl<'a> Search<'a> {
             tbhits: 0,
             killers: vec![Killers::NONE; MAX_PLY],
             history: History::new(),
+            continuation: ContinuationHistory::new(),
+            continued: true,
+            played: vec![None; MAX_PLY + 2],
             no_null: vec![false; MAX_PLY + 2],
             verifying: vec![false; MAX_PLY + 2],
             evals: vec![None; MAX_PLY + 2],
@@ -550,6 +564,9 @@ impl<'a> Search<'a> {
         (self.exchange_pruning, self.trends) = (false, false);
         self.correction = false;
         self.singular = false;
+        // It leaves no move out by itself, but late moves are reduced, so
+        // the order decides how deep each one is searched.
+        self.continued = false;
         self
     }
 
@@ -880,6 +897,8 @@ impl<'a> Search<'a> {
         self.stats = SearchStats::ZERO;
         self.killers.fill(Killers::NONE);
         self.history.clear();
+        self.continuation.clear();
+        self.played.fill(None);
         self.corrections.clear();
         self.corrections_learned = 0;
         self.no_null.fill(false);
@@ -1081,6 +1100,7 @@ impl<'a> Search<'a> {
             let first = !any_legal;
             any_legal = true;
             first_legal = first_legal.or(Some(mv));
+            self.played[0] = Continuation::of(pos, mv);
             // As everywhere else, a move after the first is first asked
             // whether it beats the best so far (see `search_later`). Root
             // moves are not reduced.
@@ -1340,8 +1360,10 @@ impl<'a> Search<'a> {
         // The table's move first, before the other moves are generated,
         // then captures and promotions, most valuable victim first, then
         // this ply's killer moves, then the other quiet moves by their
-        // history: see `ordering.rs`.
+        // history and their continuation history after the two moves
+        // before: see `ordering.rs`.
         let mut moves = MovePicker::new(pos, table_move, self.killers[ply]);
+        let earlier = self.moves_before(ply);
         // Late moves may be reduced, but not to get out of a check.
         let may_reduce = self.reductions && depth >= LMR_MIN_DEPTH && !pos.in_check();
         let may_prune_late = self.may_prune_late(pos, depth, ply, undecided);
@@ -1350,7 +1372,11 @@ impl<'a> Search<'a> {
         let mut searched = 0;
         // The quiet moves searched here that did not cut off.
         let mut quiet_failures = MoveList::new();
-        while let Some(mv) = moves.pick(Some(&self.history)) {
+        while let Some(mv) = moves.pick(Some(&QuietScores::new(
+            &self.history,
+            &self.continuation,
+            earlier,
+        ))) {
             if excluded == Some(mv) {
                 continue;
             }
@@ -1402,6 +1428,7 @@ impl<'a> Search<'a> {
             self.advance_accumulator(pos, &next, ply);
             let first = !any_legal;
             any_legal = true;
+            self.played[ply] = Continuation::of(pos, mv);
             // The first move is searched with the whole window; every later
             // one is first only asked whether it beats alpha (see
             // `search_later`), less deep if it is a late quiet move.
@@ -1446,9 +1473,10 @@ impl<'a> Search<'a> {
                             // moves tried in vain before it lose as much.
                             let (side, step) = (pos.side_to_move(), bonus(depth));
                             self.history.reward(side, mv, step);
-                            for &earlier in &quiet_failures {
-                                self.history.punish(side, earlier, step);
+                            for &tried in &quiet_failures {
+                                self.history.punish(side, tried, step);
                             }
+                            self.learn_continuation(pos, earlier, mv, &quiet_failures, step);
                         }
                         break;
                     }
@@ -1562,6 +1590,39 @@ impl Search<'_> {
             1
         } else {
             0
+        }
+    }
+
+    /// The moves that led to the position at `ply`, the last one first, as
+    /// far as continuation history asks for them: none before the root, none
+    /// for a null move, and none at all if it is switched off.
+    fn moves_before(&self, ply: usize) -> [Option<Continuation>; 2] {
+        if !self.continued {
+            return [None, None];
+        }
+        [1, 2].map(|back| ply.checked_sub(back).and_then(|before| self.played[before]))
+    }
+
+    /// Notes that the quiet move `mv` of `pos` cut off the search after the
+    /// moves `earlier`, by `step`, and that the quiet moves `failed`, tried
+    /// before it, did not.
+    fn learn_continuation(
+        &mut self,
+        pos: &Position,
+        earlier: [Option<Continuation>; 2],
+        mv: Move,
+        failed: &MoveList,
+        step: i32,
+    ) {
+        for before in earlier.into_iter().flatten() {
+            if let Some(now) = Continuation::of(pos, mv) {
+                self.continuation.reward(before, now, step);
+            }
+            for &tried in failed {
+                if let Some(tried) = Continuation::of(pos, tried) {
+                    self.continuation.punish(before, tried, step);
+                }
+            }
         }
     }
 
@@ -2019,6 +2080,7 @@ impl Search<'_> {
         next.make_null_move();
         // No piece moves: the child's accumulator is a copy of this one.
         self.advance_accumulator(pos, &next, ply);
+        self.played[ply] = None;
         self.nulls.tried += 1;
         self.keys.push(pos.hash());
         self.no_null[ply + 1] = true;
@@ -3649,6 +3711,105 @@ mod tests {
         assert_eq!(searcher.history, first);
         searcher.fixed_depth(&fen("7k/8/8/8/8/8/8/K7 w - - 0 1"), 1);
         assert_eq!(searcher.history, History::new());
+    }
+
+    /// Continuation history fills during a search, for pairs of moves of
+    /// the two sides, and lasts for that search only.
+    #[test]
+    fn continuation_history_is_gathered_during_a_search_and_kept_for_one() {
+        let start = fen(crate::board::START_FEN);
+        let mut searcher = Search::new(&HandCrafted);
+        assert_eq!(searcher.continuation, ContinuationHistory::new());
+        searcher.fixed_depth(&start, 5);
+        // Every pair of a first move of White and an answer of Black.
+        let mut found = Vec::new();
+        for &white in &legal_moves(&start) {
+            let mut after = start.clone();
+            let _undo = after.make_move(white);
+            let before = Continuation::of(&start, white).unwrap();
+            for &black in &legal_moves(&after) {
+                let now = Continuation::of(&after, black).unwrap();
+                found.push(searcher.continuation.value(before, now));
+            }
+        }
+        assert!(found.iter().any(|&value| value > 0));
+        assert!(found.iter().any(|&value| value < 0));
+        // The same search gathers the same, and the next search of
+        // anything starts without it.
+        let first = searcher.continuation.clone();
+        searcher.fixed_depth(&start, 5);
+        assert!(searcher.continuation == first);
+        searcher.fixed_depth(&fen("7k/8/8/8/8/8/8/K7 w - - 0 1"), 1);
+        assert!(searcher.continuation == ContinuationHistory::new());
+    }
+
+    /// The moves looked back to: the last one first, none before the root,
+    /// none for a null move, and none if it is switched off or in weakened
+    /// play, where nothing is learned either.
+    #[test]
+    fn continuation_history_looks_back_two_moves() {
+        let start = fen(crate::board::START_FEN);
+        let named = |text: &str| Continuation::of(&start, start.parse_move(text).unwrap());
+        let (e4, d4) = (named("e2e4"), named("d2d4"));
+        assert!(e4.is_some() && e4 != d4);
+        let mut searcher = Search::new(&HandCrafted);
+        (searcher.played[0], searcher.played[1]) = (e4, d4);
+        assert_eq!(searcher.moves_before(0), [None, None]);
+        assert_eq!(searcher.moves_before(1), [e4, None]);
+        assert_eq!(searcher.moves_before(2), [d4, e4]);
+        // After a null move the one before it still counts.
+        searcher.played[1] = None;
+        assert_eq!(searcher.moves_before(2), [None, e4]);
+        searcher.continued = false;
+        assert_eq!(searcher.moves_before(1), [None, None]);
+        let mut weakened = Search::new(&HandCrafted).searching_every_move();
+        weakened.fixed_depth(&start, 5);
+        assert!(weakened.played[0].is_some());
+        assert_eq!(weakened.moves_before(1), [None, None]);
+        assert!(weakened.continuation == ContinuationHistory::new());
+    }
+
+    /// The null move leaves no move behind for the position after it.
+    #[test]
+    fn a_null_move_is_no_move_to_continue() {
+        let pos = fen(KIWIPETE);
+        let mut searcher = Search::new(&HandCrafted);
+        searcher.played[1] = Continuation::of(&pos, legal_moves(&pos)[0]);
+        assert!(searcher.played[1].is_some());
+        let low = HandCrafted.evaluate(&pos) - 50;
+        searcher.null_move_cutoff(&pos, 3, 1, low, &mut None);
+        assert_eq!(searcher.nulls.tried, 1);
+        assert_eq!(searcher.played[1], None);
+    }
+
+    /// An order of the moves changes the work, never the answer: without
+    /// whatever leaves moves out or reduces them, the value and the move of
+    /// the root are the same with and without continuation history.
+    #[test]
+    fn continuation_history_changes_the_work_and_no_answer() {
+        let search = |text: &str, depth, continued| {
+            let mut searcher = Search::new(&HandCrafted);
+            (searcher.null_moves, searcher.futility, searcher.reductions) = (false, false, false);
+            (searcher.late_pruning, searcher.move_futility) = (false, false);
+            searcher.exchange_pruning = false;
+            searcher.correction = false;
+            searcher.continued = continued;
+            let outcome = searcher.fixed_depth(&fen(text), depth);
+            (outcome, searcher.nodes())
+        };
+        let mut changed = false;
+        for (text, depth) in [
+            (crate::board::START_FEN, 5),
+            (KIWIPETE, 4),
+            (ROOK_ENDGAME, 6),
+        ] {
+            let (with, nodes_with) = search(text, depth, true);
+            let (without, nodes_without) = search(text, depth, false);
+            assert_eq!(with.score, without.score, "{text}");
+            assert_eq!(with.best_move, without.best_move, "{text}");
+            changed |= nodes_with != nodes_without;
+        }
+        assert!(changed);
     }
 
     #[test]

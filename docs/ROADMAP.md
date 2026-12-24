@@ -27,7 +27,7 @@ them.
 | 8 | Open data tooling | `milestone/8-data` | done, merged into `main` on 2026-12-01 (see "Milestone 8: open data tooling"; KI-2 fixed). The October 2026 game file was downloaded and the Lichess bot's book built from it on 2026-12-01 (see DATA.md, "Artefacts in use", and "Opening book for the Lichess bot (step 11)"); the puzzle suite still waits for the maintainer |
 | 9 | Neural evaluation (NNUE) | `milestone/9-nnue` | done, merged into `main` on 2026-12-05 (see "Milestone 9: neural evaluation (NNUE)"): the first net, `vyvrael-40`, accepted by SPRT against 0.3.0 on 2026-12-05 (H1, 69 - 1 - 4 in 74 games) and embedded, `UseNNUE` on by default; 0.4.0, released on 2026-12-05, is the first release with it |
 | 10 | Endgame tablebases (optional, needs approval) | `milestone/10-tablebases` | done, merged into `main` on 2026-12-23: 3 to 5 pieces, off by default; SPRT [-5, 0] with the tables on against off: H1, +3.0 +/- 6.0 Elo in 7,315 games, no gain claimed; the speed on the Linux machine is still to be measured; see "Milestone 10: endgame tablebases (Syzygy)" |
-| 11 | Search, second pass | `milestone/11-search-second-pass` | in progress since 2026-12-23 (see "Milestone 11: search, second pass"); the transposition table and items 1 to 4 (late move pruning, futility pruning, pruning by SEE, the "improving" flag) are done, item 5 (history in the reductions) was measured and dropped, and items 6 and 7 (singular extensions, correction history) are done |
+| 11 | Search, second pass | `milestone/11-search-second-pass` | in progress since 2026-12-23 (see "Milestone 11: search, second pass"); the transposition table and items 1 to 4 (late move pruning, futility pruning, pruning by SEE, the "improving" flag) are done, item 5 (history in the reductions) was measured and dropped, and items 6 to 8 (singular extensions, correction history, continuation history) are done |
 | 12 | Time management | `milestone/12-time-management` | not started |
 | 13 | Parallel search | `milestone/13-parallel-search` | not started |
 | 14 | NNUE, second generation | `milestone/14-nnue-2` | not started |
@@ -2464,7 +2464,8 @@ calibration is run again before the next release, not after every item.
 - [x] The pawn key in the board. The bench is unchanged.
 - [x] Item 7, correction history. SPRT: H1 on 2026-12-24, +29.0 +/- 13.2
       Elo in 1,619 games. Weakened play does without it.
-- [ ] Item 8, continuation history. SPRT.
+- [x] Item 8, continuation history. SPRT: H1 on 2026-12-24, +26.1 +/- 12.4
+      Elo in 1,865 games. Weakened play does without it.
 - [ ] The feature `tune`: the constants as values and options. The bench
       is unchanged without it.
 - [ ] The `tune` command, with its tests, checkpoints and manifest.
@@ -2808,9 +2809,7 @@ Not commitments; candidates to evaluate (each needs SPRT evidence):
   the small search items). Continuation history was tried in the small
   search items (item 16, 2026-11-30): +3.9 +/- 3.4 Elo at 100,000 nodes
   a move, undecided after 30,000 games, and 13 to 15% more bench time,
-  so it was reverted. Worth trying again once the evaluation costs more
-  a node (NNUE), which makes the table's cost smaller beside it, or with
-  a table that is not cleared at every search.
+  so it was reverted. The second try, in milestone 11, passed.
 - Lazy SMP for `Threads > 1`.
 - Time management tuned by self-play.
 - Chess960 (Fischer random) support.

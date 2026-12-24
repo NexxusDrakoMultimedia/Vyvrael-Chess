@@ -570,7 +570,8 @@ check extensions. Each was added on its own and accepted by an SPRT.
     promotions, most valuable victim first and by the cheapest attacker
     among equals (`ordering.rs`, the order quiescence has used from the
     start); then the quiet moves, the two **killer moves** of the ply first
-    and the rest by their **history** (at the root in generation order);
+    and the rest by their **history** and **continuation history** (at the
+    root in generation order);
     and last come the captures and
     promotions that lose material by the static exchange evaluation, such as
     queen takes defended pawn. Below the root the moves are handed out in
@@ -580,10 +581,10 @@ check extensions. Each was added on its own and accepted by an SPRT.
     picker then generates and sorts only the captures and promotions
     (`noisy_moves`), tries the killers, each once `is_pseudo_legal` shows it
     is a quiet move of the position, and generates the quiet moves
-    (`quiet_moves`) only after both, sorting them by the history as it
-    stands then; a cutoff at any stage saves the later ones. The root
+    (`quiet_moves`) only after both, sorting them by their scores as they
+    stand then; a cutoff at any stage saves the later ones. The root
     generates and orders every move first. The order is the same either
-    way, for the same history (a test compares the picker with the full
+    way, for the same scores (a test compares the picker with the full
     sort). Ordering does not change the value alpha-beta returns, only
     how much of the tree it has to look at.
   - **Killer moves** (`Killers` in `ordering.rs`, since milestone 7): for
@@ -622,6 +623,25 @@ check extensions. Each was added on its own and accepted by an SPRT.
       moves stay as generated: an order that changed between iterations
       would change which of two equally good root moves is found first,
       and the root cuts off only when an aspiration window fails high.
+  - **Continuation history** (`ContinuationHistory` in `history.rs`, since
+    milestone 11; a first try in the small search items was undecided)
+    keeps the same kind of number for pairs of moves: how well a quiet move
+    has done after an earlier move, each known by the piece that made it
+    (colour and kind) and its destination square (`Continuation`). One
+    table of 768 by 768 numbers in 16 bits (1.2 MB) serves two earlier
+    moves: the opponent's last move and the side's own move before that.
+    - A quiet move's score is its history plus its continuation history
+      after each of the two (`QuietScores`). It stays within three times
+      the limit, far inside its band. There is no earlier move at the
+      root, nor for a null move.
+    - At a quiet cutoff the move gains after each of the two, as in the
+      history, and the quiet moves searched before it lose as much.
+    - It lasts for one search, and is emptied only if it was written to.
+    - Weakened play does without it: late moves are reduced there too, so
+      another order would change its strength. The check of a mate uses
+      it, since an order leaves nothing out.
+    - The bench counts 1,137,120 nodes with it, from 1,217,496, at about 8%
+      fewer nodes a second and in about 2% more time.
   - **Null-move pruning** (`null_move_cutoff` in `negamax.rs`, since
     milestone 7). Before a position's moves are searched, the search
     asks what would happen if the side to move passed
@@ -1422,7 +1442,7 @@ and option is listed in [UCI.md](UCI.md).
   timing, of small random weights from stream `stream::BENCH_NET` of the
   default seed: the same on every run and machine, so the node count
   with it compares the integer arithmetic of two builds. `tests/bench.rs`
-  pins the quick bench's count with it at 16 hidden units (40,916).
+  pins the quick bench's count with it at 16 hidden units (41,326).
   - **The counts** since the first net was accepted (2026-12-05): the
     bench counted 4,345,701 nodes with the embedded network and the
     quick bench 16,317; with the hand-crafted evaluation 5,248,883 and
@@ -1433,8 +1453,10 @@ and option is listed in [UCI.md](UCI.md).
     exchange 1,451,111, 6,528, 1,874,664 and 6,222. With the "improving"
     flag they were 1,141,634, 5,816, 1,296,110 and 5,711. Singular
     extensions made the two larger ones 1,265,907 and 1,428,722, and left
-    the quick ones, too shallow for them. With correction history they are
-    1,217,496, 5,801, 1,504,086 and 5,719; `tests/bench.rs` pins all four. The counts given under "Search" above are of
+    the quick ones, too shallow for them. With correction history they were
+    1,217,496, 5,801, 1,504,086 and 5,719, and with continuation history
+    they are 1,137,120, 5,844, 1,503,535 and 5,717; `tests/bench.rs` pins
+    all four. The counts given under "Search" above are of
     the hand-crafted search, as each was recorded.
   - **Speed** with the trained net, measured 2026-12-05 on the Windows
     workstation with the avx2 build of commit 6a0a6ae: about 3,332,438
