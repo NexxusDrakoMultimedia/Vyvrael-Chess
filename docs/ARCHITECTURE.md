@@ -759,6 +759,25 @@ check extensions. Each was added on its own and accepted by an SPRT.
     - Weakened play and the check of a mate do without it.
     - The bench counts 1,141,634 nodes with it, from 1,451,111, at about 9%
       fewer nodes a second and in about 14% less time.
+  - **Singular extensions** (`singular_move` and `singular_candidate` in
+    `negamax.rs`, since milestone 11). From depth 8 on, the table's move is
+    searched a ply deeper if every other move is clearly worse. To find
+    out, the position is searched without that move, about half as deep,
+    with a window of one point at the table's score less 2 points for every
+    ply of depth. If the others all stay below, the move is singular; the
+    only legal move always is.
+    - The table's result must be the value or a lower bound, found at most
+      3 plies shallower, and not a mate or tablebase score.
+    - The search without the move neither asks the table about the position
+      nor writes to it, and leaves out the null move, reverse futility
+      pruning and internal iterative reduction there.
+    - Not in check, nor for a move that gives check, which the check
+      extensions see to; not close to the fifty-move rule; and not from
+      twice the root's depth on, so that a line of forced moves ends.
+    - Weakened play and the check of a mate do without it.
+    - The bench counts 1,265,907 nodes with it, from 1,141,634, at about 1%
+      fewer nodes a second and in about 13% more time. It is kept for the
+      strength it gains at equal nodes, not for speed.
   - **Reverse futility pruning** (`reverse_futility_cutoff` in
     `negamax.rs`, since milestone 7). Up to 6 plies from the horizon, a
     position whose static evaluation is at least 100 points above beta
@@ -1384,8 +1403,9 @@ and option is listed in [UCI.md](UCI.md).
     all four 2,000,080, 7,930, 2,400,248 and 7,544. With futility pruning
     they were 1,755,572, 7,576, 2,133,663 and 7,274, and with pruning by
     exchange 1,451,111, 6,528, 1,874,664 and 6,222. With the "improving"
-    flag they are 1,141,634, 5,816, 1,296,110 and 5,711; `tests/bench.rs`
-    pins them. The counts given under "Search" above are of
+    flag they were 1,141,634, 5,816, 1,296,110 and 5,711. Singular
+    extensions made the two larger ones 1,265,907 and 1,428,722, and left
+    the quick ones, too shallow for them; `tests/bench.rs` pins all four. The counts given under "Search" above are of
     the hand-crafted search, as each was recorded.
   - **Speed** with the trained net, measured 2026-12-05 on the Windows
     workstation with the avx2 build of commit 6a0a6ae: about 3,332,438

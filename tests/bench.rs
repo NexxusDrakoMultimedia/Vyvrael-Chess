@@ -20,12 +20,12 @@ use vyvrael::uci::HASH_DEFAULT;
 /// positions of queued task 2 (from 2026-11-29), with the network that
 /// comes with the engine, `vyvrael-40` (from 2026-12-05, when it was
 /// accepted and `UseNNUE` went on by default).
-const BENCH_NODES: u64 = 1_141_634;
+const BENCH_NODES: u64 = 1_265_907;
 
 /// The same with the hand-crafted evaluation, `vyvrael bench
 /// --hand-crafted`: the bench's count until the first net was accepted,
 /// and still what the search does with `UseNNUE` off.
-const HAND_CRAFTED_BENCH_NODES: u64 = 1_296_110;
+const HAND_CRAFTED_BENCH_NODES: u64 = 1_428_722;
 
 /// The count of the quick bench, the seven positions at depth 4 that were
 /// the bench until queued task 2, with the network that comes with the

@@ -27,7 +27,7 @@ them.
 | 8 | Open data tooling | `milestone/8-data` | done, merged into `main` on 2026-12-01 (see "Milestone 8: open data tooling"; KI-2 fixed). The October 2026 game file was downloaded and the Lichess bot's book built from it on 2026-12-01 (see DATA.md, "Artefacts in use", and "Opening book for the Lichess bot (step 11)"); the puzzle suite still waits for the maintainer |
 | 9 | Neural evaluation (NNUE) | `milestone/9-nnue` | done, merged into `main` on 2026-12-05 (see "Milestone 9: neural evaluation (NNUE)"): the first net, `vyvrael-40`, accepted by SPRT against 0.3.0 on 2026-12-05 (H1, 69 - 1 - 4 in 74 games) and embedded, `UseNNUE` on by default; 0.4.0, released on 2026-12-05, is the first release with it |
 | 10 | Endgame tablebases (optional, needs approval) | `milestone/10-tablebases` | done, merged into `main` on 2026-12-23: 3 to 5 pieces, off by default; SPRT [-5, 0] with the tables on against off: H1, +3.0 +/- 6.0 Elo in 7,315 games, no gain claimed; the speed on the Linux machine is still to be measured; see "Milestone 10: endgame tablebases (Syzygy)" |
-| 11 | Search, second pass | `milestone/11-search-second-pass` | in progress since 2026-12-23 (see "Milestone 11: search, second pass"); the transposition table and items 1 to 4 (late move pruning, futility pruning, pruning by SEE, the "improving" flag) are done, item 5 (history in the reductions) was measured and dropped |
+| 11 | Search, second pass | `milestone/11-search-second-pass` | in progress since 2026-12-23 (see "Milestone 11: search, second pass"); the transposition table and items 1 to 4 (late move pruning, futility pruning, pruning by SEE, the "improving" flag) are done, item 5 (history in the reductions) was measured and dropped, and item 6 (singular extensions) is done |
 | 12 | Time management | `milestone/12-time-management` | not started |
 | 13 | Parallel search | `milestone/13-parallel-search` | not started |
 | 14 | NNUE, second generation | `milestone/14-nnue-2` | not started |
@@ -2457,7 +2457,10 @@ calibration is run again before the next release, not after every item.
       SPRT [0, 5] at 100,000 nodes on 2026-12-24: undecided at the cap,
       +1.8 +/- 3.0 Elo in 30,000 games, LLR -1.55 (run `795690d76e3a`).
       The code was never committed, and the scaling test was not run.
-- [ ] Item 6, singular extensions. SPRT, scaling.
+- [x] Item 6, singular extensions. Two SPRTs, both H1 on 2026-12-24:
+      100,000 nodes [0, 5], +13.7 +/- 8.5 Elo in 3,823 games; 1,000,000
+      nodes [-5, 0], +24.7 +/- 13.3 in 1,211. Weakened play does without
+      it.
 - [ ] The pawn key in the board.
 - [ ] Item 7, correction history. SPRT.
 - [ ] Item 8, continuation history. SPRT.

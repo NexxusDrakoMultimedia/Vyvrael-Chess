@@ -22,7 +22,7 @@ use super::ordering::{
     table_move_first,
 };
 use super::{
-    Bound, DECIDED_BOUND, DRAW, DeadlineCell, INFINITY, Limits, MATE, MATE_BOUND, MAX_PLY,
+    Bound, DECIDED_BOUND, DRAW, DeadlineCell, Entry, INFINITY, Limits, MATE, MATE_BOUND, MAX_PLY,
     SearchStats, TranspositionTable, fifty_moves_reached, insufficient_material, is_repetition,
     mate_in, mated_in, moves_to_mate, tablebase_win_in,
 };
@@ -30,7 +30,7 @@ use crate::attacks::{bishop_attacks, knight_attacks, pawn_attacks, rook_attacks}
 use crate::board::{Color, Move, MoveKind, PieceKind, Position, Square};
 use crate::eval::nnue::{self, Accumulator, Network};
 use crate::eval::{Evaluator, Score};
-use crate::movegen::{MoveList, legal_moves, noisy_moves, pseudo_legal_moves};
+use crate::movegen::{MoveList, is_pseudo_legal, legal_moves, noisy_moves, pseudo_legal_moves};
 use crate::syzygy::{Tables, Wdl};
 
 /// What a search found.
@@ -231,6 +231,22 @@ pub struct Search<'a> {
     /// How many positions were searched a ply deeper for it in this
     /// search. For the tests.
     extended: u64,
+    /// Whether the table's move is searched a ply deeper where every other
+    /// move is clearly worse (singular extensions). Always true outside the
+    /// tests, which compare the search with and without it, and weakened
+    /// play.
+    singular: bool,
+    /// How many positions were searched without their table move to find
+    /// out, and how many of those moves were extended. For the tests.
+    singular_tests: (u64, u64),
+    /// `excluded[p]` is the move left out while the position at ply `p` is
+    /// searched without its table move (see [`Search::singular_move`]).
+    /// What that search finds is not the position's value, so it neither
+    /// asks the table nor writes to it.
+    excluded: Vec<Option<Move>>,
+    /// The depth the root is being searched to: no line is made longer by
+    /// singular extensions from twice as many plies on.
+    root_depth: u32,
     /// Whether the search running is the check of a mate (see
     /// [`Search::check_mate`]): nothing is reduced or pruned on a guess,
     /// the table orders moves but settles nothing, and lines that cannot
@@ -379,6 +395,19 @@ const fn null_reduction(depth: u32) -> u32 {
     2 + depth / 4
 }
 
+/// The least depth at which the table's move is tested for being singular
+/// (see [`Search::singular_move`]): the test is a search of its own, which
+/// must be small beside the one it steers.
+const SINGULAR_MIN_DEPTH: u32 = 8;
+
+/// How many plies shallower than now the table's result may have been
+/// found to still say what its move is worth.
+const SINGULAR_ENTRY_PLIES: u32 = 3;
+
+/// How far below the table's score every other move must stay for the
+/// table's move to be singular, in centipawns for every ply of depth.
+const SINGULAR_MARGIN: Score = 2;
+
 /// The pieces of the side to move that are not pawns or the king.
 fn pieces_of_mover(pos: &Position) -> u32 {
     let side = pos.side_to_move();
@@ -485,6 +514,10 @@ impl<'a> Search<'a> {
             iir_reductions: 0,
             check_extensions: true,
             extended: 0,
+            singular: true,
+            singular_tests: (0, 0),
+            excluded: vec![None; MAX_PLY + 2],
+            root_depth: 0,
             checking_mate: false,
             mate_checks: (0, 0),
         }
@@ -496,11 +529,13 @@ impl<'a> Search<'a> {
     /// weakened play, which scores each root move by a search of its own to
     /// a depth of a few plies: there the prunings would leave out moves the
     /// opponent really has, and all of it would change the strengths that
-    /// `UCI_Elo` was calibrated to.
+    /// `UCI_Elo` was calibrated to. Singular extensions are off for the
+    /// same reason.
     #[must_use]
     pub(super) fn searching_every_move(mut self) -> Search<'a> {
         (self.late_pruning, self.move_futility) = (false, false);
         (self.exchange_pruning, self.trends) = (false, false);
+        self.singular = false;
         self
     }
 
@@ -845,6 +880,8 @@ impl<'a> Search<'a> {
         self.iir_reductions = 0;
         self.extended = 0;
         self.mate_checks = (0, 0);
+        self.singular_tests = (0, 0);
+        self.excluded.fill(None);
         if let Some(table) = self.table.as_deref_mut() {
             table.new_search();
         }
@@ -925,6 +962,7 @@ impl<'a> Search<'a> {
         self.begin();
         self.refresh_accumulator(pos, 1);
         let depth = depth.min(MAX_PLY as u32 - 1);
+        self.root_depth = depth + 1;
         self.negamax(pos, depth, 1, -INFINITY, INFINITY)
     }
 
@@ -980,6 +1018,7 @@ impl<'a> Search<'a> {
     fn search_root(&mut self, pos: &Position, depth: u32, lower: Score, upper: Score) -> Outcome {
         self.pv[0].clear();
         self.refresh_accumulator(pos, 0);
+        self.root_depth = depth;
         self.evals[0] = self.eval_to_compare(pos, 0);
         let mut alpha = lower;
         let mut best = -INFINITY;
@@ -1153,10 +1192,13 @@ impl<'a> Search<'a> {
         // Has this position been searched at least this deep before? Then
         // what was found may settle it: its value, or a bound on the value
         // that already lies outside the window.
+        // Not while its table move is left out: the result is about another
+        // question.
         let key = pos.hash();
+        let excluded = self.excluded[ply];
         let mut table_move = None;
         let mut known = None;
-        if let Some(table) = self.table.as_deref() {
+        if let (Some(table), None) = (self.table.as_deref(), excluded) {
             self.stats.table_probes += 1;
             known = table.probe(key, ply);
         }
@@ -1219,17 +1261,30 @@ impl<'a> Search<'a> {
 
         // Internal iterative reduction: with no move from the table to try
         // first, this deep a position is searched a ply shallower (see
-        // `internal_reduction`).
-        let depth = depth - self.internal_reduction(depth, table_move);
+        // `internal_reduction`). A search without the table's move is as
+        // shallow as it should be already.
+        let depth = if excluded.is_none() {
+            depth - self.internal_reduction(depth, table_move)
+        } else {
+            depth
+        };
 
         // The static evaluation, worked out at most once: here, to be
         // compared along the line, or if that is switched off when one of
         // the prunings below asks for it.
-        let mut static_eval = self.eval_to_compare(pos, ply);
+        // A search without the table's move finds it worked out.
+        let mut static_eval = if excluded.is_none() {
+            self.eval_to_compare(pos, ply)
+        } else {
+            self.evals[ply]
+        };
         self.evals[ply] = static_eval;
         // Unknown counts as neither better nor worse.
         let worsening = self.improving(ply) == Some(false);
-        if undecided
+        // Neither pruning on the whole position's worth while the table's
+        // move is left out: what is asked is what the other moves are worth.
+        let may_cut_off = undecided && excluded.is_none();
+        if may_cut_off
             && !self.verifying[ply]
             && let Some(score) =
                 self.reverse_futility_cutoff(pos, depth, ply, beta, &mut static_eval)
@@ -1237,7 +1292,7 @@ impl<'a> Search<'a> {
             self.futile += 1;
             return score;
         }
-        if undecided
+        if may_cut_off
             && let Some(score) = self.null_move_cutoff(pos, depth, ply, beta, &mut static_eval)
         {
             if let Some(table) = self.table.as_deref_mut() {
@@ -1245,6 +1300,15 @@ impl<'a> Search<'a> {
             }
             return score;
         }
+        if self.stopped {
+            return DRAW;
+        }
+        // Before the moves are ordered, since it may change the killers.
+        let singular = if may_cut_off {
+            self.singular_move(pos, depth, ply, known)
+        } else {
+            None
+        };
         if self.stopped {
             return DRAW;
         }
@@ -1266,6 +1330,9 @@ impl<'a> Search<'a> {
         // The quiet moves searched here that did not cut off.
         let mut quiet_failures = MoveList::new();
         while let Some(mv) = moves.pick(Some(&self.history)) {
+            if excluded == Some(mv) {
+                continue;
+            }
             // Late move pruning and futility pruning, before the move is
             // made. Both wait for a first move that was searched and for a
             // score that is not decided.
@@ -1318,7 +1385,9 @@ impl<'a> Search<'a> {
             // one is first only asked whether it beats alpha (see
             // `search_later`), less deep if it is a late quiet move.
             let score = if first {
-                -self.negamax(&next, depth - 1, ply + 1, -beta, -alpha)
+                // A ply deeper if no other move comes near it.
+                let extension = u32::from(singular == Some(mv));
+                -self.negamax(&next, depth - 1 + extension, ply + 1, -beta, -alpha)
             } else {
                 let reduce = may_reduce
                     && searched >= LMR_FULL_MOVES
@@ -1370,7 +1439,16 @@ impl<'a> Search<'a> {
         }
 
         if !any_legal {
-            return no_moves_score(pos, ply);
+            // With a move left out it is neither mate nor stalemate: there
+            // is no other move, so none comes near.
+            return if excluded.is_some() {
+                alpha
+            } else {
+                no_moves_score(pos, ply)
+            };
+        }
+        if excluded.is_some() {
+            return best;
         }
         best = best.min(ceiling);
         // Remember the result. It is the value if some move raised alpha
@@ -1448,6 +1526,82 @@ impl Search<'_> {
         } else {
             0
         }
+    }
+
+    /// Singular extensions: the table's move of `pos`, if it is the only
+    /// good one, to be searched a ply deeper. `known` is what the table
+    /// holds for `pos`, about to be searched to `depth` at `ply`.
+    ///
+    /// A move that is far better than all others is where the line hangs:
+    /// if it fails there is nothing to fall back on, so it is worth looking
+    /// at more closely. Whether it is, is found out by searching the
+    /// position without it, about half as deep, with a window of one point
+    /// at the table's score less a margin ([`SINGULAR_MARGIN`]): if the
+    /// others all stay below, the move is singular. With no other legal move
+    /// it always is.
+    ///
+    /// That search is at the same ply as this position. It leaves out
+    /// everything that would answer for the whole position: the table, the
+    /// null move, reverse futility pruning and internal iterative reduction.
+    fn singular_move(
+        &mut self,
+        pos: &Position,
+        depth: u32,
+        ply: usize,
+        known: Option<Entry>,
+    ) -> Option<Move> {
+        let (mv, score) = self.singular_candidate(pos, depth, ply, known)?;
+        let bar = score - SINGULAR_MARGIN * depth as Score;
+        self.singular_tests.0 += 1;
+        self.excluded[ply] = Some(mv);
+        let others = self.negamax(pos, (depth - 1) / 2, ply, bar - 1, bar);
+        self.excluded[ply] = None;
+        // The line it found is not this position's.
+        self.pv[ply].clear();
+        if self.stopped || others >= bar {
+            return None;
+        }
+        self.singular_tests.1 += 1;
+        Some(mv)
+    }
+
+    /// The table's move of `pos` and its score, if it is to be tested for
+    /// being singular:
+    ///
+    /// - **From [`SINGULAR_MIN_DEPTH`] on,** since the test costs a search.
+    /// - **Only with a score to compare with:** the value or a lower bound,
+    ///   found at most [`SINGULAR_ENTRY_PLIES`] shallower, not a mate or a
+    ///   tablebase result, and not close to the fifty-move rule.
+    /// - **Not in check, nor for a move that gives check:** check extensions
+    ///   see to those, and both together would make a line longer with every
+    ///   move.
+    /// - **Not from twice the root's depth on.** Where each side has only one
+    ///   good move after another, every move is extended and the depth
+    ///   left does not fall; this is what ends such a line.
+    /// - **Not while checking a mate,** which searches to an exact depth.
+    fn singular_candidate(
+        &self,
+        pos: &Position,
+        depth: u32,
+        ply: usize,
+        known: Option<Entry>,
+    ) -> Option<(Move, Score)> {
+        if !self.singular
+            || self.checking_mate
+            || depth < SINGULAR_MIN_DEPTH
+            || ply as u32 >= 2 * self.root_depth
+            || pos.halfmove_clock() >= FIFTY_MOVE_GUARD
+            || pos.in_check()
+        {
+            return None;
+        }
+        let known = known.filter(|known| {
+            known.bound != Bound::Upper
+                && known.depth + SINGULAR_ENTRY_PLIES >= depth
+                && known.score.abs() < DECIDED_BOUND
+        })?;
+        let mv = known.best.filter(|&mv| is_pseudo_legal(pos, mv))?;
+        (!gives_check(pos, mv)).then_some((mv, known.score))
     }
 
     /// Internal iterative reduction: how many plies less deep to search a
@@ -4400,6 +4554,204 @@ mod tests {
             assert!(crate::search::is_mate_score(without.score), "{text}");
             assert_eq!(with.score, without.score, "{text}");
             assert_eq!(with.best_move, without.best_move, "{text}");
+        }
+    }
+
+    /// Each condition for testing whether the table's move is singular.
+    #[test]
+    fn a_singular_move_is_looked_for_only_where_the_table_says_enough() {
+        let pos = fen(KIWIPETE);
+        let mv = legal_moves(&pos)
+            .iter()
+            .copied()
+            .find(|&mv| !gives_check(&pos, mv))
+            .unwrap();
+        let depth = SINGULAR_MIN_DEPTH;
+        let entry = |bound, below: u32, score, best| {
+            Some(Entry {
+                depth: depth - below,
+                score,
+                bound,
+                best,
+            })
+        };
+        let good = entry(Bound::Lower, SINGULAR_ENTRY_PLIES, 40, Some(mv));
+        let mut searcher = Search::new(&HandCrafted);
+        searcher.root_depth = depth;
+        let asks = |searcher: &Search, pos: &Position, depth, ply, known| {
+            searcher.singular_candidate(pos, depth, ply, known)
+        };
+        assert_eq!(asks(&searcher, &pos, depth, 1, good), Some((mv, 40)));
+        let exact = entry(Bound::Exact, 0, -40, Some(mv));
+        assert_eq!(asks(&searcher, &pos, depth, 1, exact), Some((mv, -40)));
+        // Not near the horizon, and not without a score to compare with.
+        assert_eq!(asks(&searcher, &pos, depth - 1, 1, good), None);
+        for known in [
+            None,
+            entry(Bound::Upper, 0, 40, Some(mv)),
+            entry(Bound::Lower, SINGULAR_ENTRY_PLIES + 1, 40, Some(mv)),
+            entry(Bound::Lower, 0, DECIDED_BOUND, Some(mv)),
+            entry(Bound::Lower, 0, -DECIDED_BOUND, Some(mv)),
+            entry(Bound::Lower, 0, 40, None),
+        ] {
+            assert_eq!(asks(&searcher, &pos, depth, 1, known), None, "{known:?}");
+        }
+        // The limit along a line.
+        let last = 2 * depth as usize - 1;
+        assert!(asks(&searcher, &pos, depth, last, good).is_some());
+        assert_eq!(asks(&searcher, &pos, depth, last + 1, good), None);
+        // Not while checking a mate, nor switched off.
+        searcher.checking_mate = true;
+        assert_eq!(asks(&searcher, &pos, depth, 1, good), None);
+        searcher.checking_mate = false;
+        searcher.singular = false;
+        assert_eq!(asks(&searcher, &pos, depth, 1, good), None);
+        let mut weakened = Search::new(&HandCrafted).searching_every_move();
+        weakened.root_depth = depth;
+        assert_eq!(asks(&weakened, &pos, depth, 1, good), None);
+    }
+
+    /// Checks are left to the check extensions, on either side of the move,
+    /// and a score close to the fifty-move rule is not trusted.
+    #[test]
+    fn a_singular_move_is_not_looked_for_around_checks_or_fifty_moves() {
+        let asked = |text: &str, played: &str| {
+            let pos = fen(text);
+            let known = Entry {
+                depth: SINGULAR_MIN_DEPTH,
+                score: 0,
+                bound: Bound::Exact,
+                best: Some(pos.parse_move(played).unwrap()),
+            };
+            let mut searcher = Search::new(&HandCrafted);
+            searcher.root_depth = SINGULAR_MIN_DEPTH;
+            searcher
+                .singular_candidate(&pos, SINGULAR_MIN_DEPTH, 1, Some(known))
+                .is_some()
+        };
+        assert!(asked("4k3/8/8/8/8/8/8/R3K3 w - - 0 1", "a1a7"));
+        // Gives check.
+        assert!(!asked("4k3/8/8/8/8/8/8/R3K3 w - - 0 1", "a1a8"));
+        // Is in check.
+        assert!(!asked("4k3/8/8/8/8/8/4r3/R3K3 w - - 0 1", "e1e2"));
+        assert!(asked("4k3/8/8/8/8/8/8/R3K3 w - - 89 80", "a1a7"));
+        assert!(!asked("4k3/8/8/8/8/8/8/R3K3 w - - 90 80", "a1a7"));
+    }
+
+    /// The search without a move does not play it, and leaves what the
+    /// table holds for the position as it was.
+    #[test]
+    fn a_search_without_a_move_does_not_write_to_the_position() {
+        let pos = fen(KIWIPETE);
+        let mv = search(KIWIPETE, 4).best_move.unwrap();
+        let mut table = TranspositionTable::new(1).unwrap();
+        table.new_search();
+        table.store(pos.hash(), 1, 1, 7, Bound::Exact, Some(mv));
+        let before = table.probe(pos.hash(), 1);
+        let mut searcher = Search::new(&HandCrafted).with_table(&mut table);
+        searcher.evals[1] = searcher.eval_to_compare(&pos, 1);
+        searcher.excluded[1] = Some(mv);
+        searcher.negamax(&pos, 4, 1, -INFINITY, INFINITY);
+        assert_eq!(searcher.excluded[1], Some(mv));
+        let line = searcher.pv[1].clone();
+        assert!(!line.is_empty() && line[0] != mv, "{line:?}");
+        // It was a search like any other below the position.
+        assert!(searcher.nodes() > 1);
+        assert_eq!(table.probe(pos.hash(), 1), before);
+    }
+
+    /// With one legal move there is nothing to compare it with: the search
+    /// without it is neither mate nor stalemate, and the move is singular.
+    #[test]
+    fn the_only_legal_move_is_singular() {
+        let pos = fen("7k/8/8/8/8/P7/5q2/7K w - - 0 1");
+        let moves = legal_moves(&pos);
+        assert_eq!(moves.len(), 1);
+        let mv = moves[0];
+        let mut searcher = Search::new(&HandCrafted);
+        searcher.excluded[1] = Some(mv);
+        assert_eq!(searcher.negamax(&pos, 3, 1, -701, -700), -701);
+        searcher.excluded[1] = None;
+        searcher.root_depth = SINGULAR_MIN_DEPTH;
+        let known = Entry {
+            depth: SINGULAR_MIN_DEPTH,
+            score: -700,
+            bound: Bound::Exact,
+            best: Some(mv),
+        };
+        assert_eq!(
+            searcher.singular_move(&pos, SINGULAR_MIN_DEPTH, 1, Some(known)),
+            Some(mv)
+        );
+        assert_eq!(searcher.singular_tests, (1, 1));
+        assert_eq!(searcher.excluded[1], None);
+    }
+
+    /// Deepening with a table, with and without singular extensions: the
+    /// outcome, the nodes, and the moves tested and extended.
+    fn with_and_without_singular(text: &str, depth: u32) -> [(Outcome, u64, (u64, u64)); 2] {
+        [true, false].map(|singular| {
+            let mut table = TranspositionTable::new(1).unwrap();
+            // Far more than either needs: reached only if the lines no
+            // longer end.
+            let limits = Limits {
+                nodes: Some(5_000_000),
+                ..Limits::depth(depth)
+            };
+            let mut searcher = Search::new(&HandCrafted)
+                .with_limits(limits)
+                .with_table(&mut table);
+            searcher.singular = singular;
+            let outcome = searcher.iterate(&fen(text), &mut |_| {});
+            assert!(!searcher.was_stopped(), "{text} at depth {depth}");
+            (outcome, searcher.nodes(), searcher.singular_tests)
+        })
+    }
+
+    /// Some moves tested are singular and some are not, and it changes the
+    /// search.
+    #[test]
+    fn singular_extensions_change_the_work() {
+        let [
+            (with, nodes_with, (tested, extended)),
+            (without, nodes_without, none),
+        ] = with_and_without_singular(KIWIPETE, 11);
+        assert_eq!(none, (0, 0));
+        assert!(0 < extended && extended < tested, "{extended} of {tested}");
+        assert_ne!(nodes_with, nodes_without);
+        assert!(with.best_move.is_some() && without.best_move.is_some());
+    }
+
+    /// Positions full of forced moves, where move after move is singular:
+    /// the lines end, well inside the node limit.
+    #[test]
+    fn singular_extensions_end_where_every_move_is_forced() {
+        for (text, depth) in [
+            // One legal move for White at first, and few after it.
+            ("7k/8/8/8/8/P7/5q2/7K w - - 0 1", 12),
+            // Locked pawns: the kings alone move.
+            ("4k3/8/p1p1p1p1/P1P1P1P1/8/8/8/4K3 w - - 0 1", 14),
+            // Queens and open kings, with checks and cross-checks.
+            ("6k1/8/8/q7/8/8/1Q6/K7 w - - 0 1", 10),
+            (ROOK_ENDGAME, 14),
+        ] {
+            let [(_, _, (tested, _)), _] = with_and_without_singular(text, depth);
+            assert!(tested > 0, "{text}");
+        }
+    }
+
+    /// The mates found stay the same: the check of a mate extends nothing.
+    #[test]
+    fn singular_extensions_do_not_change_what_mates_are_found() {
+        for (text, depth) in [
+            ("7k/8/8/8/8/8/R7/1R4K1 w - - 0 1", 5),
+            ("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", 3),
+            ("3q2k1/5ppp/8/8/Q7/8/6K1/4R3 w - - 0 1", 5),
+            (HIDDEN_QUEEN_MATE, 9),
+        ] {
+            let [(with, _, _), (without, _, _)] = with_and_without_singular(text, depth);
+            assert!(crate::search::is_mate_score(without.score), "{text}");
+            assert_eq!(with.score, without.score, "{text}");
         }
     }
 

@@ -35,6 +35,10 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   does not. In an SPRT at 100,000 nodes a move it gained 8.5 +/- 6.2 Elo,
   and a second one at 1,000,000 nodes showed no loss. `UCI_Elo` plays as
   before.
+- **Singular extensions:** a move that is clearly better than all others is
+  searched a ply deeper. In an SPRT at 100,000 nodes a move it gained 13.7
+  +/- 8.5 Elo, and a second one at 1,000,000 nodes showed no loss.
+  `UCI_Elo` plays as before.
 - **Training data** from `vyvrael-data datagen` differs from that of 0.5.0,
   since the search has changed. 0.5.0 still makes the recorded data.
 
