@@ -167,8 +167,7 @@ from `board`.
   (`Position::pawn_hash()`). It needs no keys of its own. `place` and `lift`
   keep it current, and since nothing but pieces is in it, taking a move back
   restores it without a saved value. `is_consistent()` compares it with
-  `compute_pawn_hash()`. Nothing reads it yet: it is for the correction
-  history of milestone 11.
+  `compute_pawn_hash()`. The search's correction history goes by it.
 - **En passant hashing rule:** the en passant file is hashed only when the
   side to move has a *legal* en passant capture. A double push that cannot be
   answered en passant then hashes the same as the identical position reached
@@ -785,6 +784,28 @@ check extensions. Each was added on its own and accepted by an SPRT.
     - The bench counts 1,265,907 nodes with it, from 1,141,634, at about 1%
       fewer nodes a second and in about 13% more time. It is kept for the
       strength it gains at equal nodes, not for speed.
+  - **Correction history** (`correction.rs`, and `corrected` and
+    `learn_correction` in `negamax.rs`, since milestone 11). The evaluation
+    misjudges some pawn structures again and again. A table of 16,384
+    entries for each side to move, found by the pawn hash, keeps the running
+    average of how far the search's results were from the evaluation, and
+    adds it, at most 32 points either way, wherever the search asks for an
+    evaluation: the prunings, the "improving" flag and standing pat in
+    quiescence.
+    - A result moves the average by its depth plus one, at most 16, in 256
+      parts. It is measured against the evaluation without the correction.
+    - It learns only from results that contradict the evaluation, not in
+      check, not when the best move captures or promotes, and not from a mate
+      or a tablebase score.
+    - It lasts for one search, so the same search still gives the same
+      result, but the evaluation of a position now depends on what was
+      searched before it.
+    - Weakened play and the check of a mate do without it.
+    - On the bench's positions the error it learns from shrinks from about 48
+      points to 40. A limit of 64 or 128 left as much of it, and other
+      weights made no difference.
+    - The bench counts 1,217,496 nodes with it, from 1,265,907, at about 2%
+      fewer nodes a second and in about 2% less time.
   - **Reverse futility pruning** (`reverse_futility_cutoff` in
     `negamax.rs`, since milestone 7). Up to 6 plies from the horizon, a
     position whose static evaluation is at least 100 points above beta
@@ -1401,7 +1422,7 @@ and option is listed in [UCI.md](UCI.md).
   timing, of small random weights from stream `stream::BENCH_NET` of the
   default seed: the same on every run and machine, so the node count
   with it compares the integer arithmetic of two builds. `tests/bench.rs`
-  pins the quick bench's count with it at 16 hidden units (41,208).
+  pins the quick bench's count with it at 16 hidden units (40,916).
   - **The counts** since the first net was accepted (2026-12-05): the
     bench counted 4,345,701 nodes with the embedded network and the
     quick bench 16,317; with the hand-crafted evaluation 5,248,883 and
@@ -1412,7 +1433,8 @@ and option is listed in [UCI.md](UCI.md).
     exchange 1,451,111, 6,528, 1,874,664 and 6,222. With the "improving"
     flag they were 1,141,634, 5,816, 1,296,110 and 5,711. Singular
     extensions made the two larger ones 1,265,907 and 1,428,722, and left
-    the quick ones, too shallow for them; `tests/bench.rs` pins all four. The counts given under "Search" above are of
+    the quick ones, too shallow for them. With correction history they are
+    1,217,496, 5,801, 1,504,086 and 5,719; `tests/bench.rs` pins all four. The counts given under "Search" above are of
     the hand-crafted search, as each was recorded.
   - **Speed** with the trained net, measured 2026-12-05 on the Windows
     workstation with the avx2 build of commit 6a0a6ae: about 3,332,438

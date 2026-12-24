@@ -14,6 +14,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use super::correction::Corrections;
 use super::history::{History, bonus};
 #[cfg(test)]
 use super::ordering::is_tactical;
@@ -164,6 +165,15 @@ pub struct Search<'a> {
     /// flag). Always true outside the tests, which compare the search with
     /// and without it, and weakened play.
     trends: bool,
+    /// How far the evaluation has been off in this search, by pawn structure
+    /// (see `correction.rs`). Like the history it lasts for one search.
+    corrections: Corrections,
+    /// Whether the evaluation is corrected by it. Always true outside the
+    /// tests, which compare the search with and without it, and weakened
+    /// play.
+    correction: bool,
+    /// How many results it learned from in this search. For the tests.
+    corrections_learned: u64,
     /// Whether null-move pruning is used at all. Always true outside the
     /// tests, which compare the search with and without it.
     null_moves: bool,
@@ -494,6 +504,9 @@ impl<'a> Search<'a> {
             verifying: vec![false; MAX_PLY + 2],
             evals: vec![None; MAX_PLY + 2],
             trends: true,
+            corrections: Corrections::new(),
+            correction: true,
+            corrections_learned: 0,
             null_moves: true,
             nulls: NullCounts::default(),
             futility: true,
@@ -529,12 +542,13 @@ impl<'a> Search<'a> {
     /// weakened play, which scores each root move by a search of its own to
     /// a depth of a few plies: there the prunings would leave out moves the
     /// opponent really has, and all of it would change the strengths that
-    /// `UCI_Elo` was calibrated to. Singular extensions are off for the
-    /// same reason.
+    /// `UCI_Elo` was calibrated to. Singular extensions and the correction
+    /// of the evaluation are off for the same reason.
     #[must_use]
     pub(super) fn searching_every_move(mut self) -> Search<'a> {
         (self.late_pruning, self.move_futility) = (false, false);
         (self.exchange_pruning, self.trends) = (false, false);
+        self.correction = false;
         self.singular = false;
         self
     }
@@ -866,6 +880,8 @@ impl<'a> Search<'a> {
         self.stats = SearchStats::ZERO;
         self.killers.fill(Killers::NONE);
         self.history.clear();
+        self.corrections.clear();
+        self.corrections_learned = 0;
         self.no_null.fill(false);
         self.verifying.fill(false);
         self.evals.fill(None);
@@ -1273,8 +1289,13 @@ impl<'a> Search<'a> {
         // compared along the line, or if that is switched off when one of
         // the prunings below asks for it.
         // A search without the table's move finds it worked out.
+        let uncorrected = if excluded.is_none() {
+            self.uncorrected_eval(pos, ply)
+        } else {
+            None
+        };
         let mut static_eval = if excluded.is_none() {
-            self.eval_to_compare(pos, ply)
+            uncorrected.map(|eval| self.corrected(pos, eval))
         } else {
             self.evals[ply]
         };
@@ -1455,11 +1476,27 @@ impl<'a> Search<'a> {
         // without reaching beta; a move that reached beta shows only that
         // the value is at least that; and if no move raised alpha, only
         // that it is at most the best seen.
+        let bound = bound_of(best, alpha_at_first, beta, floor, ceiling);
         if let Some(table) = self.table.as_deref_mut() {
-            let bound = bound_of(best, alpha_at_first, beta, floor, ceiling);
             table.store(key, ply, depth, best, bound, best_move);
         }
+        // What the evaluation missed, for the next position with these pawns.
+        // Not from what the tablebases said: that is no evaluation.
+        if undecided && let Some(eval) = uncorrected {
+            self.learn_correction(pos, depth, eval, best, bound, best_move);
+        }
         best
+    }
+}
+
+/// Whether a result shows that the evaluation `eval` was off: the value does,
+/// and so does a bound that `eval` lies on the wrong side of. A lower bound
+/// below the evaluation, or an upper bound above it, agrees with it.
+const fn shows_error(eval: Score, best: Score, bound: Bound) -> bool {
+    match bound {
+        Bound::Exact => true,
+        Bound::Lower => best > eval,
+        Bound::Upper => best < eval,
     }
 }
 
@@ -1789,7 +1826,66 @@ impl Search<'_> {
     /// to be compared with those before and after it: `None` in check, where
     /// it says little, and when comparing is switched off.
     fn eval_to_compare(&self, pos: &Position, ply: usize) -> Option<Score> {
+        self.uncorrected_eval(pos, ply)
+            .map(|eval| self.corrected(pos, eval))
+    }
+
+    /// The same as the evaluator gives it: what the search's result is
+    /// measured against, to learn a correction.
+    fn uncorrected_eval(&self, pos: &Position, ply: usize) -> Option<Score> {
         (self.trends && !pos.in_check()).then(|| self.evaluate_at(pos, ply))
+    }
+
+    /// Whether the evaluation is corrected and corrections are learned. Not
+    /// while checking a mate, which must not depend on a guess.
+    const fn corrects(&self) -> bool {
+        self.correction && !self.checking_mate
+    }
+
+    /// The evaluation `eval` of `pos`, corrected by how far evaluations were
+    /// off with the same pawns before (see `correction.rs`). It never becomes
+    /// a decided score.
+    fn corrected(&self, pos: &Position, eval: Score) -> Score {
+        if !self.corrects() {
+            return eval;
+        }
+        let limit = DECIDED_BOUND - 1;
+        let correction = self.corrections.value(pos.side_to_move(), pos.pawn_hash());
+        (eval + correction).clamp(-limit, limit)
+    }
+
+    /// Learns from the result of searching `pos` to `depth`, `best`, by how
+    /// much its evaluation `eval` (without a correction) was off.
+    ///
+    /// Only where the difference is the evaluation's fault:
+    ///
+    /// - **Not in check,** where there is no evaluation (the caller has none
+    ///   then).
+    /// - **Not when the best move captures or promotes:** the position was
+    ///   not quiet, and what the search saw is the material won.
+    /// - **Not from a mate or a tablebase result,** which no evaluation
+    ///   could have known.
+    /// - **Only if the result contradicts the evaluation** (see
+    ///   [`shows_error`]).
+    fn learn_correction(
+        &mut self,
+        pos: &Position,
+        depth: u32,
+        eval: Score,
+        best: Score,
+        bound: Bound,
+        best_move: Option<Move>,
+    ) {
+        if !self.corrects()
+            || best.abs() >= DECIDED_BOUND
+            || best_move.is_some_and(|mv| !is_quiet(pos, mv))
+            || !shows_error(eval, best, bound)
+        {
+            return;
+        }
+        self.corrections_learned += 1;
+        self.corrections
+            .learn(pos.side_to_move(), pos.pawn_hash(), best - eval, depth);
     }
 
     /// The "improving" flag: whether the side to move at `ply` stands better
@@ -1812,11 +1908,10 @@ impl Search<'_> {
 
     /// The static evaluation of `pos`, worked out the first time it is
     /// asked for and kept in `cache`, so that the prunings of one position
-    /// evaluate it once between them. The evaluation depends on the
-    /// position alone, so the value is the same either way. `ply` is where
-    /// `pos` stands in the line being searched.
+    /// evaluate it once between them, and all go by the same value. `ply` is
+    /// where `pos` stands in the line being searched.
     fn static_eval(&self, pos: &Position, ply: usize, cache: &mut Option<Score>) -> Score {
-        *cache.get_or_insert_with(|| self.evaluate_at(pos, ply))
+        *cache.get_or_insert_with(|| self.corrected(pos, self.evaluate_at(pos, ply)))
     }
 
     /// The static evaluation of `pos`, the position at `ply` of the line
@@ -2005,7 +2100,7 @@ impl Search<'_> {
         // The static evaluation, where the side to move may stand pat.
         let mut standing = None;
         if !in_check || ply >= MAX_PLY {
-            let stand_pat = self.evaluate_at(pos, ply);
+            let stand_pat = self.corrected(pos, self.evaluate_at(pos, ply));
             if stand_pat >= beta || ply >= MAX_PLY {
                 self.stats.stand_pat_cutoffs += u64::from(stand_pat >= beta);
                 return stand_pat;
@@ -2312,6 +2407,8 @@ mod tests {
                 // Nor is late move pruning a pruning that keeps the value.
                 (searcher.late_pruning, searcher.move_futility) = (false, false);
                 searcher.exchange_pruning = false;
+                // Minimax takes the evaluations as they are.
+                searcher.correction = false;
                 let outcome = searcher.fixed_depth(&pos, depth);
                 assert_eq!(outcome.score, expected, "{text} depth {depth}");
                 assert!(searcher.nodes() <= minimax_nodes, "{text} depth {depth}");
@@ -3898,6 +3995,7 @@ mod tests {
             (searcher.null_moves, searcher.futility, searcher.reductions) = (false, false, false);
             (searcher.late_pruning, searcher.move_futility) = (false, false);
             searcher.exchange_pruning = false;
+            searcher.correction = false;
             let value = searcher.fixed_depth(&pos, depth).score;
             let mut root = |lower: Score, upper: Score| {
                 searcher.begin();
@@ -3928,13 +4026,15 @@ mod tests {
                 (prunings, prunings, prunings);
             (searcher.late_pruning, searcher.move_futility) = (prunings, prunings);
             searcher.exchange_pruning = prunings;
+            searcher.correction = prunings;
             searcher.aspiration = aspiration;
             let outcome = searcher.iterate(&fen(text), &mut |_| {});
             (outcome, searcher.nodes(), searcher.aspiration_researches)
         })
     }
 
-    /// Without the prunings that depend on the window, starting an
+    /// Without the prunings that depend on the window and the corrections of
+    /// the evaluation, which depend on what was searched before, starting an
     /// iteration with a narrow window changes the work but not the answer:
     /// the root's value and move are the same. Some windows miss and are
     /// widened; without aspiration none is.
@@ -4755,6 +4855,131 @@ mod tests {
         }
     }
 
+    /// Which results say that an evaluation of 50 was off.
+    #[test]
+    fn a_result_shows_an_error_only_if_it_contradicts_the_evaluation() {
+        for (best, exact, lower, upper) in [
+            (80, true, true, false),
+            (50, true, false, false),
+            (20, true, false, true),
+        ] {
+            assert_eq!(shows_error(50, best, Bound::Exact), exact, "{best}");
+            assert_eq!(shows_error(50, best, Bound::Lower), lower, "{best}");
+            assert_eq!(shows_error(50, best, Bound::Upper), upper, "{best}");
+        }
+    }
+
+    /// Each condition for learning, and that what was learned is added
+    /// wherever the search asks for an evaluation.
+    #[test]
+    fn a_correction_is_learned_from_quiet_undecided_results_and_used() {
+        let pos = fen(KIWIPETE);
+        let quiet = pos.parse_move("a1b1").unwrap();
+        let capture = pos.parse_move("e2a6").unwrap();
+        let eval = HandCrafted.evaluate(&pos);
+        // Learned from a result 160 centipawns above the evaluation.
+        let learned = |best: Score, bound, best_move| {
+            let mut searcher = Search::new(&HandCrafted);
+            searcher.learn_correction(&pos, 15, eval, best, bound, best_move);
+            assert!(searcher.corrections_learned <= 1);
+            assert_eq!(
+                searcher.corrections_learned == 1,
+                searcher.corrections != Corrections::new()
+            );
+            searcher.corrected(&pos, eval) - eval
+        };
+        assert_eq!(learned(eval + 160, Bound::Exact, Some(quiet)), 10);
+        assert_eq!(learned(eval + 160, Bound::Lower, Some(quiet)), 10);
+        assert_eq!(learned(eval - 160, Bound::Upper, None), -10);
+        // A bound that agrees, a capture, a mate for either side.
+        assert_eq!(learned(eval + 160, Bound::Upper, None), 0);
+        assert_eq!(learned(eval + 160, Bound::Exact, Some(capture)), 0);
+        assert_eq!(learned(DECIDED_BOUND, Bound::Lower, Some(quiet)), 0);
+        assert_eq!(learned(-DECIDED_BOUND, Bound::Upper, None), 0);
+
+        let mut searcher = Search::new(&HandCrafted);
+        searcher.learn_correction(&pos, 15, eval, eval + 160, Bound::Exact, Some(quiet));
+        assert_eq!(searcher.eval_to_compare(&pos, 1), Some(eval + 10));
+        assert_eq!(searcher.uncorrected_eval(&pos, 1), Some(eval));
+        assert_eq!(searcher.static_eval(&pos, 1, &mut None), eval + 10);
+        // Nobody stands pat below the evaluation as corrected.
+        assert_eq!(searcher.quiesce(&pos, 1, eval + 9, eval + 10), eval + 10);
+        // Not for the other side to move, nor with other pawns.
+        let other = fen("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R b KQkq - 0 1");
+        assert_eq!(searcher.corrected(&other, 0), 0);
+        assert_eq!(searcher.corrected(&Position::startpos(), 0), 0);
+        // Never a decided score.
+        assert_eq!(
+            searcher.corrected(&pos, DECIDED_BOUND - 1),
+            DECIDED_BOUND - 1
+        );
+        // A new search starts from nothing.
+        searcher.begin();
+        assert_eq!(searcher.corrected(&pos, eval), eval);
+        assert_eq!(searcher.corrections_learned, 0);
+    }
+
+    /// While a mate is checked, switched off, and in weakened play the
+    /// evaluation is left as it is and nothing is learned.
+    #[test]
+    fn nothing_is_corrected_while_checking_a_mate_or_switched_off() {
+        let pos = fen(KIWIPETE);
+        let mut searcher = Search::new(&HandCrafted);
+        searcher.learn_correction(&pos, 15, 0, 160, Bound::Exact, None);
+        assert_eq!(searcher.corrected(&pos, 0), 10);
+        let unmoved = |searcher: &mut Search| {
+            let before = searcher.corrections.clone();
+            searcher.learn_correction(&pos, 15, 0, 160, Bound::Exact, None);
+            searcher.corrections == before && searcher.corrected(&pos, 0) == 0
+        };
+        searcher.checking_mate = true;
+        assert!(unmoved(&mut searcher));
+        searcher.checking_mate = false;
+        searcher.correction = false;
+        assert!(unmoved(&mut searcher));
+        let mut weakened = Search::new(&HandCrafted).searching_every_move();
+        assert!(unmoved(&mut weakened));
+    }
+
+    /// Deepening with a table, with and without the corrections: the
+    /// outcome, the nodes and the results learned from.
+    fn with_and_without_correction(text: &str, depth: u32) -> [(Outcome, u64, u64); 2] {
+        [true, false].map(|correction| {
+            let mut table = TranspositionTable::new(1).unwrap();
+            let mut searcher = Search::new(&HandCrafted)
+                .with_limits(Limits::depth(depth))
+                .with_table(&mut table);
+            searcher.correction = correction;
+            let outcome = searcher.iterate(&fen(text), &mut |_| {});
+            (outcome, searcher.nodes(), searcher.corrections_learned)
+        })
+    }
+
+    #[test]
+    fn corrections_change_the_work() {
+        let [(with, nodes_with, learned), (without, nodes_without, none)] =
+            with_and_without_correction(KIWIPETE, 6);
+        assert_eq!(none, 0);
+        assert!(0 < learned && learned < nodes_with, "{learned}");
+        assert_ne!(nodes_with, nodes_without);
+        assert!(with.best_move.is_some() && without.best_move.is_some());
+    }
+
+    /// The mates found stay the same.
+    #[test]
+    fn corrections_do_not_change_what_mates_are_found() {
+        for (text, depth) in [
+            ("7k/8/8/8/8/8/R7/1R4K1 w - - 0 1", 5),
+            ("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", 3),
+            ("3q2k1/5ppp/8/8/Q7/8/6K1/4R3 w - - 0 1", 5),
+            (HIDDEN_QUEEN_MATE, 9),
+        ] {
+            let [(with, _, _), (without, _, _)] = with_and_without_correction(text, depth);
+            assert!(crate::search::is_mate_score(without.score), "{text}");
+            assert_eq!(with.score, without.score, "{text}");
+        }
+    }
+
     /// Each condition of internal iterative reduction.
     #[test]
     fn internal_iterative_reduction_needs_depth_a_table_and_no_move_from_it() {
@@ -5234,7 +5459,8 @@ mod tests {
 
     /// A search with a table and one without, each iterating to `depth`.
     /// Both are exact searches, without null moves, reductions, reverse
-    /// futility pruning and internal iterative reduction (which reduces
+    /// futility pruning, corrections of the evaluation (which depend on what
+    /// was searched before) and internal iterative reduction (which reduces
     /// only with a table, so the two would not search alike): only of an
     /// exact search can it be asked that a table changes no answer.
     fn with_and_without_a_table(text: &str, depth: u32) -> ((Outcome, u64), (Outcome, u64)) {
@@ -5251,11 +5477,13 @@ mod tests {
         ) = (false, false, false, false);
         (helped.late_pruning, helped.move_futility) = (false, false);
         helped.exchange_pruning = false;
+        helped.correction = false;
         let with = (helped.iterate(&pos, &mut |_| {}), helped.nodes());
         let mut plain = Search::new(&HandCrafted).with_limits(Limits::depth(depth));
         (plain.null_moves, plain.reductions, plain.futility) = (false, false, false);
         (plain.late_pruning, plain.move_futility) = (false, false);
         plain.exchange_pruning = false;
+        plain.correction = false;
         let without = (plain.iterate(&pos, &mut |_| {}), plain.nodes());
         (with, without)
     }
@@ -5289,6 +5517,7 @@ mod tests {
             (plain.null_moves, plain.reductions, plain.futility) = (false, false, false);
             (plain.late_pruning, plain.move_futility) = (false, false);
             plain.exchange_pruning = false;
+            plain.correction = false;
             let worth = -plain.reply_value(&next, depth - 1);
             assert_eq!(worth, without.score, "{text}: {best}");
             assert!(fewer < nodes, "{text}: {fewer} with, {nodes} without");

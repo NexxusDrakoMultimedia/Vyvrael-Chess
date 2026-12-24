@@ -857,5 +857,5 @@ mod tests {
         assert!(!called);
     }
 
-    const GOLDEN_GAMES: (usize, u64) = (470, 974_130_043_347_605_929);
+    const GOLDEN_GAMES: (usize, u64) = (511, 2_425_386_267_154_858_476);
 }

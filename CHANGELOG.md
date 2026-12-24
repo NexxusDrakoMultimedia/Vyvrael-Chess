@@ -39,6 +39,9 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   searched a ply deeper. In an SPRT at 100,000 nodes a move it gained 13.7
   +/- 8.5 Elo, and a second one at 1,000,000 nodes showed no loss.
   `UCI_Elo` plays as before.
+- **Correction history:** the search remembers how far the evaluation was
+  off for each pawn structure and corrects it. In an SPRT at 100,000 nodes a
+  move it gained 29.0 +/- 13.2 Elo. `UCI_Elo` plays as before.
 - **Training data** from `vyvrael-data datagen` differs from that of 0.5.0,
   since the search has changed. 0.5.0 still makes the recorded data.
 

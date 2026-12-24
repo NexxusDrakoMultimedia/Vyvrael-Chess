@@ -5,6 +5,7 @@
 //!
 //! See `docs/ARCHITECTURE.md` ("Search") for the design.
 
+mod correction;
 mod draw;
 mod history;
 mod limits;
