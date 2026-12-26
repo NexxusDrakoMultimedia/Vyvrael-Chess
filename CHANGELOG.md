@@ -23,6 +23,10 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ### Changed
 
+- **A stronger search (milestone 11):** the changes below, from the
+  transposition table to the tuned search, together beat 0.5.0 by 142 wins
+  to 30 with 101 draws at 10+0.1, a comparison of two builds and not a
+  rating.
 - **The transposition table** keeps four results where it kept one, and
   results of earlier moves give way first. `hashfull` now counts the
   results of the current search only.

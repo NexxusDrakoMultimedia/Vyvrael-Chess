@@ -1983,7 +1983,8 @@ Decided by the maintainer on 2026-12-23 for the items of milestone 11:
    Only H1 keeps it. The first test showed the gain; this one shows that a
    search ten times as large does not lose it.
 4. **The whole milestone** is confirmed against the last release at
-   10+0.1, where time counts.
+   10+0.1, where time counts. It passed on 2026-12-26 (H1 in 273 games, run
+   `6ae26632729b` in [sprt-history.md](testing/sprt-history.md)).
 
 Tests 1 and 3 have no clock, so the computer can be used while they run:
 they take longer and the result is the same.

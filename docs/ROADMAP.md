@@ -2476,10 +2476,15 @@ every item.
       Elo in 1,840 games; 1,000,000 nodes [-5, 0] on 2026-12-26, +4.1 +/- 6.5
       in 5,476. Weakened play uses the numbers too. Record:
       [`testing/tune-1.md`](testing/tune-1.md).
-- [ ] Independent review of the code, before the last measurement.
-- [ ] The confirmation: the finished build against `v0.5.0` at 10+0.1,
-      SPRT [0, 5], run by the maintainer.
-- [ ] Documentation pass, the merge, the report.
+- [x] Independent review of the code, before the last measurement
+      (2026-12-26). It found nothing that changes play: only comments and
+      documents that still described the search before the tuning.
+- [x] The confirmation: the finished build (`dd49b4f`) against 0.5.0 at
+      10+0.1. SPRT [0, 5]: H1 on 2026-12-26, 142 - 30 - 101 in 273 games,
+      +151.5 +/- 33.8 Elo (run `6ae26632729b`), no crash and no loss on
+      time. A test that stops as soon as it is sure tends to show more than
+      the true gain, so the figure is a rough one.
+- [x] Documentation pass, the merge, the report.
 
 An item that ends H0 or undecided is reverted, and its line here says so.
 
