@@ -20,3 +20,9 @@ path = "src/main.rs"
 # depend on the engine, never the engine on a tool). See docs/DEPENDENCIES.md.
 [dependencies]
 vyvrael = { path = "../.." }
+
+[features]
+# The command `tune`, on an engine whose search numbers can be set. Off by
+# default: Cargo joins the features of one build, so a tool that always asked
+# for it would put it into the engine built beside it.
+tune = ["vyvrael/tune"]

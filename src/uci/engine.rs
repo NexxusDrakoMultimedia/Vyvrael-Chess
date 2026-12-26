@@ -689,6 +689,7 @@ impl Engine {
         // their own, drawn only when it applies. With `Variety` 0 nothing
         // here changes the search or touches the generator.
         let variety = self.options.variety;
+        let tunables = self.options.tunables;
         let show_wdl = self.options.show_wdl;
         let search_stats = self.options.search_stats;
         // Not with `searchmoves`: a varied move is chosen among all moves.
@@ -717,6 +718,7 @@ impl Engine {
                 None => {
                     let mut table = table.lock().unwrap_or_else(PoisonError::into_inner);
                     let mut search = Search::new(evaluator)
+                        .with_tunables(tunables)
                         .with_history(&history)
                         .with_limits(search_limits)
                         .with_root_moves(&root_moves)
@@ -1313,6 +1315,19 @@ mod tests {
         assert_eq!(lines.last().unwrap(), "uciok");
     }
 
+    /// A number set by its option is the one the search works with.
+    #[cfg(feature = "tune")]
+    #[test]
+    fn a_tuning_option_reaches_the_search() {
+        let nodes = |setting: &str| {
+            let lines = session(&[setting, GO_KIWIPETE[0], GO_KIWIPETE[1]]);
+            answered(&lines).1
+        };
+        let usual = nodes("setoption name RfpMargin value 100");
+        assert_eq!(usual, nodes("isready"));
+        assert_ne!(usual, nodes("setoption name RfpMargin value 30"));
+    }
+
     #[test]
     fn setoption_changes_an_option_and_says_nothing() {
         let (mut engine, captured) = engine();
@@ -1797,8 +1812,9 @@ mod tests {
         let lines = session(&["position startpos", "go depth 3"]);
         let (outcome, nodes) = direct(crate::board::START_FEN, 3);
         assert_eq!(lines.len(), 4, "{lines:?}");
-        // The selective depths: quiescence goes deeper than the search.
-        for (line, (depth, seldepth)) in lines.iter().zip([(1, 1), (2, 4), (3, 8)]) {
+        // The selective depths: at depth 3 quiescence goes deeper than the
+        // search.
+        for (line, (depth, seldepth)) in lines.iter().zip([(1, 1), (2, 2), (3, 8)]) {
             assert!(
                 line.starts_with(&format!("info depth {depth} seldepth {seldepth} score cp ")),
                 "{line}"
@@ -1903,11 +1919,11 @@ mod tests {
         assert_eq!(shown.len(), plain.len() + 6, "{shown:?}");
         assert_eq!(shown[..3], plain[..3]);
         assert_eq!(shown[3], "info string stats depth 1 nodes 21");
-        assert_eq!(shown[4], "info string stats depth 2 nodes 74 ebf 3.52");
-        assert_eq!(shown[5], "info string stats depth 3 nodes 574 ebf 7.75");
+        assert_eq!(shown[4], "info string stats depth 2 nodes 49 ebf 2.33");
+        assert_eq!(shown[5], "info string stats depth 3 nodes 173 ebf 3.53");
         assert!(shown[6].starts_with("info string stats cutoffs "));
         assert!(shown[7].starts_with("info string stats qnodes "));
-        assert!(shown[7].contains(" of 669 ("));
+        assert!(shown[7].contains(" of 243 ("));
         assert!(shown[8].starts_with("info string stats table probes "));
         assert_eq!(shown[9], plain[3]);
         assert!(shown[9].starts_with("bestmove "));
@@ -1949,25 +1965,29 @@ mod tests {
     }
 
     /// Every `info` line of a full-strength search says how full the table
-    /// is: more as the search goes on and in the next search of the game,
-    /// nothing again after `ucinewgame`. A weakened search has no table
-    /// and says nothing.
+    /// is with that search's results: more as it goes on, and from 0 again
+    /// in the next one. A weakened search has no table and says nothing.
     #[test]
     fn hashfull_follows_the_table() {
-        let go = "go depth 6";
+        // Deep enough to fill more than a thousandth of the table.
+        const DEPTH: usize = 9;
+        let go = &format!("go depth {DEPTH}");
         let lines = played(&[go, go, "ucinewgame", "go depth 1"]);
         let fills: Vec<u32> = lines
             .iter()
             .filter(|line| line.starts_with("info depth "))
             .map(|line| hashfull(line).unwrap())
             .collect();
-        // Six depths, six again, and one after the new game.
-        assert_eq!(fills.len(), 13);
-        assert!(fills[..12].is_sorted(), "{fills:?}");
-        assert_eq!(fills[0], 0);
-        assert!(fills[5] > 0 && fills[5] < 1000, "{fills:?}");
-        assert!(fills[6] >= fills[5]);
-        assert_eq!(fills[12], 0);
+        // Every depth, every depth again, and one after the new game.
+        assert_eq!(fills.len(), 2 * DEPTH + 1);
+        let (first, second) = (&fills[..DEPTH], &fills[DEPTH..2 * DEPTH]);
+        assert!(first.is_sorted(), "{fills:?}");
+        assert!(second.is_sorted(), "{fills:?}");
+        assert_eq!(first[0], 0);
+        let full = first[DEPTH - 1];
+        assert!(full > 0 && full < 1000, "{fills:?}");
+        assert!(second[0] < full, "{fills:?}");
+        assert_eq!(fills[2 * DEPTH], 0);
         let weak = played(&["setoption name UCI_LimitStrength value true", "go depth 3"]);
         let info: Vec<&String> = weak
             .iter()
@@ -2044,8 +2064,8 @@ mod tests {
         engine.handle("go infinite");
         // Deep enough for the table to hold something that shows.
         let started = Instant::now();
-        while captured.lines().len() < 6 {
-            assert!(started.elapsed() < Duration::from_secs(60), "no depth 6");
+        while captured.lines().len() < 10 {
+            assert!(started.elapsed() < Duration::from_secs(60), "no depth 10");
             thread::sleep(Duration::from_millis(1));
         }
         engine.handle(press);
@@ -2146,18 +2166,18 @@ mod tests {
             let played = last_best(&lines);
             if played != best {
                 varied += 1;
-                // An independent exact search of the move played puts it
-                // within 60 centipawns of the best move's score.
+                // An independent exact search of the move played puts it at
+                // most 60 centipawns below the best move's score. It may
+                // come out above it, since each check is a search of its
+                // own; that counts as no loss.
                 let mv = find_legal_move(&start, &played).unwrap();
                 let mut next = start.clone();
                 let _undo = next.make_move(mv);
                 let score = -Search::new(&HandCrafted)
                     .with_history(&[start.hash()])
                     .reply_value(&next, 2);
-                assert!(
-                    (0..=60).contains(&(best_score - score)),
-                    "seed {seed}: {played}"
-                );
+                let loss = (best_score - score).max(0);
+                assert!(loss <= 60, "seed {seed}: {played}");
                 // The last `info` line is for the move played.
                 // It keeps the selective depth of the search's last
                 // iteration (8, as the third line of the plain search says).
@@ -2174,7 +2194,7 @@ mod tests {
                     .unwrap();
                 assert!(
                     note.starts_with(&format!(
-                        "info string variety: {played} instead of {best}, "
+                        "info string variety: {played} instead of {best}, {loss} cp below it, "
                     )),
                     "{note}"
                 );

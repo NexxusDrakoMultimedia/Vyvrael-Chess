@@ -5,6 +5,7 @@
 //!
 //! See `docs/ARCHITECTURE.md` ("Search") for the design.
 
+mod correction;
 mod draw;
 mod history;
 mod limits;
@@ -16,6 +17,7 @@ mod score;
 mod see;
 mod stats;
 mod tt;
+mod tune;
 mod variety;
 mod weaken;
 
@@ -29,6 +31,9 @@ pub use score::{
 pub use see::{exchange_value, see};
 pub use stats::{SearchStats, per_mille, stats_lines};
 pub use tt::{Bound, Entry, TranspositionTable};
+#[cfg(feature = "tune")]
+pub use tune::Parameter;
+pub use tune::Tunables;
 pub use variety::{
     VARIETY_FULL_MOVES, VARIETY_MAX, Varied, split_deadline, split_limits, varied_move,
     variety_applies,

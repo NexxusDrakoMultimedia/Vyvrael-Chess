@@ -14,22 +14,24 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use super::history::{History, bonus};
+use super::correction::Corrections;
+use super::history::{Continuation, ContinuationHistory, History, QuietScores, bonus};
 #[cfg(test)]
 use super::ordering::is_tactical;
 use super::ordering::{
-    Killers, MovePicker, QuiescencePicker, gain, is_quiet, loses_material, table_move_first,
+    Killers, MovePicker, QuiescencePicker, gain, is_quiet, loses_material, loses_more_than,
+    table_move_first,
 };
 use super::{
-    Bound, DECIDED_BOUND, DRAW, DeadlineCell, INFINITY, Limits, MATE, MATE_BOUND, MAX_PLY,
-    SearchStats, TranspositionTable, fifty_moves_reached, insufficient_material, is_repetition,
-    mate_in, mated_in, moves_to_mate, tablebase_win_in,
+    Bound, DECIDED_BOUND, DRAW, DeadlineCell, Entry, INFINITY, Limits, MATE, MATE_BOUND, MAX_PLY,
+    SearchStats, TranspositionTable, Tunables, fifty_moves_reached, insufficient_material,
+    is_repetition, mate_in, mated_in, moves_to_mate, tablebase_win_in,
 };
-use crate::attacks::knight_attacks;
+use crate::attacks::{bishop_attacks, knight_attacks, pawn_attacks, rook_attacks};
 use crate::board::{Color, Move, MoveKind, PieceKind, Position, Square};
 use crate::eval::nnue::{self, Accumulator, Network};
 use crate::eval::{Evaluator, Score};
-use crate::movegen::{MoveList, legal_moves, noisy_moves, pseudo_legal_moves};
+use crate::movegen::{MoveList, is_pseudo_legal, legal_moves, noisy_moves, pseudo_legal_moves};
 use crate::syzygy::{Tables, Wdl};
 
 /// What a search found.
@@ -147,6 +149,17 @@ pub struct Search<'a> {
     /// How well each quiet move has done in this search, wherever it was
     /// played (see `history.rs`). Like the killers it lasts for one search.
     history: History,
+    /// How well each quiet move has done after the moves one and two plies
+    /// before it (see `history.rs`). It lasts for one search too.
+    continuation: ContinuationHistory,
+    /// Whether the quiet moves are ordered by it as well. Always true
+    /// outside the tests, which compare the search with and without it, and
+    /// weakened play.
+    continued: bool,
+    /// `played[p]` is the move being searched at ply `p`, as continuation
+    /// history knows it, so that the positions below know the moves that
+    /// led to them; `None` for a null move.
+    played: Vec<Option<Continuation>>,
     /// `no_null[p]` is set while the position at ply `p` must not try a
     /// null move: it was reached by one, or it is being searched to verify
     /// one.
@@ -155,6 +168,23 @@ pub struct Search<'a> {
     /// verify a null move: its own moves must then really be searched, so
     /// nothing may cut it off from its evaluation alone.
     verifying: Vec<bool>,
+    /// `evals[p]` is the static evaluation of the position at ply `p` of
+    /// the line being searched, for its side to move; `None` if that side is
+    /// in check or it was not worked out. See [`Search::improving`].
+    evals: Vec<Option<Score>>,
+    /// Whether evaluations are compared along the line (the "improving"
+    /// flag). Always true outside the tests, which compare the search with
+    /// and without it, and weakened play.
+    trends: bool,
+    /// How far the evaluation has been off in this search, by pawn structure
+    /// (see `correction.rs`). Like the history it lasts for one search.
+    corrections: Corrections,
+    /// Whether the evaluation is corrected by it. Always true outside the
+    /// tests, which compare the search with and without it, and weakened
+    /// play.
+    correction: bool,
+    /// How many results it learned from in this search. For the tests.
+    corrections_learned: u64,
     /// Whether null-move pruning is used at all. Always true outside the
     /// tests, which compare the search with and without it.
     null_moves: bool,
@@ -173,6 +203,24 @@ pub struct Search<'a> {
     /// of them had to be searched again in full. For the tests, like
     /// `nulls`.
     reduced: (u64, u64),
+    /// Whether late quiet moves near the horizon are not searched at all
+    /// (late move pruning). Always true outside the tests, which compare
+    /// the search with and without it.
+    late_pruning: bool,
+    /// How many moves it skipped in this search. For the tests.
+    late_pruned: u64,
+    /// Whether quiet moves near the horizon are not searched when the
+    /// evaluation is too far below alpha (futility pruning). Always true
+    /// outside the tests, which compare the search with and without it.
+    move_futility: bool,
+    /// How many moves it skipped in this search. For the tests.
+    futile_moves: u64,
+    /// Whether moves near the horizon that lose too much material are not
+    /// searched (pruning by static exchange evaluation). Always true
+    /// outside the tests, which compare the search with and without it.
+    exchange_pruning: bool,
+    /// How many moves it skipped in this search. For the tests.
+    exchange_pruned: u64,
     /// Whether a move after the first is asked with a window of one point
     /// before it is searched for its value (principal variation search).
     /// Always true outside the tests, which compare the search with and
@@ -204,6 +252,25 @@ pub struct Search<'a> {
     /// How many positions were searched a ply deeper for it in this
     /// search. For the tests.
     extended: u64,
+    /// Whether the table's move is searched a ply deeper where every other
+    /// move is clearly worse (singular extensions). Always true outside the
+    /// tests, which compare the search with and without it, and weakened
+    /// play.
+    singular: bool,
+    /// How many positions were searched without their table move to find
+    /// out, and how many of those moves were extended. For the tests.
+    singular_tests: (u64, u64),
+    /// `excluded[p]` is the move left out while the position at ply `p` is
+    /// searched without its table move (see [`Search::singular_move`]).
+    /// What that search finds is not the position's value, so it neither
+    /// asks the table nor writes to it.
+    excluded: Vec<Option<Move>>,
+    /// The depth the root is being searched to: no line is made longer by
+    /// singular extensions from twice as many plies on.
+    root_depth: u32,
+    /// The margins, reductions and steps to search with: those of a normal
+    /// build unless [`Search::with_tunables`] gave others.
+    tunables: Tunables,
     /// Whether the search running is the check of a mate (see
     /// [`Search::check_mate`]): nothing is reduced or pruned on a guess,
     /// the table orders moves but settles nothing, and lines that cannot
@@ -249,24 +316,71 @@ const LN_THOUSANDTHS: [u32; 63] = [
 
 /// How many plies less a late quiet move is searched: the move that is
 /// tried after `searched` others, at `depth`. It is
-/// `0.75 + ln(depth) * ln(searched) / 2.25`, rounded down: one ply for
+/// `base + ln(depth) * ln(searched) / divisor`, rounded down: one ply for
 /// the first late moves at low depth, more the later the move and the
 /// deeper the search, since both make it likelier that the move changes
 /// nothing. Always at least one ply is left to search.
-fn late_move_reduction(depth: u32, searched: u32) -> u32 {
+///
+/// The two numbers are [`Tunables::lmr_base`] and
+/// [`Tunables::lmr_divisor`], in hundredths; both sides of the division are
+/// multiplied by what makes them whole numbers.
+fn late_move_reduction(tunables: &Tunables, depth: u32, searched: u32) -> u32 {
     let ln = |n: u32| LN_THOUSANDTHS[n.clamp(1, 63) as usize - 1];
-    let reduction = (1_687_500 + ln(depth) * ln(searched)) / 2_250_000;
+    let divisor = tunables.lmr_divisor().unsigned_abs();
+    let base = tunables.lmr_base().unsigned_abs() * divisor * 100;
+    let reduction = (base + ln(depth) * ln(searched)) / (divisor * 10_000);
     reduction.min(depth.saturating_sub(2))
+}
+
+/// Late move pruning is used up to this depth: with more plies left, a
+/// quiet move has time to show what it is for.
+const LMP_MAX_DEPTH: u32 = 6;
+
+/// How many moves of a position are searched at `depth` before the quiet
+/// moves still to come are skipped (late move pruning): a few at every
+/// depth ([`Tunables::lmp_base`]), and more with the square of the depth
+/// ([`Tunables::lmp_factor`]), both in hundredths. The deeper the search,
+/// the more moves get their chance.
+const fn late_move_limit(tunables: &Tunables, depth: u32) -> u32 {
+    let (base, factor) = (tunables.lmp_base(), tunables.lmp_factor());
+    (base.unsigned_abs() + factor.unsigned_abs() * depth * depth) / 100
+}
+
+/// Futility pruning of moves is used up to this depth, as reverse
+/// futility pruning is.
+const FP_MAX_DEPTH: u32 = 6;
+
+/// How much a quiet move is expected to improve on the static evaluation
+/// at most, with `depth` plies left (futility pruning): a part that is the
+/// same at every depth ([`Tunables::fp_base`]), and one for each ply
+/// ([`Tunables::fp_margin`]).
+const fn futility_margin(tunables: &Tunables, depth: u32) -> Score {
+    tunables.fp_base() + tunables.fp_margin() * depth as Score
+}
+
+/// Pruning by static exchange evaluation is used up to this depth, as the
+/// other prunings of moves are.
+const SEE_MAX_DEPTH: u32 = 6;
+
+/// How much material a move may lose on its destination square and still be
+/// searched, with `depth` plies left (pruning by static exchange
+/// evaluation): the deeper the search, the more room for a sacrifice to pay
+/// off. A capture or promotion may lose [`Tunables::see_noisy`] for every
+/// ply; a quiet move, which has won nothing, less:
+/// [`Tunables::see_quiet`]. Both are in the values of the exchange
+/// evaluation.
+const fn exchange_margin(tunables: &Tunables, depth: u32, quiet: bool) -> i32 {
+    let a_ply = if quiet {
+        tunables.see_quiet()
+    } else {
+        tunables.see_noisy()
+    };
+    a_ply * depth as i32
 }
 
 /// Reverse futility pruning is used up to this depth: further from the
 /// horizon too much can still happen for the evaluation to be trusted.
 const RFP_MAX_DEPTH: u32 = 6;
-
-/// How far above beta the evaluation must be, per ply of depth left, for
-/// reverse futility pruning: about a pawn for each move the opponent has
-/// to change things with.
-const RFP_MARGIN: Score = 100;
 
 /// Principal variation search asks with a window of one point from this
 /// depth up. At depth 1 every move leads to a quiescence search, where a
@@ -286,10 +400,6 @@ const IIR_MIN_DEPTH: u32 = 4;
 /// next, so a window around them would miss often for nothing saved.
 const ASPIRATION_MIN_DEPTH: u32 = 4;
 
-/// How far on each side of the score of the iteration before the first
-/// window of an iteration reaches: a quarter of a pawn.
-const ASPIRATION_WINDOW: Score = 25;
-
 /// Once the widening step of an aspiration window passes this, the side
 /// that missed is opened completely: the score has moved by many pawns,
 /// and further narrow guesses would only cost more searches.
@@ -301,12 +411,23 @@ const ASPIRATION_MAX_STEP: Score = 1_000;
 const NULL_MIN_DEPTH: u32 = 3;
 
 /// How much shallower the search after a null move is than the search of
-/// a real move would be, at `depth`: two plies, and one more for every
-/// four plies of depth. The deeper the search, the more it can afford to
-/// take on trust.
-const fn null_reduction(depth: u32) -> u32 {
-    2 + depth / 4
+/// a real move would be, at `depth`: [`Tunables::null_base`] at every
+/// depth, and [`Tunables::null_slope`] more for every ply of it, both in
+/// hundredths of a ply and the sum rounded down. The deeper the search, the
+/// more it can afford to take on trust.
+const fn null_reduction(tunables: &Tunables, depth: u32) -> u32 {
+    let (base, slope) = (tunables.null_base(), tunables.null_slope());
+    (base.unsigned_abs() + slope.unsigned_abs() * depth) / 100
 }
+
+/// The least depth at which the table's move is tested for being singular
+/// (see [`Search::singular_move`]): the test is a search of its own, which
+/// must be small beside the one it steers.
+const SINGULAR_MIN_DEPTH: u32 = 8;
+
+/// How many plies shallower than now the table's result may have been
+/// found to still say what its move is worth.
+const SINGULAR_ENTRY_PLIES: u32 = 3;
 
 /// The pieces of the side to move that are not pawns or the king.
 fn pieces_of_mover(pos: &Position) -> u32 {
@@ -390,14 +511,28 @@ impl<'a> Search<'a> {
             tbhits: 0,
             killers: vec![Killers::NONE; MAX_PLY],
             history: History::new(),
+            continuation: ContinuationHistory::new(),
+            continued: true,
+            played: vec![None; MAX_PLY + 2],
             no_null: vec![false; MAX_PLY + 2],
             verifying: vec![false; MAX_PLY + 2],
+            evals: vec![None; MAX_PLY + 2],
+            trends: true,
+            corrections: Corrections::new(),
+            correction: true,
+            corrections_learned: 0,
             null_moves: true,
             nulls: NullCounts::default(),
             futility: true,
             futile: 0,
             reductions: true,
             reduced: (0, 0),
+            late_pruning: true,
+            late_pruned: 0,
+            move_futility: true,
+            futile_moves: 0,
+            exchange_pruning: true,
+            exchange_pruned: 0,
             zero_window: true,
             pvs_researches: 0,
             aspiration: true,
@@ -406,9 +541,34 @@ impl<'a> Search<'a> {
             iir_reductions: 0,
             check_extensions: true,
             extended: 0,
+            singular: true,
+            singular_tests: (0, 0),
+            excluded: vec![None; MAX_PLY + 2],
+            root_depth: 0,
+            tunables: Tunables::DEFAULT,
             checking_mate: false,
             mate_checks: (0, 0),
         }
+    }
+
+    /// Searches every move, without the prunings that skip moves (late move
+    /// pruning, futility pruning and pruning by exchange), and without
+    /// comparing evaluations along the line, which steers what is left. For
+    /// weakened play, which scores each root move by a search of its own to
+    /// a depth of a few plies: there the prunings would leave out moves the
+    /// opponent really has, and all of it would change the strengths that
+    /// `UCI_Elo` was calibrated to. Singular extensions and the correction
+    /// of the evaluation are off for the same reason.
+    #[must_use]
+    pub(super) fn searching_every_move(mut self) -> Search<'a> {
+        (self.late_pruning, self.move_futility) = (false, false);
+        (self.exchange_pruning, self.trends) = (false, false);
+        self.correction = false;
+        self.singular = false;
+        // It leaves no move out by itself, but late moves are reduced, so
+        // the order decides how deep each one is searched.
+        self.continued = false;
+        self
     }
 
     /// Tells the search which positions the game has already been through,
@@ -425,6 +585,15 @@ impl<'a> Search<'a> {
     #[must_use]
     pub fn with_limits(mut self, limits: Limits) -> Search<'a> {
         self.limits = limits;
+        self
+    }
+
+    /// Searches with these margins, reductions and steps instead of the
+    /// usual ones. Without the Cargo feature `tune` there are no others, and
+    /// this changes nothing.
+    #[must_use]
+    pub const fn with_tunables(mut self, tunables: Tunables) -> Search<'a> {
+        self.tunables = tunables;
         self
     }
 
@@ -662,7 +831,7 @@ impl<'a> Search<'a> {
     /// within `depth`: `pos` searched to `depth` once more, with the whole
     /// window, nothing reduced (internal iterative reduction, late move
     /// reductions) and nothing pruned on a guess (the null move, reverse
-    /// futility pruning), and the table ordering moves without settling
+    /// futility pruning, late move pruning, futility pruning, pruning by exchange), and the table ordering moves without settling
     /// any, since what it holds was found by the searches that did prune.
     /// Such a search sees every line to `depth`, so its value is exact
     /// there: a mate it finds within `depth` is the shortest (known issue
@@ -682,9 +851,15 @@ impl<'a> Search<'a> {
             self.reductions,
             self.null_moves,
             self.futility,
+            self.late_pruning,
+            self.move_futility,
+            self.exchange_pruning,
+            self.trends,
         );
         self.shield = Shield::Nothing;
-        (self.iir, self.reductions, self.null_moves, self.futility) = (false, false, false, false);
+        (self.iir, self.reductions, self.null_moves) = (false, false, false);
+        (self.futility, self.late_pruning, self.move_futility) = (false, false, false);
+        (self.exchange_pruning, self.trends) = (false, false);
         self.checking_mate = true;
         let outcome = self.search_root(pos, depth, -INFINITY, INFINITY);
         self.checking_mate = false;
@@ -694,6 +869,10 @@ impl<'a> Search<'a> {
             self.reductions,
             self.null_moves,
             self.futility,
+            self.late_pruning,
+            self.move_futility,
+            self.exchange_pruning,
+            self.trends,
         ) = saved;
         outcome
     }
@@ -728,16 +907,29 @@ impl<'a> Search<'a> {
         self.stats = SearchStats::ZERO;
         self.killers.fill(Killers::NONE);
         self.history.clear();
+        self.continuation.clear();
+        self.played.fill(None);
+        self.corrections.clear();
+        self.corrections_learned = 0;
         self.no_null.fill(false);
         self.verifying.fill(false);
+        self.evals.fill(None);
         self.nulls = NullCounts::default();
         self.reduced = (0, 0);
+        self.late_pruned = 0;
+        self.futile_moves = 0;
+        self.exchange_pruned = 0;
         self.pvs_researches = 0;
         self.aspiration_researches = 0;
         self.futile = 0;
         self.iir_reductions = 0;
         self.extended = 0;
         self.mate_checks = (0, 0);
+        self.singular_tests = (0, 0);
+        self.excluded.fill(None);
+        if let Some(table) = self.table.as_deref_mut() {
+            table.new_search();
+        }
     }
 
     /// What the current or most recent search has counted: cutoffs, how
@@ -815,11 +1007,12 @@ impl<'a> Search<'a> {
         self.begin();
         self.refresh_accumulator(pos, 1);
         let depth = depth.min(MAX_PLY as u32 - 1);
+        self.root_depth = depth + 1;
         self.negamax(pos, depth, 1, -INFINITY, INFINITY)
     }
 
     /// One iteration of [`Search::iterate`] with an aspiration window:
-    /// the root is first searched with a window of [`ASPIRATION_WINDOW`]
+    /// the root is first searched with a window of [`Tunables::aspiration_window`]
     /// on each side of `guess`, the score of the iteration before. A
     /// narrow window cuts off more of the tree; if the score falls outside
     /// it, the side it missed on is widened, twice as far each time, and
@@ -830,7 +1023,7 @@ impl<'a> Search<'a> {
     /// A decided score (a mate or a tablebase result), or a step past [`ASPIRATION_MAX_STEP`], opens the
     /// side that missed completely.
     fn search_aspirated(&mut self, pos: &Position, depth: u32, guess: Score) -> Outcome {
-        let mut step = ASPIRATION_WINDOW;
+        let mut step = self.tunables.aspiration_window();
         let (mut lower, mut upper) = (guess - step, guess + step);
         loop {
             let outcome = self.search_root(pos, depth, lower, upper);
@@ -870,6 +1063,8 @@ impl<'a> Search<'a> {
     fn search_root(&mut self, pos: &Position, depth: u32, lower: Score, upper: Score) -> Outcome {
         self.pv[0].clear();
         self.refresh_accumulator(pos, 0);
+        self.root_depth = depth;
+        self.evals[0] = self.eval_to_compare(pos, 0);
         let mut alpha = lower;
         let mut best = -INFINITY;
         let mut best_move = None;
@@ -915,6 +1110,7 @@ impl<'a> Search<'a> {
             let first = !any_legal;
             any_legal = true;
             first_legal = first_legal.or(Some(mv));
+            self.played[0] = Continuation::of(pos, mv);
             // As everywhere else, a move after the first is first asked
             // whether it beats the best so far (see `search_later`). Root
             // moves are not reduced.
@@ -1042,10 +1238,13 @@ impl<'a> Search<'a> {
         // Has this position been searched at least this deep before? Then
         // what was found may settle it: its value, or a bound on the value
         // that already lies outside the window.
+        // Not while its table move is left out: the result is about another
+        // question.
         let key = pos.hash();
+        let excluded = self.excluded[ply];
         let mut table_move = None;
         let mut known = None;
-        if let Some(table) = self.table.as_deref() {
+        if let (Some(table), None) = (self.table.as_deref(), excluded) {
             self.stats.table_probes += 1;
             known = table.probe(key, ply);
         }
@@ -1108,13 +1307,35 @@ impl<'a> Search<'a> {
 
         // Internal iterative reduction: with no move from the table to try
         // first, this deep a position is searched a ply shallower (see
-        // `internal_reduction`).
-        let depth = depth - self.internal_reduction(depth, table_move);
+        // `internal_reduction`). A search without the table's move is as
+        // shallow as it should be already.
+        let depth = if excluded.is_none() {
+            depth - self.internal_reduction(depth, table_move)
+        } else {
+            depth
+        };
 
-        // The static evaluation, worked out at most once for the two
-        // prunings below, and only if one of them gets as far as asking.
-        let mut static_eval = None;
-        if undecided
+        // The static evaluation, worked out at most once: here, to be
+        // compared along the line, or if that is switched off when one of
+        // the prunings below asks for it.
+        // A search without the table's move finds it worked out.
+        let uncorrected = if excluded.is_none() {
+            self.uncorrected_eval(pos, ply)
+        } else {
+            None
+        };
+        let mut static_eval = if excluded.is_none() {
+            uncorrected.map(|eval| self.corrected(pos, eval))
+        } else {
+            self.evals[ply]
+        };
+        self.evals[ply] = static_eval;
+        // Unknown counts as neither better nor worse.
+        let worsening = self.improving(ply) == Some(false);
+        // Neither pruning on the whole position's worth while the table's
+        // move is left out: what is asked is what the other moves are worth.
+        let may_cut_off = undecided && excluded.is_none();
+        if may_cut_off
             && !self.verifying[ply]
             && let Some(score) =
                 self.reverse_futility_cutoff(pos, depth, ply, beta, &mut static_eval)
@@ -1122,7 +1343,7 @@ impl<'a> Search<'a> {
             self.futile += 1;
             return score;
         }
-        if undecided
+        if may_cut_off
             && let Some(score) = self.null_move_cutoff(pos, depth, ply, beta, &mut static_eval)
         {
             if let Some(table) = self.table.as_deref_mut() {
@@ -1133,6 +1354,15 @@ impl<'a> Search<'a> {
         if self.stopped {
             return DRAW;
         }
+        // Before the moves are ordered, since it may change the killers.
+        let singular = if may_cut_off {
+            self.singular_move(pos, depth, ply, known)
+        } else {
+            None
+        };
+        if self.stopped {
+            return DRAW;
+        }
 
         let mut best = floor;
         let mut best_move = None;
@@ -1140,14 +1370,71 @@ impl<'a> Search<'a> {
         // The table's move first, before the other moves are generated,
         // then captures and promotions, most valuable victim first, then
         // this ply's killer moves, then the other quiet moves by their
-        // history: see `ordering.rs`.
+        // history and their continuation history after the two moves
+        // before: see `ordering.rs`.
         let mut moves = MovePicker::new(pos, table_move, self.killers[ply]);
+        let earlier = self.moves_before(ply);
         // Late moves may be reduced, but not to get out of a check.
         let may_reduce = self.reductions && depth >= LMR_MIN_DEPTH && !pos.in_check();
+        let may_prune_late = self.may_prune_late(pos, depth, ply, undecided);
+        let may_prune_futile = self.may_prune_futile(pos, depth, ply, undecided);
+        let may_prune_losing = self.may_prune_losing(pos, depth, ply, undecided);
         let mut searched = 0;
         // The quiet moves searched here that did not cut off.
         let mut quiet_failures = MoveList::new();
-        while let Some(mv) = moves.pick(Some(&self.history)) {
+        while let Some(mv) = moves.pick(Some(&QuietScores::new(
+            &self.history,
+            &self.continuation,
+            earlier,
+        ))) {
+            if excluded == Some(mv) {
+                continue;
+            }
+            // Late move pruning and futility pruning, before the move is
+            // made. Both wait for a first move that was searched and for a
+            // score that is not decided.
+            if (may_prune_late || may_prune_futile)
+                && any_legal
+                && best.abs() < DECIDED_BOUND
+                && alpha.abs() < DECIDED_BOUND
+                && is_quiet(pos, mv)
+            {
+                let late = may_prune_late
+                    && searched >= late_move_limit(&self.tunables, depth) >> u32::from(worsening);
+                // What the move is expected to reach at most.
+                let hoped = (may_prune_futile && !late)
+                    .then(|| {
+                        self.static_eval(pos, ply, &mut static_eval)
+                            + futility_margin(&self.tunables, depth)
+                    })
+                    .filter(|&hoped| hoped <= alpha);
+                if (late || hoped.is_some()) && !gives_check(pos, mv) {
+                    if let Some(hoped) = hoped {
+                        self.futile_moves += 1;
+                        // The position may be worth that much after all.
+                        best = best.max(hoped);
+                    } else {
+                        self.late_pruned += 1;
+                    }
+                    continue;
+                }
+            }
+            // Pruning by static exchange evaluation, under the same
+            // conditions, for every kind of move.
+            if may_prune_losing
+                && any_legal
+                && best.abs() < DECIDED_BOUND
+                && alpha.abs() < DECIDED_BOUND
+                && loses_more_than(
+                    pos,
+                    mv,
+                    exchange_margin(&self.tunables, depth, is_quiet(pos, mv)),
+                )
+                && !gives_check(pos, mv)
+            {
+                self.exchange_pruned += 1;
+                continue;
+            }
             self.keys.push(pos.hash());
             let mut next = pos.clone();
             let _undo = next.make_move(mv);
@@ -1158,18 +1445,24 @@ impl<'a> Search<'a> {
             self.advance_accumulator(pos, &next, ply);
             let first = !any_legal;
             any_legal = true;
+            self.played[ply] = Continuation::of(pos, mv);
             // The first move is searched with the whole window; every later
             // one is first only asked whether it beats alpha (see
             // `search_later`), less deep if it is a late quiet move.
             let score = if first {
-                -self.negamax(&next, depth - 1, ply + 1, -beta, -alpha)
+                // A ply deeper if no other move comes near it.
+                let extension = u32::from(singular == Some(mv));
+                -self.negamax(&next, depth - 1 + extension, ply + 1, -beta, -alpha)
             } else {
                 let reduce = may_reduce
                     && searched >= LMR_FULL_MOVES
                     && is_quiet(pos, mv)
                     && !next.in_check();
                 let reduction = if reduce {
-                    late_move_reduction(depth, searched)
+                    // A ply more where things are getting worse, but one is
+                    // always left to search.
+                    (late_move_reduction(&self.tunables, depth, searched) + u32::from(worsening))
+                        .min(depth - 2)
                 } else {
                     0
                 };
@@ -1196,11 +1489,12 @@ impl<'a> Search<'a> {
                             self.killers[ply].remember(mv);
                             // The move that cut off gains, and the quiet
                             // moves tried in vain before it lose as much.
-                            let (side, step) = (pos.side_to_move(), bonus(depth));
+                            let (side, step) = (pos.side_to_move(), bonus(&self.tunables, depth));
                             self.history.reward(side, mv, step);
-                            for &earlier in &quiet_failures {
-                                self.history.punish(side, earlier, step);
+                            for &tried in &quiet_failures {
+                                self.history.punish(side, tried, step);
                             }
+                            self.learn_continuation(pos, earlier, mv, &quiet_failures, step);
                         }
                         break;
                     }
@@ -1212,18 +1506,43 @@ impl<'a> Search<'a> {
         }
 
         if !any_legal {
-            return no_moves_score(pos, ply);
+            // With a move left out it is neither mate nor stalemate: there
+            // is no other move, so none comes near.
+            return if excluded.is_some() {
+                alpha
+            } else {
+                no_moves_score(pos, ply)
+            };
+        }
+        if excluded.is_some() {
+            return best;
         }
         best = best.min(ceiling);
         // Remember the result. It is the value if some move raised alpha
         // without reaching beta; a move that reached beta shows only that
         // the value is at least that; and if no move raised alpha, only
         // that it is at most the best seen.
+        let bound = bound_of(best, alpha_at_first, beta, floor, ceiling);
         if let Some(table) = self.table.as_deref_mut() {
-            let bound = bound_of(best, alpha_at_first, beta, floor, ceiling);
             table.store(key, ply, depth, best, bound, best_move);
         }
+        // What the evaluation missed, for the next position with these pawns.
+        // Not from what the tablebases said: that is no evaluation.
+        if undecided && let Some(eval) = uncorrected {
+            self.learn_correction(pos, depth, eval, best, bound, best_move);
+        }
         best
+    }
+}
+
+/// Whether a result shows that the evaluation `eval` was off: the value does,
+/// and so does a bound that `eval` lies on the wrong side of. A lower bound
+/// below the evaluation, or an upper bound above it, agrees with it.
+const fn shows_error(eval: Score, best: Score, bound: Bound) -> bool {
+    match bound {
+        Bound::Exact => true,
+        Bound::Lower => best > eval,
+        Bound::Upper => best < eval,
     }
 }
 
@@ -1292,6 +1611,115 @@ impl Search<'_> {
         }
     }
 
+    /// The moves that led to the position at `ply`, the last one first, as
+    /// far as continuation history asks for them: none before the root, none
+    /// for a null move, and none at all if it is switched off.
+    fn moves_before(&self, ply: usize) -> [Option<Continuation>; 2] {
+        if !self.continued {
+            return [None, None];
+        }
+        [1, 2].map(|back| ply.checked_sub(back).and_then(|before| self.played[before]))
+    }
+
+    /// Notes that the quiet move `mv` of `pos` cut off the search after the
+    /// moves `earlier`, by `step`, and that the quiet moves `failed`, tried
+    /// before it, did not.
+    fn learn_continuation(
+        &mut self,
+        pos: &Position,
+        earlier: [Option<Continuation>; 2],
+        mv: Move,
+        failed: &MoveList,
+        step: i32,
+    ) {
+        for before in earlier.into_iter().flatten() {
+            if let Some(now) = Continuation::of(pos, mv) {
+                self.continuation.reward(before, now, step);
+            }
+            for &tried in failed {
+                if let Some(tried) = Continuation::of(pos, tried) {
+                    self.continuation.punish(before, tried, step);
+                }
+            }
+        }
+    }
+
+    /// Singular extensions: the table's move of `pos`, if it is the only
+    /// good one, to be searched a ply deeper. `known` is what the table
+    /// holds for `pos`, about to be searched to `depth` at `ply`.
+    ///
+    /// A move that is far better than all others is where the line hangs:
+    /// if it fails there is nothing to fall back on, so it is worth looking
+    /// at more closely. Whether it is, is found out by searching the
+    /// position without it, about half as deep, with a window of one point
+    /// at the table's score less a margin ([`Tunables::singular_margin`]): if the
+    /// others all stay below, the move is singular. With no other legal move
+    /// it always is.
+    ///
+    /// That search is at the same ply as this position. It leaves out
+    /// everything that would answer for the whole position: the table, the
+    /// null move, reverse futility pruning and internal iterative reduction.
+    fn singular_move(
+        &mut self,
+        pos: &Position,
+        depth: u32,
+        ply: usize,
+        known: Option<Entry>,
+    ) -> Option<Move> {
+        let (mv, score) = self.singular_candidate(pos, depth, ply, known)?;
+        let bar = score - self.tunables.singular_margin() * depth as Score / 100;
+        self.singular_tests.0 += 1;
+        self.excluded[ply] = Some(mv);
+        let others = self.negamax(pos, (depth - 1) / 2, ply, bar - 1, bar);
+        self.excluded[ply] = None;
+        // The line it found is not this position's.
+        self.pv[ply].clear();
+        if self.stopped || others >= bar {
+            return None;
+        }
+        self.singular_tests.1 += 1;
+        Some(mv)
+    }
+
+    /// The table's move of `pos` and its score, if it is to be tested for
+    /// being singular:
+    ///
+    /// - **From [`SINGULAR_MIN_DEPTH`] on,** since the test costs a search.
+    /// - **Only with a score to compare with:** the value or a lower bound,
+    ///   found at most [`SINGULAR_ENTRY_PLIES`] shallower, not a mate or a
+    ///   tablebase result, and not close to the fifty-move rule.
+    /// - **Not in check, nor for a move that gives check:** check extensions
+    ///   see to those, and both together would make a line longer with every
+    ///   move.
+    /// - **Not from twice the root's depth on.** Where each side has only one
+    ///   good move after another, every move is extended and the depth
+    ///   left does not fall; this is what ends such a line.
+    /// - **Not while checking a mate,** which searches to an exact depth.
+    fn singular_candidate(
+        &self,
+        pos: &Position,
+        depth: u32,
+        ply: usize,
+        known: Option<Entry>,
+    ) -> Option<(Move, Score)> {
+        if !self.singular
+            || self.checking_mate
+            || depth < SINGULAR_MIN_DEPTH
+            || ply as u32 >= 2 * self.root_depth
+            || pos.halfmove_clock() >= FIFTY_MOVE_GUARD
+            || pos.in_check()
+        {
+            return None;
+        }
+        let known = known.filter(|known| {
+            known.bound != Bound::Upper
+                && known.depth + SINGULAR_ENTRY_PLIES >= depth
+                && known.score.abs() < DECIDED_BOUND
+        })?;
+        let mv = known.best.filter(|&mv| is_pseudo_legal(pos, mv))?;
+        (!gives_check(pos, mv)).then_some((mv, known.score))
+    }
+
     /// Internal iterative reduction: how many plies less deep to search a
     /// position at `depth` whose table entry gave `table_move`. One ply if
     /// a table is lent, it knows no move for the position, and the depth
@@ -1311,6 +1739,66 @@ impl Search<'_> {
         } else {
             0
         }
+    }
+
+    /// Late move pruning: whether the late quiet moves of `pos`, searched
+    /// to `depth` at `ply`, may be skipped. The moves are tried best first
+    /// as far as the search can tell, so near the horizon a quiet move that
+    /// comes after many others hardly ever matters, and is not searched at
+    /// all once [`late_move_limit`] moves have been.
+    ///
+    /// - **Only up to [`LMP_MAX_DEPTH`].**
+    /// - **Not in check:** every way out counts.
+    /// - **Not while a null move is verified at this ply,** which must
+    ///   search real moves, **nor where the tablebases limit the score**
+    ///   (`undecided` is false).
+    ///
+    /// The caller skips no capture, no promotion and no move that gives
+    /// check, and nothing at all while alpha or the best score so far is a
+    /// mate or tablebase score: until a move is found that does not lose
+    /// by force, each of them could be the one that saves the game. So at
+    /// least one legal move is always searched, and a position never looks
+    /// like mate because its moves were skipped.
+    fn may_prune_late(&self, pos: &Position, depth: u32, ply: usize, undecided: bool) -> bool {
+        self.late_pruning
+            && depth <= LMP_MAX_DEPTH
+            && undecided
+            && !self.verifying[ply]
+            && !pos.in_check()
+    }
+
+    /// Futility pruning: whether quiet moves of `pos`, searched to `depth`
+    /// at `ply`, may be skipped because the static evaluation is so far
+    /// below alpha that a quiet move is not expected to make up for it (by
+    /// more than [`futility_margin`]). It is the mirror image of reverse
+    /// futility pruning, and holds under the conditions of late move
+    /// pruning (see [`Search::may_prune_late`]), up to [`FP_MAX_DEPTH`].
+    ///
+    /// The score a skipped move was expected to reach at most counts as a
+    /// score of the position, since the move was not shown to be worse. It
+    /// is not above alpha, so it is never the position's value, only a more
+    /// careful bound.
+    fn may_prune_futile(&self, pos: &Position, depth: u32, ply: usize, undecided: bool) -> bool {
+        self.move_futility
+            && depth <= FP_MAX_DEPTH
+            && undecided
+            && !self.verifying[ply]
+            && !pos.in_check()
+    }
+
+    /// Pruning by static exchange evaluation: whether moves of `pos`,
+    /// searched to `depth` at `ply`, may be skipped because they lose more
+    /// material on their destination square than [`exchange_margin`]
+    /// allows. So near the horizon the search hardly ever finds out what
+    /// such a move was good for. It holds under the conditions of late move
+    /// pruning (see [`Search::may_prune_late`]), up to [`SEE_MAX_DEPTH`],
+    /// but for captures and promotions too.
+    fn may_prune_losing(&self, pos: &Position, depth: u32, ply: usize, undecided: bool) -> bool {
+        self.exchange_pruning
+            && depth <= SEE_MAX_DEPTH
+            && undecided
+            && !self.verifying[ply]
+            && !pos.in_check()
     }
 
     /// Principal variation search and late move reductions: the value, for
@@ -1374,7 +1862,8 @@ impl Search<'_> {
     /// evaluation is far above beta is cut off without being searched.
     /// Returns the score to cut off with, or `None`.
     ///
-    /// "Far" is [`RFP_MARGIN`] for every ply of depth left: the side to
+    /// "Far" is [`Tunables::rfp_margin`] for every ply of depth left, less
+    /// [`Tunables::rfp_improving`] if the side to move is improving: the side to
     /// move is so well off that the few moves left to search are not
     /// expected to bring it below beta, whatever they are. It is the
     /// mirror image of futility pruning, which gives up on moves that
@@ -1404,18 +1893,105 @@ impl Search<'_> {
         {
             return None;
         }
-        let margin = RFP_MARGIN * depth as Score;
+        let mut margin = self.tunables.rfp_margin() * depth as Score;
+        if self.improving(ply) == Some(true) {
+            // Never less than nothing, whatever the numbers are tuned to.
+            margin = (margin - self.tunables.rfp_improving()).max(0);
+        }
         let cautious = self.static_eval(pos, ply, static_eval) - margin;
         (cautious >= beta).then_some(cautious)
     }
 
+    /// The static evaluation of `pos`, at `ply` of the line being searched,
+    /// to be compared with those before and after it: `None` in check, where
+    /// it says little, and when comparing is switched off.
+    fn eval_to_compare(&self, pos: &Position, ply: usize) -> Option<Score> {
+        self.uncorrected_eval(pos, ply)
+            .map(|eval| self.corrected(pos, eval))
+    }
+
+    /// The same as the evaluator gives it: what the search's result is
+    /// measured against, to learn a correction.
+    fn uncorrected_eval(&self, pos: &Position, ply: usize) -> Option<Score> {
+        (self.trends && !pos.in_check()).then(|| self.evaluate_at(pos, ply))
+    }
+
+    /// Whether the evaluation is corrected and corrections are learned. Not
+    /// while checking a mate, which must not depend on a guess.
+    const fn corrects(&self) -> bool {
+        self.correction && !self.checking_mate
+    }
+
+    /// The evaluation `eval` of `pos`, corrected by how far evaluations were
+    /// off with the same pawns before (see `correction.rs`). It never becomes
+    /// a decided score.
+    fn corrected(&self, pos: &Position, eval: Score) -> Score {
+        if !self.corrects() {
+            return eval;
+        }
+        let limit = DECIDED_BOUND - 1;
+        let correction = self.corrections.value(pos.side_to_move(), pos.pawn_hash());
+        (eval + correction).clamp(-limit, limit)
+    }
+
+    /// Learns from the result of searching `pos` to `depth`, `best`, by how
+    /// much its evaluation `eval` (without a correction) was off.
+    ///
+    /// Only where the difference is the evaluation's fault:
+    ///
+    /// - **Not in check,** where there is no evaluation (the caller has none
+    ///   then).
+    /// - **Not when the best move captures or promotes:** the position was
+    ///   not quiet, and what the search saw is the material won.
+    /// - **Not from a mate or a tablebase result,** which no evaluation
+    ///   could have known.
+    /// - **Only if the result contradicts the evaluation** (see
+    ///   [`shows_error`]).
+    fn learn_correction(
+        &mut self,
+        pos: &Position,
+        depth: u32,
+        eval: Score,
+        best: Score,
+        bound: Bound,
+        best_move: Option<Move>,
+    ) {
+        if !self.corrects()
+            || best.abs() >= DECIDED_BOUND
+            || best_move.is_some_and(|mv| !is_quiet(pos, mv))
+            || !shows_error(eval, best, bound)
+        {
+            return;
+        }
+        self.corrections_learned += 1;
+        self.corrections
+            .learn(pos.side_to_move(), pos.pawn_hash(), best - eval, depth);
+    }
+
+    /// The "improving" flag: whether the side to move at `ply` stands better
+    /// than when it was last to move, two plies before, by the static
+    /// evaluation; if it was in check then, than four plies before. `None`
+    /// if there is nothing to compare: in check, near the root, or after
+    /// two checks.
+    ///
+    /// A side whose moves are working out is worth searching with care, and
+    /// is likelier to hold a score above beta; one that is getting worse
+    /// will hardly find its rescue among the late quiet moves. So the flag
+    /// moves the margin of reverse futility pruning, halves the moves that
+    /// late move pruning lets through, and adds a ply to the reductions.
+    /// Where it is `None` all three are as they are without it.
+    fn improving(&self, ply: usize) -> Option<bool> {
+        let now = self.evals[ply]?;
+        let before = |plies: usize| ply.checked_sub(plies).and_then(|at| self.evals[at]);
+        before(2).or_else(|| before(4)).map(|then| now > then)
+    }
+
     /// The static evaluation of `pos`, worked out the first time it is
     /// asked for and kept in `cache`, so that the prunings of one position
-    /// evaluate it once between them. The evaluation depends on the
-    /// position alone, so the value is the same either way. `ply` is where
-    /// `pos` stands in the line being searched.
+    /// evaluate it once between them, and all go by the same value. `ply` is
+    /// where `pos` stands in the line being searched.
     fn static_eval(&self, pos: &Position, ply: usize, cache: &mut Option<Score>) -> Score {
-        *cache.get_or_insert_with(|| self.evaluate_at(pos, ply))
+        *cache.get_or_insert_with(|| self.corrected(pos, self.evaluate_at(pos, ply)))
     }
 
     /// The static evaluation of `pos`, the position at `ply` of the line
@@ -1518,11 +2094,12 @@ impl Search<'_> {
         if !self.null_move_applies(pos, depth, ply, beta, static_eval) {
             return None;
         }
-        let reduced = depth.saturating_sub(1 + null_reduction(depth));
+        let reduced = depth.saturating_sub(1 + null_reduction(&self.tunables, depth));
         let mut next = pos.clone();
         next.make_null_move();
         // No piece moves: the child's accumulator is a copy of this one.
         self.advance_accumulator(pos, &next, ply);
+        self.played[ply] = None;
         self.nulls.tried += 1;
         self.keys.push(pos.hash());
         self.no_null[ply + 1] = true;
@@ -1604,7 +2181,7 @@ impl Search<'_> {
         // The static evaluation, where the side to move may stand pat.
         let mut standing = None;
         if !in_check || ply >= MAX_PLY {
-            let stand_pat = self.evaluate_at(pos, ply);
+            let stand_pat = self.corrected(pos, self.evaluate_at(pos, ply));
             if stand_pat >= beta || ply >= MAX_PLY {
                 self.stats.stand_pat_cutoffs += u64::from(stand_pat >= beta);
                 return stand_pat;
@@ -1650,7 +2227,7 @@ impl Search<'_> {
             // evaluation can be large enough for the sum to pass them, and
             // no capture makes a position that is not a mate into one.
             if let Some(stand_pat) = standing {
-                let hopeful = stand_pat + gain(pos, mv) + DELTA_MARGIN;
+                let hopeful = stand_pat + gain(pos, mv) + self.tunables.delta_margin();
                 if hopeful <= alpha && !next.in_check() {
                     best = best.max(hopeful.min(MATE_BOUND - 1));
                     continue;
@@ -1683,12 +2260,6 @@ impl Search<'_> {
         }
     }
 }
-
-/// The margin of delta pruning in the quiescence search, in centipawns: how
-/// much more than the material it takes a capture is allowed to be worth,
-/// by what it does to the placing of the pieces, before it is given up as
-/// unable to reach alpha. Two pawns is the customary figure.
-const DELTA_MARGIN: Score = 200;
 
 /// Whether the side to move, which must **not be in check**, has a pawn or
 /// a knight that is certain to have a legal move. `false` means "not
@@ -1751,6 +2322,43 @@ fn has_legal_move(pos: &Position, moves: &MoveList) -> bool {
         })
 }
 
+/// Whether `mv`, a pseudo-legal move of `pos`, gives check: with the piece
+/// that moves (or that a pawn becomes), or by opening the line of another
+/// one. Worked out without making the move, except for castling and en
+/// passant, which are rare and change more than two squares.
+fn gives_check(pos: &Position, mv: Move) -> bool {
+    let side = pos.side_to_move();
+    let (from, to) = (mv.from(), mv.to());
+    let (Some(king), Some(piece)) = (pos.king_square(side.flip()), pos.piece_at(from)) else {
+        return false;
+    };
+    if mv.is_castle() || mv.kind() == MoveKind::EnPassant {
+        let mut next = pos.clone();
+        let _undo = next.make_move(mv);
+        return next.in_check();
+    }
+    let occupied = pos.occupied().without(from).with(to);
+    let direct = match mv.promotion().unwrap_or(piece.kind) {
+        PieceKind::Pawn => pawn_attacks(side, to).contains(king),
+        PieceKind::Knight => knight_attacks(to).contains(king),
+        PieceKind::Bishop => bishop_attacks(to, occupied).contains(king),
+        PieceKind::Rook => rook_attacks(to, occupied).contains(king),
+        PieceKind::Queen => {
+            on_a_line(to, king)
+                && (bishop_attacks(to, occupied) | rook_attacks(to, occupied)).contains(king)
+        }
+        PieceKind::King => false,
+    };
+    if direct || !on_a_line(from, king) {
+        return direct;
+    }
+    // The piece that moved cannot be the one behind the line it opened.
+    let of = |kind| pos.pieces_of(side, kind).without(from);
+    let queens = of(PieceKind::Queen);
+    !(bishop_attacks(king, occupied) & (of(PieceKind::Bishop) | queens)).is_empty()
+        || !(rook_attacks(king, occupied) & (of(PieceKind::Rook) | queens)).is_empty()
+}
+
 /// Whether two squares share a rank, a file or a diagonal.
 const fn on_a_line(a: Square, b: Square) -> bool {
     let files = a.file().abs_diff(b.file());
@@ -1767,8 +2375,64 @@ fn no_moves_score(pos: &Position, ply: usize) -> Score {
 #[cfg(test)]
 mod tests {
     use super::super::mate_in;
+    use super::super::tune::{DELTA_MARGIN, RFP_IMPROVING, RFP_MARGIN};
     use super::*;
     use crate::eval::HandCrafted;
+
+    // The formulas with the numbers of a normal build.
+
+    fn late_move_reduction(depth: u32, searched: u32) -> u32 {
+        super::late_move_reduction(&Tunables::DEFAULT, depth, searched)
+    }
+
+    fn late_move_limit(depth: u32) -> u32 {
+        super::late_move_limit(&Tunables::DEFAULT, depth)
+    }
+
+    fn futility_margin(depth: u32) -> Score {
+        super::futility_margin(&Tunables::DEFAULT, depth)
+    }
+
+    fn exchange_margin(depth: u32, quiet: bool) -> i32 {
+        super::exchange_margin(&Tunables::DEFAULT, depth, quiet)
+    }
+
+    fn null_reduction(depth: u32) -> u32 {
+        super::null_reduction(&Tunables::DEFAULT, depth)
+    }
+
+    /// Every number that can be tuned is one the search uses: a search with
+    /// it at one end of its range or the other visits other positions.
+    #[cfg(feature = "tune")]
+    #[test]
+    fn every_tunable_number_changes_the_search() {
+        let nodes = |tunables: Tunables| {
+            // A middlegame, and an endgame deep enough for singular extensions
+            // and for the largest history step to matter.
+            [
+                (KIWIPETE, 7),
+                ("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1", 12),
+            ]
+            .map(|(text, depth)| {
+                let mut table = TranspositionTable::new(8).unwrap();
+                let mut searcher = Search::new(&HandCrafted)
+                    .with_limits(Limits::depth(depth))
+                    .with_tunables(tunables)
+                    .with_table(&mut table);
+                searcher.iterate(&fen(text), &mut |_| {});
+                searcher.nodes()
+            })
+        };
+        let usual = nodes(Tunables::DEFAULT);
+        for parameter in Tunables::PARAMETERS {
+            let changed = [parameter.min, parameter.max].map(|value| {
+                let mut tunables = Tunables::DEFAULT;
+                tunables.set(parameter.name, value).unwrap();
+                nodes(tunables) != usual
+            });
+            assert_eq!(changed, [true, true], "{}", parameter.name);
+        }
+    }
 
     fn fen(text: &str) -> Position {
         Position::from_fen(text).unwrap()
@@ -1871,6 +2535,11 @@ mod tests {
                 // is not pruning: they are compared with it switched off.
                 let mut searcher = Search::new(&HandCrafted);
                 searcher.check_extensions = false;
+                // Nor is late move pruning a pruning that keeps the value.
+                (searcher.late_pruning, searcher.move_futility) = (false, false);
+                searcher.exchange_pruning = false;
+                // Minimax takes the evaluations as they are.
+                searcher.correction = false;
                 let outcome = searcher.fixed_depth(&pos, depth);
                 assert_eq!(outcome.score, expected, "{text} depth {depth}");
                 assert!(searcher.nodes() <= minimax_nodes, "{text} depth {depth}");
@@ -2228,6 +2897,8 @@ mod tests {
             let mut next = pos.clone();
             let _undo = next.make_move(mv);
             let mut child = Search::new(&HandCrafted);
+            (child.late_pruning, child.move_futility) = (false, false);
+            child.exchange_pruning = false;
             child.keys.push(pos.hash());
             let score = -child.negamax(&next, depth - 1, 1, -INFINITY, INFINITY);
             assert!(score < -300, "{mv}: {score}");
@@ -2243,6 +2914,8 @@ mod tests {
         }
 
         let mut full = Search::new(&HandCrafted);
+        (full.late_pruning, full.move_futility) = (false, false);
+        full.exchange_pruning = false;
         let complete = full.fixed_depth(&pos, depth);
         assert_eq!(allowed.last(), Some(&(complete.score, complete.best_move)));
         let total = full.nodes();
@@ -2251,6 +2924,8 @@ mod tests {
         for quarter in 1..=3 {
             let limit = total * quarter / 4;
             let mut searcher = Search::new(&HandCrafted).with_limits(Limits::nodes(limit));
+            (searcher.late_pruning, searcher.move_futility) = (false, false);
+            searcher.exchange_pruning = false;
             let outcome = searcher.fixed_depth(&pos, depth);
             assert!(searcher.was_stopped(), "limit {limit}");
             assert!(
@@ -2733,7 +3408,7 @@ mod tests {
     }
 
     /// Delta pruning: a capture is not tried when even winning what it
-    /// takes for nothing, and two pawns more, would leave the score at or
+    /// takes for nothing, and the margin more, would leave the score at or
     /// below alpha. The rook can take a free pawn; whether it is tried
     /// depends on how much the window asks for.
     #[test]
@@ -2762,10 +3437,11 @@ mod tests {
         let mut searcher = Search::new(&HandCrafted);
         searcher.quiesce(&promotes, 1, stands + 800, stands + 900);
         assert!(searcher.nodes() > 1);
+        let hopeful = stands + 900 + DELTA_MARGIN;
         let mut searcher = Search::new(&HandCrafted);
-        let value = searcher.quiesce(&promotes, 1, stands + 1_100, stands + 1_200);
+        let value = searcher.quiesce(&promotes, 1, hopeful, hopeful + 100);
         assert_eq!(searcher.nodes(), 1);
-        assert_eq!(value, stands + 900 + DELTA_MARGIN);
+        assert_eq!(value, hopeful);
     }
 
     /// Delta pruning stops where a check is involved. A capture that gives
@@ -2983,7 +3659,8 @@ mod tests {
     /// played out in quiescence take it further.
     #[test]
     fn the_selective_depth_is_the_deepest_ply_visited() {
-        let mut searcher = Search::new(&HandCrafted);
+        // Every move is searched, so the captures meant below are among them.
+        let mut searcher = Search::new(&HandCrafted).searching_every_move();
         assert_eq!(searcher.seldepth(), 0);
         // After one move from the start position nothing can be captured.
         searcher.fixed_depth(&Position::startpos(), 1);
@@ -3106,12 +3783,111 @@ mod tests {
         assert_eq!(searcher.history, History::new());
     }
 
+    /// Continuation history fills during a search, for pairs of moves of
+    /// the two sides, and lasts for that search only.
+    #[test]
+    fn continuation_history_is_gathered_during_a_search_and_kept_for_one() {
+        let start = fen(crate::board::START_FEN);
+        let mut searcher = Search::new(&HandCrafted);
+        assert_eq!(searcher.continuation, ContinuationHistory::new());
+        searcher.fixed_depth(&start, 5);
+        // Every pair of a first move of White and an answer of Black.
+        let mut found = Vec::new();
+        for &white in &legal_moves(&start) {
+            let mut after = start.clone();
+            let _undo = after.make_move(white);
+            let before = Continuation::of(&start, white).unwrap();
+            for &black in &legal_moves(&after) {
+                let now = Continuation::of(&after, black).unwrap();
+                found.push(searcher.continuation.value(before, now));
+            }
+        }
+        assert!(found.iter().any(|&value| value > 0));
+        assert!(found.iter().any(|&value| value < 0));
+        // The same search gathers the same, and the next search of
+        // anything starts without it.
+        let first = searcher.continuation.clone();
+        searcher.fixed_depth(&start, 5);
+        assert!(searcher.continuation == first);
+        searcher.fixed_depth(&fen("7k/8/8/8/8/8/8/K7 w - - 0 1"), 1);
+        assert!(searcher.continuation == ContinuationHistory::new());
+    }
+
+    /// The moves looked back to: the last one first, none before the root,
+    /// none for a null move, and none if it is switched off or in weakened
+    /// play, where nothing is learned either.
+    #[test]
+    fn continuation_history_looks_back_two_moves() {
+        let start = fen(crate::board::START_FEN);
+        let named = |text: &str| Continuation::of(&start, start.parse_move(text).unwrap());
+        let (e4, d4) = (named("e2e4"), named("d2d4"));
+        assert!(e4.is_some() && e4 != d4);
+        let mut searcher = Search::new(&HandCrafted);
+        (searcher.played[0], searcher.played[1]) = (e4, d4);
+        assert_eq!(searcher.moves_before(0), [None, None]);
+        assert_eq!(searcher.moves_before(1), [e4, None]);
+        assert_eq!(searcher.moves_before(2), [d4, e4]);
+        // After a null move the one before it still counts.
+        searcher.played[1] = None;
+        assert_eq!(searcher.moves_before(2), [None, e4]);
+        searcher.continued = false;
+        assert_eq!(searcher.moves_before(1), [None, None]);
+        let mut weakened = Search::new(&HandCrafted).searching_every_move();
+        weakened.fixed_depth(&start, 5);
+        assert!(weakened.played[0].is_some());
+        assert_eq!(weakened.moves_before(1), [None, None]);
+        assert!(weakened.continuation == ContinuationHistory::new());
+    }
+
+    /// The null move leaves no move behind for the position after it.
+    #[test]
+    fn a_null_move_is_no_move_to_continue() {
+        let pos = fen(KIWIPETE);
+        let mut searcher = Search::new(&HandCrafted);
+        searcher.played[1] = Continuation::of(&pos, legal_moves(&pos)[0]);
+        assert!(searcher.played[1].is_some());
+        let low = HandCrafted.evaluate(&pos) - 50;
+        searcher.null_move_cutoff(&pos, 3, 1, low, &mut None);
+        assert_eq!(searcher.nulls.tried, 1);
+        assert_eq!(searcher.played[1], None);
+    }
+
+    /// An order of the moves changes the work, never the answer: without
+    /// whatever leaves moves out or reduces them, the value and the move of
+    /// the root are the same with and without continuation history.
+    #[test]
+    fn continuation_history_changes_the_work_and_no_answer() {
+        let search = |text: &str, depth, continued| {
+            let mut searcher = Search::new(&HandCrafted);
+            (searcher.null_moves, searcher.futility, searcher.reductions) = (false, false, false);
+            (searcher.late_pruning, searcher.move_futility) = (false, false);
+            searcher.exchange_pruning = false;
+            searcher.correction = false;
+            searcher.continued = continued;
+            let outcome = searcher.fixed_depth(&fen(text), depth);
+            (outcome, searcher.nodes())
+        };
+        let mut changed = false;
+        for (text, depth) in [
+            (crate::board::START_FEN, 5),
+            (KIWIPETE, 4),
+            (ROOK_ENDGAME, 6),
+        ] {
+            let (with, nodes_with) = search(text, depth, true);
+            let (without, nodes_without) = search(text, depth, false);
+            assert_eq!(with.score, without.score, "{text}");
+            assert_eq!(with.best_move, without.best_move, "{text}");
+            changed |= nodes_with != nodes_without;
+        }
+        assert!(changed);
+    }
+
     #[test]
     fn the_null_move_reduction_grows_with_depth() {
         assert_eq!(null_reduction(3), 2);
         assert_eq!(null_reduction(4), 3);
-        assert_eq!(null_reduction(7), 3);
-        assert_eq!(null_reduction(8), 4);
+        assert_eq!(null_reduction(6), 3);
+        assert_eq!(null_reduction(7), 4);
         assert_eq!(null_reduction(16), 6);
     }
 
@@ -3172,8 +3948,9 @@ mod tests {
         let stands = HandCrafted.evaluate(&pos);
         assert!(stands - RFP_MARGIN * reduced as Score >= beta, "{stands}");
         assert_eq!(pieces_of_mover(&pos), 1);
-        // What the null move's own search costs.
-        let mut alone = Search::new(&HandCrafted);
+        // What the null move's own search costs. No search here skips moves:
+        // Black's king alone is so far behind that its moves would be.
+        let mut alone = Search::new(&HandCrafted).searching_every_move();
         let mut passed = pos.clone();
         passed.make_null_move();
         alone.keys.push(pos.hash());
@@ -3182,7 +3959,7 @@ mod tests {
         assert!(score >= beta);
         let null_nodes = alone.nodes();
 
-        let mut searcher = Search::new(&HandCrafted);
+        let mut searcher = Search::new(&HandCrafted).searching_every_move();
         let cutoff = searcher.null_move_cutoff(&pos, depth, ply, beta, &mut None);
         assert!(searcher.nulls.verified >= 1);
         // The verification visited the position and at least one position
@@ -3191,7 +3968,7 @@ mod tests {
         let verification_nodes = searcher.nodes() - null_nodes;
         assert!(verification_nodes > 3, "{verification_nodes}");
         // And it agrees with a plain search of the same thing.
-        let mut plain = Search::new(&HandCrafted);
+        let mut plain = Search::new(&HandCrafted).searching_every_move();
         (plain.null_moves, plain.futility) = (false, false);
         let real = plain.negamax(&pos, reduced, ply, beta - 1, beta);
         assert_eq!(cutoff.is_some(), real >= beta);
@@ -3207,6 +3984,8 @@ mod tests {
         [true, false].map(|null_moves| {
             let mut searcher = Search::new(&HandCrafted);
             (searcher.reductions, searcher.futility) = (false, false);
+            (searcher.late_pruning, searcher.move_futility) = (false, false);
+            searcher.exchange_pruning = false;
             searcher.null_moves = null_moves;
             let outcome = searcher.fixed_depth(&fen(text), depth);
             (outcome, searcher.nodes(), searcher.nulls)
@@ -3324,6 +4103,8 @@ mod tests {
         [true, false].map(|reductions| {
             let mut searcher = Search::new(&HandCrafted);
             (searcher.null_moves, searcher.futility) = (false, false);
+            (searcher.late_pruning, searcher.move_futility) = (false, false);
+            searcher.exchange_pruning = false;
             searcher.reductions = reductions;
             let outcome = searcher.fixed_depth(&fen(text), depth);
             (outcome, searcher.nodes(), searcher.reduced)
@@ -3386,6 +4167,8 @@ mod tests {
             let mut searcher = Search::new(&HandCrafted);
             (searcher.null_moves, searcher.futility, searcher.reductions) =
                 (prunings, prunings, prunings);
+            (searcher.late_pruning, searcher.move_futility) = (prunings, prunings);
+            searcher.exchange_pruning = prunings;
             searcher.zero_window = zero_window;
             let outcome = searcher.fixed_depth(&fen(text), depth);
             (outcome, searcher.nodes(), searcher.pvs_researches)
@@ -3441,6 +4224,9 @@ mod tests {
             let pos = fen(text);
             let mut searcher = Search::new(&HandCrafted);
             (searcher.null_moves, searcher.futility, searcher.reductions) = (false, false, false);
+            (searcher.late_pruning, searcher.move_futility) = (false, false);
+            searcher.exchange_pruning = false;
+            searcher.correction = false;
             let value = searcher.fixed_depth(&pos, depth).score;
             let mut root = |lower: Score, upper: Score| {
                 searcher.begin();
@@ -3469,13 +4255,17 @@ mod tests {
             let mut searcher = Search::new(&HandCrafted).with_limits(Limits::depth(depth));
             (searcher.null_moves, searcher.futility, searcher.reductions) =
                 (prunings, prunings, prunings);
+            (searcher.late_pruning, searcher.move_futility) = (prunings, prunings);
+            searcher.exchange_pruning = prunings;
+            searcher.correction = prunings;
             searcher.aspiration = aspiration;
             let outcome = searcher.iterate(&fen(text), &mut |_| {});
             (outcome, searcher.nodes(), searcher.aspiration_researches)
         })
     }
 
-    /// Without the prunings that depend on the window, starting an
+    /// Without the prunings that depend on the window and the corrections of
+    /// the evaluation, which depend on what was searched before, starting an
     /// iteration with a narrow window changes the work but not the answer:
     /// the root's value and move are the same. Some windows miss and are
     /// widened; without aspiration none is.
@@ -3581,6 +4371,8 @@ mod tests {
         [true, false].map(|futility| {
             let mut searcher = Search::new(&HandCrafted);
             (searcher.null_moves, searcher.reductions) = (false, false);
+            (searcher.late_pruning, searcher.move_futility) = (false, false);
+            searcher.exchange_pruning = false;
             searcher.futility = futility;
             let outcome = searcher.fixed_depth(&fen(text), depth);
             (outcome, searcher.nodes(), searcher.futile)
@@ -3621,6 +4413,801 @@ mod tests {
             assert!(crate::search::is_mate_score(without.score), "{text}");
             assert_eq!(with.score, without.score, "{text}");
             assert_eq!(with.best_move, without.best_move, "{text}");
+        }
+    }
+
+    #[test]
+    fn more_moves_are_searched_the_deeper_before_late_ones_are_skipped() {
+        let limits: Vec<u32> = (1..=LMP_MAX_DEPTH).map(late_move_limit).collect();
+        assert_eq!(limits, [6, 10, 18, 28, 42, 58]);
+    }
+
+    /// Each condition of late move pruning that holds for a whole position.
+    #[test]
+    fn late_moves_are_skipped_only_near_the_horizon_and_out_of_check() {
+        let quiet = fen(crate::board::START_FEN);
+        let checked = fen("4r1k1/8/8/8/8/8/8/R2QK3 w - - 0 1");
+        let mut searcher = Search::new(&HandCrafted);
+        assert!(searcher.may_prune_late(&quiet, 1, 1, true));
+        assert!(searcher.may_prune_late(&quiet, LMP_MAX_DEPTH, 1, true));
+        assert!(!searcher.may_prune_late(&quiet, LMP_MAX_DEPTH + 1, 1, true));
+        assert!(!searcher.may_prune_late(&checked, 1, 1, true));
+        // The tablebases know something about the position.
+        assert!(!searcher.may_prune_late(&quiet, 1, 1, false));
+        // A null move is being verified, at this ply only.
+        searcher.verifying[1] = true;
+        assert!(!searcher.may_prune_late(&quiet, 1, 1, true));
+        assert!(searcher.may_prune_late(&quiet, 1, 2, true));
+        searcher.verifying[1] = false;
+        // Switched off.
+        searcher.late_pruning = false;
+        assert!(!searcher.may_prune_late(&quiet, 1, 1, true));
+    }
+
+    /// Whether a move gives check is worked out right without making it:
+    /// the same answer as making it, for every move of the positions of
+    /// seeded random games, castling, captures, promotions and en passant
+    /// among them.
+    #[test]
+    fn moves_that_give_check_are_seen_without_making_them() {
+        let mut rng = crate::rng::test_stream(0x4c4d51);
+        let (mut checks, mut others, mut castles) = (0, 0, 0);
+        let (mut captures, mut promotions, mut en_passant) = (0, 0, 0);
+        for start in [
+            crate::board::START_FEN,
+            KIWIPETE,
+            ROOK_ENDGAME,
+            // Castling gives check with the rook.
+            "5k2/8/8/8/8/8/8/4K2R w K - 0 1",
+            "3k4/8/8/8/8/8/8/R3K3 w Q - 0 1",
+            // A knight and a pawn in front of a line to the king.
+            "4k3/8/8/8/4N3/8/3P4/K3RB2 w - - 0 1",
+            "k7/8/8/3P4/4Q3/8/8/7K w - - 0 1",
+            // En passant opens a line for the rook, by the pawn it takes.
+            "8/8/8/R2pP2k/8/8/8/4K3 w - d6 0 1",
+            // Promotions, with a capture and without.
+            "3r2k1/2P1P3/8/8/8/8/2p1p3/3R2K1 w - - 0 1",
+        ] {
+            let first = fen(start);
+            for _ in 0..40 {
+                let mut pos = first.clone();
+                for _ in 0..60 {
+                    let moves = legal_moves(&pos);
+                    if moves.is_empty() {
+                        break;
+                    }
+                    for &mv in &moves {
+                        let mut next = pos.clone();
+                        let _undo = next.make_move(mv);
+                        let gives = next.in_check();
+                        assert_eq!(gives_check(&pos, mv), gives, "{} {mv}", pos.to_fen());
+                        if is_quiet(&pos, mv) {
+                            *(if gives { &mut checks } else { &mut others }) += 1;
+                            castles += u32::from(gives && mv.is_castle());
+                        } else if gives {
+                            captures += u32::from(mv.promotion().is_none());
+                            promotions += u32::from(mv.promotion().is_some());
+                            en_passant += u32::from(mv.kind() == MoveKind::EnPassant);
+                        }
+                    }
+                    let index = rng.next_below(moves.len() as u64) as usize;
+                    let _undo = pos.make_move(moves[index]);
+                }
+            }
+        }
+        assert!(checks > 1_000 && others > 10_000 && castles > 0);
+        assert!(
+            captures > 100 && promotions > 20 && en_passant > 0,
+            "{captures} captures, {promotions} promotions, {en_passant} en passant"
+        );
+    }
+
+    /// A fixed-depth search with and without late move pruning, the other
+    /// prunings and the reductions off: the outcome, the nodes and the
+    /// moves skipped.
+    fn with_and_without_late_pruning(text: &str, depth: u32) -> [(Outcome, u64, u64); 2] {
+        [true, false].map(|late_pruning| {
+            let mut searcher = Search::new(&HandCrafted);
+            (searcher.null_moves, searcher.futility, searcher.reductions) = (false, false, false);
+            (searcher.move_futility, searcher.exchange_pruning) = (false, false);
+            searcher.late_pruning = late_pruning;
+            let outcome = searcher.fixed_depth(&fen(text), depth);
+            (outcome, searcher.nodes(), searcher.late_pruned)
+        })
+    }
+
+    #[test]
+    fn late_move_pruning_saves_work() {
+        for (text, depth) in [
+            (crate::board::START_FEN, 5),
+            (KIWIPETE, 4),
+            (ROOK_ENDGAME, 6),
+            (
+                "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10",
+                4,
+            ),
+        ] {
+            let [(with, fewer, skipped), (without, nodes, none)] =
+                with_and_without_late_pruning(text, depth);
+            assert_eq!(none, 0, "{text}");
+            assert!(skipped > 0, "{text}");
+            assert!(fewer < nodes, "{text}: {fewer} with, {nodes} without");
+            assert!(with.best_move.is_some() && without.best_move.is_some());
+        }
+    }
+
+    /// Mates are found with the same score and move: no check is skipped,
+    /// and no way out of one.
+    #[test]
+    fn late_move_pruning_does_not_change_what_mates_are_found() {
+        for (text, depth) in [
+            ("7k/8/8/8/8/8/R7/1R4K1 w - - 0 1", 5),
+            ("7k/1R6/8/8/8/8/R7/6K1 b - - 0 1", 4),
+            ("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", 3),
+            ("3q2k1/5ppp/8/8/Q7/8/6K1/4R3 w - - 0 1", 5),
+        ] {
+            let [(with, _, _), (without, _, _)] = with_and_without_late_pruning(text, depth);
+            assert!(crate::search::is_mate_score(without.score), "{text}");
+            assert_eq!(with.score, without.score, "{text}");
+            assert_eq!(with.best_move, without.best_move, "{text}");
+        }
+    }
+
+    /// A mate that the search reports is real, though it skips moves: as
+    /// long as everything tried loses by force nothing is skipped, so the
+    /// quiet move that defends is found. Checked against the search without
+    /// it on positions of seeded random games with few pieces, where mates
+    /// are common. (The other way round does not hold: a quiet move that
+    /// mates by force can be skipped, and is found at a greater depth.)
+    /// `set` switches the pruning under test on or off, with every other one
+    /// off; `count` reads how many moves it skipped.
+    fn assert_no_mate_is_invented(set: fn(&mut Search, bool), count: fn(&Search) -> u64) {
+        let mut rng = crate::rng::test_stream(0x4c4d50);
+        let (mut mates, mut skipped) = (0, 0);
+        for _ in 0..30 {
+            for start in [
+                "3qk3/pp3ppp/8/8/8/8/PP3PPP/3QK3 w - - 0 1",
+                "4k3/3r1ppp/8/8/8/8/3R1PPP/3QK2q w - - 0 1",
+            ] {
+                let mut pos = fen(start);
+                for _ in 0..40 {
+                    let moves = legal_moves(&pos);
+                    if moves.is_empty() {
+                        break;
+                    }
+                    let mut searcher = Search::new(&HandCrafted);
+                    (searcher.null_moves, searcher.futility) = (false, false);
+                    (searcher.reductions, searcher.late_pruning) = (false, false);
+                    (searcher.move_futility, searcher.exchange_pruning) = (false, false);
+                    set(&mut searcher, true);
+                    let with = searcher.fixed_depth(&pos, 3).score;
+                    skipped += count(&searcher);
+                    if with.abs() >= DECIDED_BOUND {
+                        mates += 1;
+                        set(&mut searcher, false);
+                        let without = searcher.fixed_depth(&pos, 3).score;
+                        assert!(without.abs() >= DECIDED_BOUND, "{}", pos.to_fen());
+                        assert_eq!(with > 0, without > 0, "{}", pos.to_fen());
+                    }
+                    let index = rng.next_below(moves.len() as u64) as usize;
+                    let _undo = pos.make_move(moves[index]);
+                }
+            }
+        }
+        assert!(
+            mates > 50 && skipped > 1_000,
+            "{mates} mates, {skipped} skipped"
+        );
+    }
+
+    #[test]
+    fn late_move_pruning_never_invents_a_mate() {
+        assert_no_mate_is_invented(
+            |searcher, on| searcher.late_pruning = on,
+            |searcher| searcher.late_pruned,
+        );
+    }
+
+    #[test]
+    fn futility_pruning_never_invents_a_mate() {
+        assert_no_mate_is_invented(
+            |searcher, on| searcher.move_futility = on,
+            |searcher| searcher.futile_moves,
+        );
+    }
+
+    #[test]
+    fn a_quiet_move_is_hoped_to_gain_more_the_deeper_the_search() {
+        let margins: Vec<Score> = (1..=FP_MAX_DEPTH).map(futility_margin).collect();
+        assert_eq!(margins, [165, 232, 299, 366, 433, 500]);
+    }
+
+    /// Each condition of futility pruning that holds for a whole position.
+    #[test]
+    fn futile_moves_are_skipped_only_near_the_horizon_and_out_of_check() {
+        let quiet = fen(crate::board::START_FEN);
+        let checked = fen("4r1k1/8/8/8/8/8/8/R2QK3 w - - 0 1");
+        let mut searcher = Search::new(&HandCrafted);
+        assert!(searcher.may_prune_futile(&quiet, 1, 1, true));
+        assert!(searcher.may_prune_futile(&quiet, FP_MAX_DEPTH, 1, true));
+        assert!(!searcher.may_prune_futile(&quiet, FP_MAX_DEPTH + 1, 1, true));
+        assert!(!searcher.may_prune_futile(&checked, 1, 1, true));
+        assert!(!searcher.may_prune_futile(&quiet, 1, 1, false));
+        searcher.verifying[1] = true;
+        assert!(!searcher.may_prune_futile(&quiet, 1, 1, true));
+        assert!(searcher.may_prune_futile(&quiet, 1, 2, true));
+        searcher.verifying[1] = false;
+        searcher.move_futility = false;
+        assert!(!searcher.may_prune_futile(&quiet, 1, 1, true));
+    }
+
+    /// The margin is exact: with alpha at the evaluation and the margin
+    /// every quiet move after the first is skipped, and the score is that
+    /// sum; one point lower and none is.
+    #[test]
+    fn quiet_moves_are_skipped_from_the_margin_on() {
+        let pos = fen("4k3/pppp4/8/8/8/8/PPPP4/4K3 w - - 0 1");
+        let hoped = HandCrafted.evaluate(&pos) + futility_margin(1);
+        let run = |alpha: Score| {
+            let mut searcher = Search::new(&HandCrafted);
+            (searcher.null_moves, searcher.futility) = (false, false);
+            (searcher.reductions, searcher.late_pruning) = (false, false);
+            searcher.exchange_pruning = false;
+            let score = searcher.negamax(&pos, 1, 1, alpha, alpha + 1);
+            (score, searcher.futile_moves)
+        };
+        let quiet = legal_moves(&pos).len() as u64;
+        assert_eq!(run(hoped), (hoped, quiet - 1));
+        assert_eq!(run(hoped - 1).1, 0);
+    }
+
+    /// A fixed-depth search with and without futility pruning, the other
+    /// prunings and the reductions off: the outcome, the nodes and the
+    /// moves skipped.
+    fn with_and_without_move_futility(text: &str, depth: u32) -> [(Outcome, u64, u64); 2] {
+        [true, false].map(|move_futility| {
+            let mut searcher = Search::new(&HandCrafted);
+            (searcher.null_moves, searcher.futility) = (false, false);
+            (searcher.reductions, searcher.late_pruning) = (false, false);
+            searcher.exchange_pruning = false;
+            searcher.move_futility = move_futility;
+            let outcome = searcher.fixed_depth(&fen(text), depth);
+            (outcome, searcher.nodes(), searcher.futile_moves)
+        })
+    }
+
+    #[test]
+    fn futility_pruning_saves_work() {
+        for (text, depth) in [
+            (crate::board::START_FEN, 5),
+            (KIWIPETE, 4),
+            (ROOK_ENDGAME, 6),
+            (
+                "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10",
+                4,
+            ),
+        ] {
+            let [(with, fewer, skipped), (without, nodes, none)] =
+                with_and_without_move_futility(text, depth);
+            assert_eq!(none, 0, "{text}");
+            assert!(skipped > 0, "{text}");
+            assert!(fewer < nodes, "{text}: {fewer} with, {nodes} without");
+            assert!(with.best_move.is_some() && without.best_move.is_some());
+        }
+    }
+
+    /// Mates are found with the same score and move: no check is skipped,
+    /// and no way out of one.
+    #[test]
+    fn futility_pruning_does_not_change_what_mates_are_found() {
+        for (text, depth) in [
+            ("7k/8/8/8/8/8/R7/1R4K1 w - - 0 1", 5),
+            ("7k/1R6/8/8/8/8/R7/6K1 b - - 0 1", 4),
+            ("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", 3),
+            ("3q2k1/5ppp/8/8/Q7/8/6K1/4R3 w - - 0 1", 5),
+        ] {
+            let [(with, _, _), (without, _, _)] = with_and_without_move_futility(text, depth);
+            assert!(crate::search::is_mate_score(without.score), "{text}");
+            assert_eq!(with.score, without.score, "{text}");
+            assert_eq!(with.best_move, without.best_move, "{text}");
+        }
+    }
+
+    #[test]
+    fn pruning_by_exchange_never_invents_a_mate() {
+        assert_no_mate_is_invented(
+            |searcher, on| searcher.exchange_pruning = on,
+            |searcher| searcher.exchange_pruned,
+        );
+    }
+
+    #[test]
+    fn a_move_may_lose_more_material_the_deeper_the_search() {
+        let margins = |quiet| -> Vec<i32> {
+            (1..=SEE_MAX_DEPTH)
+                .map(|depth| exchange_margin(depth, quiet))
+                .collect()
+        };
+        assert_eq!(margins(true), [40, 80, 120, 160, 200, 240]);
+        assert_eq!(margins(false), [105, 210, 315, 420, 525, 630]);
+    }
+
+    /// Each condition of pruning by exchange that holds for a whole
+    /// position.
+    #[test]
+    fn losing_moves_are_skipped_only_near_the_horizon_and_out_of_check() {
+        let quiet = fen(crate::board::START_FEN);
+        let checked = fen("4r1k1/8/8/8/8/8/8/R2QK3 w - - 0 1");
+        let mut searcher = Search::new(&HandCrafted);
+        assert!(searcher.may_prune_losing(&quiet, 1, 1, true));
+        assert!(searcher.may_prune_losing(&quiet, SEE_MAX_DEPTH, 1, true));
+        assert!(!searcher.may_prune_losing(&quiet, SEE_MAX_DEPTH + 1, 1, true));
+        assert!(!searcher.may_prune_losing(&checked, 1, 1, true));
+        assert!(!searcher.may_prune_losing(&quiet, 1, 1, false));
+        searcher.verifying[1] = true;
+        assert!(!searcher.may_prune_losing(&quiet, 1, 1, true));
+        assert!(searcher.may_prune_losing(&quiet, 1, 2, true));
+        searcher.verifying[1] = false;
+        searcher.exchange_pruning = false;
+        assert!(!searcher.may_prune_losing(&quiet, 1, 1, true));
+    }
+
+    /// A fixed-depth search with and without pruning by exchange, the other
+    /// prunings and the reductions off: the outcome, the nodes and the
+    /// moves skipped.
+    fn with_and_without_exchange_pruning(text: &str, depth: u32) -> [(Outcome, u64, u64); 2] {
+        [true, false].map(|exchange_pruning| {
+            let mut searcher = Search::new(&HandCrafted).searching_every_move();
+            (searcher.null_moves, searcher.futility) = (false, false);
+            searcher.reductions = false;
+            searcher.exchange_pruning = exchange_pruning;
+            let outcome = searcher.fixed_depth(&fen(text), depth);
+            (outcome, searcher.nodes(), searcher.exchange_pruned)
+        })
+    }
+
+    #[test]
+    fn pruning_by_exchange_saves_work() {
+        for (text, depth) in [
+            (crate::board::START_FEN, 5),
+            (KIWIPETE, 4),
+            (ROOK_ENDGAME, 6),
+            (
+                "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10",
+                4,
+            ),
+        ] {
+            let [(with, fewer, skipped), (without, nodes, none)] =
+                with_and_without_exchange_pruning(text, depth);
+            assert_eq!(none, 0, "{text}");
+            assert!(skipped > 0, "{text}");
+            assert!(fewer < nodes, "{text}: {fewer} with, {nodes} without");
+            assert!(with.best_move.is_some() && without.best_move.is_some());
+        }
+    }
+
+    /// Mates are found with the same score and move, one of them by a
+    /// sacrifice: no check is skipped, whatever it loses.
+    #[test]
+    fn pruning_by_exchange_does_not_change_what_mates_are_found() {
+        for (text, depth) in [
+            ("7k/8/8/8/8/8/R7/1R4K1 w - - 0 1", 5),
+            ("7k/1R6/8/8/8/8/R7/6K1 b - - 0 1", 4),
+            ("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", 3),
+            ("3q2k1/5ppp/8/8/Q7/8/6K1/4R3 w - - 0 1", 5),
+        ] {
+            let [(with, _, _), (without, _, _)] = with_and_without_exchange_pruning(text, depth);
+            assert!(crate::search::is_mate_score(without.score), "{text}");
+            assert_eq!(with.score, without.score, "{text}");
+            assert_eq!(with.best_move, without.best_move, "{text}");
+        }
+    }
+
+    /// The flag compares with two plies before, with four if that was a
+    /// check, and knows nothing where there is nothing to compare.
+    #[test]
+    fn improving_compares_with_the_same_sides_last_move() {
+        let mut searcher = Search::new(&HandCrafted);
+        searcher.evals[..6].copy_from_slice(&[
+            Some(10),
+            Some(-50),
+            Some(11),
+            None,
+            Some(11),
+            Some(-49),
+        ]);
+        // The first two plies have nothing before them.
+        assert_eq!(searcher.improving(0), None);
+        assert_eq!(searcher.improving(1), None);
+        assert_eq!(searcher.improving(2), Some(true));
+        // In check.
+        assert_eq!(searcher.improving(3), None);
+        // No better is not improving.
+        assert_eq!(searcher.improving(4), Some(false));
+        // In check two plies before: compared with four.
+        assert_eq!(searcher.improving(5), Some(true));
+        searcher.evals[1] = None;
+        assert_eq!(searcher.improving(5), None);
+    }
+
+    /// In check there is no evaluation to compare, nor when comparing is
+    /// switched off, as weakened play has it.
+    #[test]
+    fn evaluations_are_compared_only_out_of_check() {
+        let quiet = fen(KIWIPETE);
+        let checked = fen("4r1k1/8/8/8/8/8/8/R2QK3 w - - 0 1");
+        let searcher = Search::new(&HandCrafted);
+        let stands = HandCrafted.evaluate(&quiet);
+        assert_eq!(searcher.eval_to_compare(&quiet, 1), Some(stands));
+        assert_eq!(searcher.eval_to_compare(&checked, 1), None);
+        let without = Search::new(&HandCrafted).searching_every_move();
+        assert_eq!(without.eval_to_compare(&quiet, 1), None);
+    }
+
+    /// Reverse futility pruning asks for about half a pawn less of a side
+    /// that is improving, and for the whole margin otherwise.
+    #[test]
+    fn an_improving_side_needs_less_of_a_margin() {
+        let ahead = fen("r3k3/8/8/8/8/8/8/R2QK3 w - - 0 1");
+        let stands = HandCrafted.evaluate(&ahead);
+        for (before, margin) in [
+            (None, 2 * RFP_MARGIN),
+            (Some(stands), 2 * RFP_MARGIN),
+            (Some(stands - 1), 2 * RFP_MARGIN - RFP_IMPROVING),
+        ] {
+            let mut searcher = Search::new(&HandCrafted);
+            (searcher.evals[1], searcher.evals[3]) = (before, Some(stands));
+            let cutoff = |beta| searcher.reverse_futility_cutoff(&ahead, 2, 3, beta, &mut None);
+            assert_eq!(cutoff(stands - margin), Some(stands - margin));
+            assert_eq!(cutoff(stands - margin + 1), None);
+        }
+    }
+
+    /// The flag steers the search, and the mates it finds stay the same.
+    #[test]
+    fn comparing_evaluations_changes_the_work_and_not_the_mates() {
+        let run = |text: &str, depth: u32, trends: bool| {
+            let mut searcher = Search::new(&HandCrafted);
+            searcher.trends = trends;
+            let outcome = searcher.fixed_depth(&fen(text), depth);
+            (outcome, searcher.nodes())
+        };
+        let (_, with) = run(KIWIPETE, 5, true);
+        let (_, without) = run(KIWIPETE, 5, false);
+        assert_ne!(with, without);
+        for (text, depth) in [
+            ("7k/8/8/8/8/8/R7/1R4K1 w - - 0 1", 5),
+            ("7k/1R6/8/8/8/8/R7/6K1 b - - 0 1", 4),
+            ("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", 3),
+            ("3q2k1/5ppp/8/8/Q7/8/6K1/4R3 w - - 0 1", 5),
+        ] {
+            let ((with, _), (without, _)) = (run(text, depth, true), run(text, depth, false));
+            assert!(crate::search::is_mate_score(without.score), "{text}");
+            assert_eq!(with.score, without.score, "{text}");
+            assert_eq!(with.best_move, without.best_move, "{text}");
+        }
+    }
+
+    /// Each condition for testing whether the table's move is singular.
+    #[test]
+    fn a_singular_move_is_looked_for_only_where_the_table_says_enough() {
+        let pos = fen(KIWIPETE);
+        let mv = legal_moves(&pos)
+            .iter()
+            .copied()
+            .find(|&mv| !gives_check(&pos, mv))
+            .unwrap();
+        let depth = SINGULAR_MIN_DEPTH;
+        let entry = |bound, below: u32, score, best| {
+            Some(Entry {
+                depth: depth - below,
+                score,
+                bound,
+                best,
+            })
+        };
+        let good = entry(Bound::Lower, SINGULAR_ENTRY_PLIES, 40, Some(mv));
+        let mut searcher = Search::new(&HandCrafted);
+        searcher.root_depth = depth;
+        let asks = |searcher: &Search, pos: &Position, depth, ply, known| {
+            searcher.singular_candidate(pos, depth, ply, known)
+        };
+        assert_eq!(asks(&searcher, &pos, depth, 1, good), Some((mv, 40)));
+        let exact = entry(Bound::Exact, 0, -40, Some(mv));
+        assert_eq!(asks(&searcher, &pos, depth, 1, exact), Some((mv, -40)));
+        // Not near the horizon, and not without a score to compare with.
+        assert_eq!(asks(&searcher, &pos, depth - 1, 1, good), None);
+        for known in [
+            None,
+            entry(Bound::Upper, 0, 40, Some(mv)),
+            entry(Bound::Lower, SINGULAR_ENTRY_PLIES + 1, 40, Some(mv)),
+            entry(Bound::Lower, 0, DECIDED_BOUND, Some(mv)),
+            entry(Bound::Lower, 0, -DECIDED_BOUND, Some(mv)),
+            entry(Bound::Lower, 0, 40, None),
+        ] {
+            assert_eq!(asks(&searcher, &pos, depth, 1, known), None, "{known:?}");
+        }
+        // The limit along a line.
+        let last = 2 * depth as usize - 1;
+        assert!(asks(&searcher, &pos, depth, last, good).is_some());
+        assert_eq!(asks(&searcher, &pos, depth, last + 1, good), None);
+        // Not while checking a mate, nor switched off.
+        searcher.checking_mate = true;
+        assert_eq!(asks(&searcher, &pos, depth, 1, good), None);
+        searcher.checking_mate = false;
+        searcher.singular = false;
+        assert_eq!(asks(&searcher, &pos, depth, 1, good), None);
+        let mut weakened = Search::new(&HandCrafted).searching_every_move();
+        weakened.root_depth = depth;
+        assert_eq!(asks(&weakened, &pos, depth, 1, good), None);
+    }
+
+    /// Checks are left to the check extensions, on either side of the move,
+    /// and a score close to the fifty-move rule is not trusted.
+    #[test]
+    fn a_singular_move_is_not_looked_for_around_checks_or_fifty_moves() {
+        let asked = |text: &str, played: &str| {
+            let pos = fen(text);
+            let known = Entry {
+                depth: SINGULAR_MIN_DEPTH,
+                score: 0,
+                bound: Bound::Exact,
+                best: Some(pos.parse_move(played).unwrap()),
+            };
+            let mut searcher = Search::new(&HandCrafted);
+            searcher.root_depth = SINGULAR_MIN_DEPTH;
+            searcher
+                .singular_candidate(&pos, SINGULAR_MIN_DEPTH, 1, Some(known))
+                .is_some()
+        };
+        assert!(asked("4k3/8/8/8/8/8/8/R3K3 w - - 0 1", "a1a7"));
+        // Gives check.
+        assert!(!asked("4k3/8/8/8/8/8/8/R3K3 w - - 0 1", "a1a8"));
+        // Is in check.
+        assert!(!asked("4k3/8/8/8/8/8/4r3/R3K3 w - - 0 1", "e1e2"));
+        assert!(asked("4k3/8/8/8/8/8/8/R3K3 w - - 89 80", "a1a7"));
+        assert!(!asked("4k3/8/8/8/8/8/8/R3K3 w - - 90 80", "a1a7"));
+    }
+
+    /// The search without a move does not play it, and leaves what the
+    /// table holds for the position as it was.
+    #[test]
+    fn a_search_without_a_move_does_not_write_to_the_position() {
+        let pos = fen(KIWIPETE);
+        let mv = search(KIWIPETE, 4).best_move.unwrap();
+        let mut table = TranspositionTable::new(1).unwrap();
+        table.new_search();
+        table.store(pos.hash(), 1, 1, 7, Bound::Exact, Some(mv));
+        let before = table.probe(pos.hash(), 1);
+        let mut searcher = Search::new(&HandCrafted).with_table(&mut table);
+        searcher.evals[1] = searcher.eval_to_compare(&pos, 1);
+        searcher.excluded[1] = Some(mv);
+        searcher.negamax(&pos, 4, 1, -INFINITY, INFINITY);
+        assert_eq!(searcher.excluded[1], Some(mv));
+        let line = searcher.pv[1].clone();
+        assert!(!line.is_empty() && line[0] != mv, "{line:?}");
+        // It was a search like any other below the position.
+        assert!(searcher.nodes() > 1);
+        assert_eq!(table.probe(pos.hash(), 1), before);
+    }
+
+    /// With one legal move there is nothing to compare it with: the search
+    /// without it is neither mate nor stalemate, and the move is singular.
+    #[test]
+    fn the_only_legal_move_is_singular() {
+        let pos = fen("7k/8/8/8/8/P7/5q2/7K w - - 0 1");
+        let moves = legal_moves(&pos);
+        assert_eq!(moves.len(), 1);
+        let mv = moves[0];
+        let mut searcher = Search::new(&HandCrafted);
+        searcher.excluded[1] = Some(mv);
+        assert_eq!(searcher.negamax(&pos, 3, 1, -701, -700), -701);
+        searcher.excluded[1] = None;
+        searcher.root_depth = SINGULAR_MIN_DEPTH;
+        let known = Entry {
+            depth: SINGULAR_MIN_DEPTH,
+            score: -700,
+            bound: Bound::Exact,
+            best: Some(mv),
+        };
+        assert_eq!(
+            searcher.singular_move(&pos, SINGULAR_MIN_DEPTH, 1, Some(known)),
+            Some(mv)
+        );
+        assert_eq!(searcher.singular_tests, (1, 1));
+        assert_eq!(searcher.excluded[1], None);
+    }
+
+    /// Deepening with a table, with and without singular extensions: the
+    /// outcome, the nodes, and the moves tested and extended.
+    fn with_and_without_singular(text: &str, depth: u32) -> [(Outcome, u64, (u64, u64)); 2] {
+        [true, false].map(|singular| {
+            let mut table = TranspositionTable::new(1).unwrap();
+            // Far more than either needs: reached only if the lines no
+            // longer end.
+            let limits = Limits {
+                nodes: Some(5_000_000),
+                ..Limits::depth(depth)
+            };
+            let mut searcher = Search::new(&HandCrafted)
+                .with_limits(limits)
+                .with_table(&mut table);
+            searcher.singular = singular;
+            let outcome = searcher.iterate(&fen(text), &mut |_| {});
+            assert!(!searcher.was_stopped(), "{text} at depth {depth}");
+            (outcome, searcher.nodes(), searcher.singular_tests)
+        })
+    }
+
+    /// Some moves tested are singular and some are not, and it changes the
+    /// search.
+    #[test]
+    fn singular_extensions_change_the_work() {
+        let [
+            (with, nodes_with, (tested, extended)),
+            (without, nodes_without, none),
+        ] = with_and_without_singular(KIWIPETE, 11);
+        assert_eq!(none, (0, 0));
+        assert!(0 < extended && extended < tested, "{extended} of {tested}");
+        assert_ne!(nodes_with, nodes_without);
+        assert!(with.best_move.is_some() && without.best_move.is_some());
+    }
+
+    /// Positions full of forced moves, where move after move is singular:
+    /// the lines end, well inside the node limit.
+    #[test]
+    fn singular_extensions_end_where_every_move_is_forced() {
+        for (text, depth) in [
+            // One legal move for White at first, and few after it.
+            ("7k/8/8/8/8/P7/5q2/7K w - - 0 1", 12),
+            // Locked pawns: the kings alone move.
+            ("4k3/8/p1p1p1p1/P1P1P1P1/8/8/8/4K3 w - - 0 1", 14),
+            // Queens and open kings, with checks and cross-checks.
+            ("6k1/8/8/q7/8/8/1Q6/K7 w - - 0 1", 10),
+            (ROOK_ENDGAME, 14),
+        ] {
+            let [(_, _, (tested, _)), _] = with_and_without_singular(text, depth);
+            assert!(tested > 0, "{text}");
+        }
+    }
+
+    /// The mates found stay the same: the check of a mate extends nothing.
+    #[test]
+    fn singular_extensions_do_not_change_what_mates_are_found() {
+        for (text, depth) in [
+            ("7k/8/8/8/8/8/R7/1R4K1 w - - 0 1", 5),
+            ("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", 3),
+            ("3q2k1/5ppp/8/8/Q7/8/6K1/4R3 w - - 0 1", 5),
+            (HIDDEN_QUEEN_MATE, 9),
+        ] {
+            let [(with, _, _), (without, _, _)] = with_and_without_singular(text, depth);
+            assert!(crate::search::is_mate_score(without.score), "{text}");
+            assert_eq!(with.score, without.score, "{text}");
+        }
+    }
+
+    /// Which results say that an evaluation of 50 was off.
+    #[test]
+    fn a_result_shows_an_error_only_if_it_contradicts_the_evaluation() {
+        for (best, exact, lower, upper) in [
+            (80, true, true, false),
+            (50, true, false, false),
+            (20, true, false, true),
+        ] {
+            assert_eq!(shows_error(50, best, Bound::Exact), exact, "{best}");
+            assert_eq!(shows_error(50, best, Bound::Lower), lower, "{best}");
+            assert_eq!(shows_error(50, best, Bound::Upper), upper, "{best}");
+        }
+    }
+
+    /// Each condition for learning, and that what was learned is added
+    /// wherever the search asks for an evaluation.
+    #[test]
+    fn a_correction_is_learned_from_quiet_undecided_results_and_used() {
+        let pos = fen(KIWIPETE);
+        let quiet = pos.parse_move("a1b1").unwrap();
+        let capture = pos.parse_move("e2a6").unwrap();
+        let eval = HandCrafted.evaluate(&pos);
+        // Learned from a result 160 centipawns above the evaluation.
+        let learned = |best: Score, bound, best_move| {
+            let mut searcher = Search::new(&HandCrafted);
+            searcher.learn_correction(&pos, 15, eval, best, bound, best_move);
+            assert!(searcher.corrections_learned <= 1);
+            assert_eq!(
+                searcher.corrections_learned == 1,
+                searcher.corrections != Corrections::new()
+            );
+            searcher.corrected(&pos, eval) - eval
+        };
+        assert_eq!(learned(eval + 160, Bound::Exact, Some(quiet)), 10);
+        assert_eq!(learned(eval + 160, Bound::Lower, Some(quiet)), 10);
+        assert_eq!(learned(eval - 160, Bound::Upper, None), -10);
+        // A bound that agrees, a capture, a mate for either side.
+        assert_eq!(learned(eval + 160, Bound::Upper, None), 0);
+        assert_eq!(learned(eval + 160, Bound::Exact, Some(capture)), 0);
+        assert_eq!(learned(DECIDED_BOUND, Bound::Lower, Some(quiet)), 0);
+        assert_eq!(learned(-DECIDED_BOUND, Bound::Upper, None), 0);
+
+        let mut searcher = Search::new(&HandCrafted);
+        searcher.learn_correction(&pos, 15, eval, eval + 160, Bound::Exact, Some(quiet));
+        assert_eq!(searcher.eval_to_compare(&pos, 1), Some(eval + 10));
+        assert_eq!(searcher.uncorrected_eval(&pos, 1), Some(eval));
+        assert_eq!(searcher.static_eval(&pos, 1, &mut None), eval + 10);
+        // Nobody stands pat below the evaluation as corrected.
+        assert_eq!(searcher.quiesce(&pos, 1, eval + 9, eval + 10), eval + 10);
+        // Not for the other side to move, nor with other pawns.
+        let other = fen("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R b KQkq - 0 1");
+        assert_eq!(searcher.corrected(&other, 0), 0);
+        assert_eq!(searcher.corrected(&Position::startpos(), 0), 0);
+        // Never a decided score.
+        assert_eq!(
+            searcher.corrected(&pos, DECIDED_BOUND - 1),
+            DECIDED_BOUND - 1
+        );
+        // A new search starts from nothing.
+        searcher.begin();
+        assert_eq!(searcher.corrected(&pos, eval), eval);
+        assert_eq!(searcher.corrections_learned, 0);
+    }
+
+    /// While a mate is checked, switched off, and in weakened play the
+    /// evaluation is left as it is and nothing is learned.
+    #[test]
+    fn nothing_is_corrected_while_checking_a_mate_or_switched_off() {
+        let pos = fen(KIWIPETE);
+        let mut searcher = Search::new(&HandCrafted);
+        searcher.learn_correction(&pos, 15, 0, 160, Bound::Exact, None);
+        assert_eq!(searcher.corrected(&pos, 0), 10);
+        let unmoved = |searcher: &mut Search| {
+            let before = searcher.corrections.clone();
+            searcher.learn_correction(&pos, 15, 0, 160, Bound::Exact, None);
+            searcher.corrections == before && searcher.corrected(&pos, 0) == 0
+        };
+        searcher.checking_mate = true;
+        assert!(unmoved(&mut searcher));
+        searcher.checking_mate = false;
+        searcher.correction = false;
+        assert!(unmoved(&mut searcher));
+        let mut weakened = Search::new(&HandCrafted).searching_every_move();
+        assert!(unmoved(&mut weakened));
+    }
+
+    /// Deepening with a table, with and without the corrections: the
+    /// outcome, the nodes and the results learned from.
+    fn with_and_without_correction(text: &str, depth: u32) -> [(Outcome, u64, u64); 2] {
+        [true, false].map(|correction| {
+            let mut table = TranspositionTable::new(1).unwrap();
+            let mut searcher = Search::new(&HandCrafted)
+                .with_limits(Limits::depth(depth))
+                .with_table(&mut table);
+            searcher.correction = correction;
+            let outcome = searcher.iterate(&fen(text), &mut |_| {});
+            (outcome, searcher.nodes(), searcher.corrections_learned)
+        })
+    }
+
+    #[test]
+    fn corrections_change_the_work() {
+        let [(with, nodes_with, learned), (without, nodes_without, none)] =
+            with_and_without_correction(KIWIPETE, 6);
+        assert_eq!(none, 0);
+        assert!(0 < learned && learned < nodes_with, "{learned}");
+        assert_ne!(nodes_with, nodes_without);
+        assert!(with.best_move.is_some() && without.best_move.is_some());
+    }
+
+    /// The mates found stay the same.
+    #[test]
+    fn corrections_do_not_change_what_mates_are_found() {
+        for (text, depth) in [
+            ("7k/8/8/8/8/8/R7/1R4K1 w - - 0 1", 5),
+            ("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", 3),
+            ("3q2k1/5ppp/8/8/Q7/8/6K1/4R3 w - - 0 1", 5),
+            (HIDDEN_QUEEN_MATE, 9),
+        ] {
+            let [(with, _, _), (without, _, _)] = with_and_without_correction(text, depth);
+            assert!(crate::search::is_mate_score(without.score), "{text}");
+            assert_eq!(with.score, without.score, "{text}");
         }
     }
 
@@ -3692,10 +5279,8 @@ mod tests {
     /// reduced (from depth 4), so score and move are the same too. The last
     /// three are searched deeper and positions are reduced on the way; the
     /// score is still the same, because a mate is checked by a search with
-    /// no reductions before deepening stops (from `DEEP_QUEEN_MATE` a
-    /// reduction hides the mate in 3 until a mate in 4 fits inside the
-    /// depth, known issue KI-16), though the move can be another mate as
-    /// short.
+    /// no reductions before deepening stops (known issue KI-16, see
+    /// `HIDDEN_QUEEN_MATE`), though the move can be another mate as short.
     #[test]
     fn internal_iterative_reduction_still_finds_the_mates() {
         for (text, depth) in [
@@ -3721,7 +5306,13 @@ mod tests {
         }
     }
 
-    /// Known issue KI-16: from `DEEP_QUEEN_MATE`, deepening with a table
+    /// A mate in 3 that a reduction hides until a mate in 4 fits inside the
+    /// depth, with the table as it is since milestone 11. It was found by
+    /// trying about 3,500 placements of these three pieces: with buckets the
+    /// search sees the mate from `DEEP_QUEEN_MATE` by itself.
+    const HIDDEN_QUEEN_MATE: &str = "8/8/7Q/8/8/8/1k1K4/8 w - - 0 1";
+
+    /// Known issue KI-16: from `HIDDEN_QUEEN_MATE`, deepening with a table
     /// and internal iterative reduction first finds a mate in 4 inside the
     /// depth, because a reduction hid the mate in 3. The check of the mate
     /// finds the mate in 3, and the search ends there.
@@ -3731,8 +5322,10 @@ mod tests {
         let mut reports = Vec::new();
         let mut searcher = Search::new(&HandCrafted)
             .with_limits(Limits::depth(20))
-            .with_table(&mut table);
-        let outcome = searcher.iterate(&fen(DEEP_QUEEN_MATE), &mut |report| {
+            .with_table(&mut table)
+            // Only the reduction is to hide the mate.
+            .searching_every_move();
+        let outcome = searcher.iterate(&fen(HIDDEN_QUEEN_MATE), &mut |report| {
             reports.push(report.score);
         });
         assert_eq!(outcome.score, mate_in(5), "mate in 3");
@@ -3781,9 +5374,10 @@ mod tests {
         // check, then stop a few nodes into the check.
         let mut probe = Search::new(&HandCrafted)
             .with_limits(Limits::depth(20))
-            .with_table(&mut table);
+            .with_table(&mut table)
+            .searching_every_move();
         let mut before_check = 0;
-        probe.iterate(&fen(DEEP_QUEEN_MATE), &mut |report| {
+        probe.iterate(&fen(HIDDEN_QUEEN_MATE), &mut |report| {
             // The iteration whose mate fits inside its depth: the check
             // follows it.
             if report.score == mate_in(7) && report.depth >= 7 && before_check == 0 {
@@ -3794,8 +5388,9 @@ mod tests {
         let mut table = TranspositionTable::new(1).unwrap();
         let mut searcher = Search::new(&HandCrafted)
             .with_limits(Limits::nodes(before_check + 10))
-            .with_table(&mut table);
-        let outcome = searcher.iterate(&fen(DEEP_QUEEN_MATE), &mut |report| {
+            .with_table(&mut table)
+            .searching_every_move();
+        let outcome = searcher.iterate(&fen(HIDDEN_QUEEN_MATE), &mut |report| {
             seen.push(report.score);
         });
         assert!(searcher.was_stopped());
@@ -3918,11 +5513,13 @@ mod tests {
             .filter(|mv| ["e1e2", "d1a1"].contains(&mv.to_string().as_str()))
             .collect();
         assert_eq!(named.len(), 2);
-        // What each is worth by itself.
+        // What each is worth by itself, with a table of its own as in the
+        // search below: results the table keeps can move a score a little.
         let worth = |mv: Move| {
             let mut next = pos.clone();
             let _undo = next.make_move(mv);
-            let mut child = Search::new(&HandCrafted);
+            let mut table = TranspositionTable::new(1).unwrap();
+            let mut child = Search::new(&HandCrafted).with_table(&mut table);
             child.keys.push(pos.hash());
             -child.negamax(&next, 2, 1, -INFINITY, INFINITY)
         };
@@ -4095,7 +5692,8 @@ mod tests {
 
     /// A search with a table and one without, each iterating to `depth`.
     /// Both are exact searches, without null moves, reductions, reverse
-    /// futility pruning and internal iterative reduction (which reduces
+    /// futility pruning, corrections of the evaluation (which depend on what
+    /// was searched before) and internal iterative reduction (which reduces
     /// only with a table, so the two would not search alike): only of an
     /// exact search can it be asked that a table changes no answer.
     fn with_and_without_a_table(text: &str, depth: u32) -> ((Outcome, u64), (Outcome, u64)) {
@@ -4110,9 +5708,15 @@ mod tests {
             helped.futility,
             helped.iir,
         ) = (false, false, false, false);
+        (helped.late_pruning, helped.move_futility) = (false, false);
+        helped.exchange_pruning = false;
+        helped.correction = false;
         let with = (helped.iterate(&pos, &mut |_| {}), helped.nodes());
         let mut plain = Search::new(&HandCrafted).with_limits(Limits::depth(depth));
         (plain.null_moves, plain.reductions, plain.futility) = (false, false, false);
+        (plain.late_pruning, plain.move_futility) = (false, false);
+        plain.exchange_pruning = false;
+        plain.correction = false;
         let without = (plain.iterate(&pos, &mut |_| {}), plain.nodes());
         (with, without)
     }
@@ -4144,6 +5748,9 @@ mod tests {
             let _undo = next.make_move(best);
             let mut plain = Search::new(&HandCrafted).with_history(&[pos.hash()]);
             (plain.null_moves, plain.reductions, plain.futility) = (false, false, false);
+            (plain.late_pruning, plain.move_futility) = (false, false);
+            plain.exchange_pruning = false;
+            plain.correction = false;
             let worth = -plain.reply_value(&next, depth - 1);
             assert_eq!(worth, without.score, "{text}: {best}");
             assert!(fewer < nodes, "{text}: {fewer} with, {nodes} without");
@@ -4176,7 +5783,8 @@ mod tests {
         let search = |table: &mut TranspositionTable| {
             let mut searcher = Search::new(&HandCrafted)
                 .with_limits(Limits::depth(3))
-                .with_table(table);
+                .with_table(table)
+                .searching_every_move();
             (searcher.iterate(&pos, &mut |_| {}), searcher.nodes())
         };
         let (first, nodes) = search(&mut table);

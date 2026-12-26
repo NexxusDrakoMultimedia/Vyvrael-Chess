@@ -179,11 +179,10 @@ long first depth, before and after" in [TESTING.md](TESTING.md).
   tablebase win is a `cp` score of 30,743 to 30,871, never a `mate`.
   Where the tables chose the root's moves, `score` is still the search's
   own, so a position they know to be drawn can show an advantage.
-  `hashfull` is how full the transposition table is, in slots per
-  thousand, counted over its first thousand slots. Nothing in the table
-  ages yet, so the figure rises through a game and goes back to 0 at
-  `ucinewgame` or with a new `Hash` size; it is not the share of entries
-  that are of use to the current search. It is left out for a weakened
+  `hashfull` is how full the transposition table is with results of the
+  current search, in slots per thousand, counted over its first thousand
+  slots. It starts from 0 with every search: what earlier searches left is
+  still used but not counted, since it is the first to give way. It is left out for a weakened
   move, whose search uses no table. `score` is from the side to move's point of view; `mate n` counts
   the engine's own moves and is negative when the engine is being mated.
 - `bestmove <move>` at the end. A position with no legal move (checkmate or
@@ -248,6 +247,17 @@ search that does not depend on the clock (`go depth` or `go nodes`).
 Full-strength play with `Variety` 0 draws no random numbers at all, so at a
 fixed depth it is the same with any `Seed`; the seed matters for limited
 strength and for `Variety`.
+
+### Options of a tuning build
+
+A build with the Cargo feature `tune` has one more spin option for each of
+the search's numbers that can be tuned: `LmrBase`, `LmrDivisor`, `LmpBase`,
+`LmpFactor`, `FpBase`, `FpMargin`, `SeeQuiet`, `SeeNoisy`, `RfpMargin`,
+`RfpImproving`, `NullBase`, `NullSlope`, `SingularMargin`,
+`AspirationWindow`, `DeltaMargin`, `BonusFactor` and `BonusMax`. They apply to
+full-strength play. `src/search/tune.rs` says what each does. No release and
+no normal build has them; there, setting one is answered with
+`unknown option`.
 
 ### Variety
 
@@ -449,7 +459,10 @@ this means for a GUI:
   "Calibration of `UCI_Elo` against Ladder Baseline 4 (2026-12-08)". It
   holds with `UseNNUE` on; with it off the weakened search evaluates
   with the hand-crafted evaluation, which plays as in 0.3.0, so each
-  number plays well below itself (not measured for 0.4.0).
+  number plays well below itself (not measured for 0.4.0). It was made
+  for the search of 0.5.0 and earlier: since the search's numbers were
+  tuned (2026-12-26, unreleased) some settings play differently, and it is
+  to be run again before the next release.
 
 **What scale `UCI_Elo` is on.** Its numbers are ratings on the scale of the
 reference ladder, Ladder Baseline 4, since 2026-12-10 (Ladder Baseline 3

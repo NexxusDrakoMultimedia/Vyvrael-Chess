@@ -22,11 +22,55 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   Lighthouse read `robots.txt`.
 - **A brand guide** in `branding/README.md`: how the name is written, the
   short paragraph, the mark and the colours.
+- **A build for tuning** (Cargo feature `tune`, off by default): seventeen
+  margins and steps of the search become UCI options. Release builds do not
+  have them and play as before.
+- **`vyvrael-data tune`** (in such a build only) tunes those numbers by
+  self-play. A run can be stopped and carried on, and the same settings give
+  the same result at any number of threads.
 
 ### Changed
 
 - **The avatar is now Lilith,** in a gold ring on maroon, in place of the
   render of Nexxus Drako.
+- **A stronger search (milestone 11):** the changes below, from the
+  transposition table to the tuned search, together beat 0.5.0 by 142 wins
+  to 30 with 101 draws at 10+0.1, a comparison of two builds and not a
+  rating.
+- **The transposition table** keeps four results where it kept one, and
+  results of earlier moves give way first. `hashfull` now counts the
+  results of the current search only.
+- **Late move pruning:** near the end of a search, quiet moves that come
+  late in the order are skipped. In an SPRT at 100,000 nodes a move it
+  gained 86.9 +/- 24.0 Elo. `UCI_Elo` plays as before.
+- **Futility pruning:** near the end of a search, quiet moves are skipped
+  when the position is too far behind for them to matter. In an SPRT at
+  100,000 nodes a move it gained 53.0 +/- 18.3 Elo. `UCI_Elo` plays as
+  before.
+- **Pruning by exchange:** near the end of a search, moves that lose too
+  much material are skipped, unless they give check. In an SPRT at 100,000
+  nodes a move it gained 61.8 +/- 19.9 Elo. `UCI_Elo` plays as before.
+- **Improving or not:** the search notices whether a side stands better
+  than at its move before, and looks less deeply into late moves where it
+  does not. In an SPRT at 100,000 nodes a move it gained 8.5 +/- 6.2 Elo,
+  and a second one at 1,000,000 nodes showed no loss. `UCI_Elo` plays as
+  before.
+- **Singular extensions:** a move that is clearly better than all others is
+  searched a ply deeper. In an SPRT at 100,000 nodes a move it gained 13.7
+  +/- 8.5 Elo, and a second one at 1,000,000 nodes showed no loss.
+  `UCI_Elo` plays as before.
+- **Correction history:** the search remembers how far the evaluation was
+  off for each pawn structure and corrects it. In an SPRT at 100,000 nodes a
+  move it gained 29.0 +/- 13.2 Elo. `UCI_Elo` plays as before.
+- **Continuation history:** quiet moves are also ordered by how well they did
+  after the two moves before them. In an SPRT at 100,000 nodes a move it
+  gained 26.1 +/- 12.4 Elo. `UCI_Elo` plays as before.
+- **Tuned search:** seventeen margins and steps of the search were tuned by
+  60,000 games of self-play. In an SPRT at 100,000 nodes a move the new
+  numbers gained 25.7 +/- 12.3 Elo, and a second one at 1,000,000 nodes showed
+  no loss. They change how `UCI_Elo` plays at some of its values.
+- **Training data** from `vyvrael-data datagen` differs from that of 0.5.0,
+  since the search has changed. 0.5.0 still makes the recorded data.
 
 ## [0.5.0] - 2026-12-23
 

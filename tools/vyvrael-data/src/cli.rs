@@ -45,6 +45,11 @@ Usage:
   vyvrael-data records <txt|-> --out FILE.bin [--seed N] [--no-shuffle]
                                            datagen's lines as the trainer's
                                            records, in a seeded random order
+  vyvrael-data tune --out FILE [--pairs N] [--threads N] [--seed N]
+                   [--nodes N] [--hash MB] [--resume] [--dry-run]
+                                           tune the search's numbers by
+                                           self-play (needs a build with
+                                           --features tune)
   vyvrael-data help                        show this text
 
 filter (book and openings always filter the games, with these defaults;
@@ -107,6 +112,17 @@ no line is skipped. All the records are held in memory, 32 bytes each. A
 file that is there is never overwritten. A manifest is written beside the
 file and printed.
 
+tune plays --pairs pairs of games (30000) between two copies of the engine,
+with the network it comes with, whose search numbers are moved a little in
+opposite directions, and moves the numbers towards the side that scores more
+(SPSA). Both games of a pair start from the same 8 random plies, drawn from
+--seed (0x31031996). Every move is searched with --nodes nodes (50000), and
+each side has a table of --hash MiB (16). --threads games are played at once
+(1, at most 64); the result is the same at any number. FILE lists the result
+of every pair, and the manifest beside it, rewritten every 100 pairs, has the
+numbers. A run can be stopped at any moment and carried on with --resume and
+the same settings. --dry-run says what would be done and plays nothing.
+
 Open data tooling for Vyvrael. Input is read from a file or, given as -,
 from standard input, so that compressed files can be piped in:
   zstd -dc FILE.pgn.zst | vyvrael-data <command> - ...
@@ -159,6 +175,7 @@ pub fn run(
         Some("puzzles") => run_puzzles(&args[1..], input, out, err),
         Some("datagen") => run_datagen(&args[1..], out, err),
         Some("records") => run_records(&args[1..], input, out, err),
+        Some("tune") => run_tune(&args[1..], out, err),
         Some(other) => {
             writeln!(err, "vyvrael-data: unknown command `{other}`")?;
             write!(err, "{USAGE}")?;
@@ -736,6 +753,145 @@ fn run_datagen(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io:
         }
         Err(problem) => {
             writeln!(err, "vyvrael-data datagen: {problem}")?;
+            Ok(EXIT_FAILURE)
+        }
+    }
+}
+
+/// Without the feature `tune` the engine's numbers are constants.
+#[cfg(not(feature = "tune"))]
+fn run_tune(_args: &[String], _out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
+    writeln!(
+        err,
+        "vyvrael-data tune: this build cannot tune; build it with: \
+         cargo build --release -p vyvrael-data --features tune --target-dir target/tune"
+    )?;
+    Ok(EXIT_FAILURE)
+}
+
+/// What a `tune` command asks for: the run, its threads, its file, whether
+/// to carry it on and whether only to say what would be done.
+#[cfg(feature = "tune")]
+fn tune_arguments(
+    args: &[String],
+) -> Result<(crate::tune::Settings, usize, String, bool, bool), String> {
+    use crate::tune::{LAG, Settings};
+
+    let with_value = [
+        "--out",
+        "--pairs",
+        "--threads",
+        "--seed",
+        "--nodes",
+        "--hash",
+    ];
+    let parsed = Parsed::read(args, &with_value, &["--resume", "--dry-run"])?;
+    let (true, Some(path)) = (parsed.positional.is_empty(), parsed.value("--out")) else {
+        return Err("expected --out FILE, and no other word".to_owned());
+    };
+    let defaults = Settings::default();
+    let small = |name: &str, default: u32, max: u64| -> Result<u32, String> {
+        let number = parsed.number(name, 1, u64::from(default))?;
+        u32::try_from(number)
+            .ok()
+            .filter(|_| number <= max)
+            .ok_or_else(|| format!("{name} must be at most {max}, not {number}"))
+    };
+    let settings = Settings {
+        seed: parsed
+            .value("--seed")
+            .map_or(Ok(defaults.seed), parse_seed)?,
+        pairs: parsed.number("--pairs", 1, defaults.pairs)?,
+        nodes: parsed.number("--nodes", 1, defaults.nodes)?,
+        hash_mb: small(
+            "--hash",
+            defaults.hash_mb,
+            u64::from(vyvrael::uci::HASH_MAX),
+        )?,
+    };
+    Ok((
+        settings,
+        small("--threads", 1, LAG)? as usize,
+        path.to_owned(),
+        parsed.switch("--resume"),
+        parsed.switch("--dry-run"),
+    ))
+}
+
+#[cfg(feature = "tune")]
+fn run_tune(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
+    use crate::tune::{Tuner, manifest, run};
+    use vyvrael::search::Tunables;
+
+    let (settings, threads, path, resume, dry_run) = match tune_arguments(args) {
+        Ok(read) => read,
+        Err(problem) => return usage(err, "tune", &problem),
+    };
+    let file = std::path::Path::new(&path);
+    if dry_run {
+        manifest(&Tuner::new(settings)).write(out)?;
+        let there = file.exists() || path_for(file).exists();
+        let how = match (resume, there) {
+            (true, true) => "carried on from what is there",
+            (true, false) => "refused: there is nothing to carry on",
+            (false, true) => "refused: the file or its manifest is there already",
+            (false, false) => "started",
+        };
+        writeln!(
+            err,
+            "tune: dry run, nothing was played or written; {path} would be {how}, with \
+             {} pairs of games and {threads} at once",
+            settings.pairs
+        )?;
+        return Ok(EXIT_OK);
+    }
+    let evaluator = vyvrael::eval::default_evaluator();
+    let mut start = None;
+    let mut written = Ok(());
+    let mut progress = |tuner: &Tuner| {
+        let done = tuner.applied();
+        let Some((from, clock)) = start else {
+            start = Some((done, std::time::Instant::now()));
+            return;
+        };
+        // The speed is that of this run, not of what it carried on.
+        let clock: std::time::Instant = clock;
+        let a_pair = clock.elapsed().as_secs_f64() / (done - from).max(1) as f64;
+        let minutes = ((settings.pairs - done) as f64 * a_pair / 60.0).ceil() as u64;
+        let games = (120.0 / a_pair.max(1e-9)) as u64;
+        let numbers: Vec<String> = Tunables::PARAMETERS
+            .iter()
+            .zip(tuner.values())
+            .map(|(parameter, value)| format!("{} {value:.1}", parameter.name))
+            .collect();
+        let line = writeln!(
+            err,
+            "tune: {done} of {} pairs, {games} games a minute, about {} h {:02} min left\n  {}",
+            settings.pairs,
+            minutes / 60,
+            minutes % 60,
+            numbers.join(", ")
+        );
+        if written.is_ok() {
+            written = line;
+        }
+    };
+    let made = run(
+        evaluator.as_ref(),
+        settings,
+        threads,
+        file,
+        resume,
+        &mut progress,
+    );
+    written?;
+    match made {
+        Ok(manifest) => {
+            manifest.write(out)?;
+            Ok(EXIT_OK)
+        }
+        Err(problem) => {
+            writeln!(err, "vyvrael-data tune: {problem}")?;
             Ok(EXIT_FAILURE)
         }
     }
@@ -1615,13 +1771,14 @@ mod tests {
         assert!(!path.exists() && !std::path::Path::new("x").exists());
     }
 
-    /// The data the first net was trained on can still be made: with the
-    /// decided settings the first game is, byte for byte, the beginning
-    /// of the recorded run (`docs/DATA.md`, "Full run"). Datagen plays
-    /// with the hand-crafted evaluation by name, so the network that
-    /// comes with the engine, or a later one, does not change the data.
+    /// The first game with the decided settings, pinned, so that a change
+    /// of the data never goes unnoticed. A search change moves it; the data
+    /// the first net was trained on is made by 0.5.0 and older
+    /// (`docs/DATA.md`). Datagen plays with the hand-crafted evaluation by
+    /// name, so the network that comes with the engine, or a later one,
+    /// does not change the data.
     #[test]
-    fn datagen_still_makes_the_recorded_data() {
+    fn datagen_makes_the_pinned_first_game() {
         let path = std::env::temp_dir().join(format!(
             "vyvrael-data-{}-datagen-recorded.txt",
             std::process::id()
@@ -1648,18 +1805,108 @@ mod tests {
 ",
             "games: 1
 ",
-            "positions written: 52
+            "positions written: 62
 ",
-            "fnv1a64: 2219f2e39482dd36
+            "fnv1a64: b48b6a529f08787a
 ",
         ] {
             assert!(out.contains(line), "{line}: {out}");
         }
         assert_eq!(
             data.lines().next().unwrap(),
-            "rnq1kb1r/ppp1pp1p/3p3p/5P2/3P4/8/PPP2PPP/RN1QKBNR w KQkq - 0 6 | 333 | 1.0"
+            "rnq1kb1r/ppp1pppp/3p3n/5P2/3P4/8/PPPB1PPP/RN1QKBNR w KQkq - 1 5 | 322 | 1.0"
         );
-        assert_eq!(data.lines().count(), 52);
+        assert_eq!(data.lines().count(), 62);
+    }
+
+    #[cfg(not(feature = "tune"))]
+    #[test]
+    fn tune_needs_a_build_of_its_own() {
+        let (status, out, err) = run_with(&["tune", "--out", "x"], "");
+        assert_eq!(status, EXIT_FAILURE);
+        assert!(out.is_empty());
+        assert!(err.contains("--features tune"), "{err}");
+        assert!(!std::path::Path::new("x").exists());
+    }
+
+    /// A dry run writes nothing; a run writes its file and manifest, which
+    /// is also what it prints; nothing is overwritten.
+    #[cfg(feature = "tune")]
+    #[test]
+    fn tune_writes_its_results_and_the_numbers() {
+        let path =
+            std::env::temp_dir().join(format!("vyvrael-data-{}-tune.txt", std::process::id()));
+        let beside = path_for(&path);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(&beside);
+        let file = path.to_str().unwrap();
+        let args = [
+            "tune",
+            "--out",
+            file,
+            "--pairs",
+            "100",
+            "--nodes",
+            "40",
+            "--hash",
+            "1",
+            "--threads",
+            "4",
+        ];
+        let with = |more: &str| {
+            let mut args = args.to_vec();
+            args.push(more);
+            run_with(&args, "")
+        };
+        let (status, plan, err) = with("--dry-run");
+        assert_eq!(status, EXIT_OK, "{err}");
+        assert!(err.contains("would be started, with 100 pairs of games and 4 at once"));
+        assert!(!path.exists() && !beside.exists());
+
+        let (status, out, err) = run_with(&args, "");
+        assert_eq!(status, EXIT_OK, "{err}");
+        assert!(err.starts_with("tune: 100 of 100 pairs, "), "{err}");
+        assert_eq!(out, std::fs::read_to_string(&beside).unwrap());
+        assert_eq!(std::fs::read_to_string(&path).unwrap().lines().count(), 100);
+        assert!(out.contains("pairs played: 100\n") && out.ends_with("complete: yes\n"));
+        // The plan is the manifest of the run before its first pair.
+        let settings = |text: &str| text.split("pairs played").next().unwrap().to_owned();
+        assert_eq!(settings(&plan), settings(&out));
+        assert!(plan.contains("value LmrBase: 79 (79.000)\n"), "{plan}");
+
+        assert_eq!(run_with(&args, "").0, EXIT_FAILURE);
+        assert!(with("--dry-run").2.contains("refused"));
+        let (status, again, _) = with("--resume");
+        assert_eq!((status, again), (EXIT_OK, out));
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(&beside);
+    }
+
+    #[cfg(feature = "tune")]
+    #[test]
+    fn tune_rejects_bad_input() {
+        for (args, problem) in [
+            (&["tune"][..], "expected --out FILE"),
+            (&["tune", "--out", "x", "y"], "expected --out FILE"),
+            (&["tune", "--out", "x", "--pairs", "0"], "--pairs must be"),
+            (&["tune", "--out", "x", "--nodes", "0"], "--nodes must be"),
+            (
+                &["tune", "--out", "x", "--threads", "65"],
+                "--threads must be at most 64, not 65",
+            ),
+            (&["tune", "--out", "x", "--seed", "q"], "--seed must be"),
+            (
+                &["tune", "--out", "x", "--rate", "1"],
+                "unknown flag --rate",
+            ),
+        ] {
+            let (status, out, err) = run_with(args, "");
+            assert_eq!(status, EXIT_USAGE, "{args:?}");
+            assert!(out.is_empty());
+            let start = format!("vyvrael-data tune: {problem}");
+            assert!(err.starts_with(&start), "{args:?}: {err}");
+        }
+        assert!(!std::path::Path::new("x").exists());
     }
 
     #[test]

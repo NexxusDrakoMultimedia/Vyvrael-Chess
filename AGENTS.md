@@ -33,7 +33,8 @@ Layout:
   on the engine crate: PGN reading (`pgn.rs`, `games.rs`), Lichess filters,
   Polyglot keys and books, opening EPDs, the puzzle suite, manifests; since
   milestone 9 also self-play training data (`datagen.rs`, `datafile.rs`)
-  and the trainer's records (`records.rs`).
+  and the trainer's records (`records.rs`), and since milestone 11 the
+  tuner of the search's numbers (`tune.rs`, only with the feature `tune`).
 - `tools/vyvrael-train`: NNUE training (milestone 9), a library and CLI
   on the trainer `bullet_lib`, the workspace's only third-party
   dependency, and on the engine crate: the training configuration
@@ -63,6 +64,7 @@ Layout:
 | Install the ladder's engines (Linux, Windows) | `python3 scripts/install_tools.py --engines --dry-run` first (`python` on Windows); `--only "<name>"` for one; `--verify` to check them; `--engine-build pext` or `ENGINE_BUILD=pext` in `scripts/local.env` for PEXT builds |
 | Put a release in place: for lichess-bot (Linux), or beside the ladder's engines (Windows) | `python3 scripts/install_tools.py --vyvrael <version> --dry-run` first (`python` on Windows); `--vyvrael-build plain` for the plain file |
 | Build engine | `cargo build --release` (binary: `target/release/vyvrael`); with PEXT slider attacks: `RUSTFLAGS="-C target-cpu=x86-64-v3" cargo build --release --features pext` (same node counts; see `docs/ARCHITECTURE.md`) |
+| Build and test the engine for tuning (the search's numbers as UCI options; never for a release or a match of strength) | `cargo build --release --features tune --target-dir target/tune`; `cargo test --release -p vyvrael --features tune --target-dir target/tune` |
 | Perft | `cargo run --release -- perft <depth> [--divide \| --copy-make] [FEN]` |
 | Evaluate or search a position | `cargo run --release -- eval [--net FILE] [FEN]` (the hand-crafted evaluation, then the network: the one that comes with the engine, or with `--net` the file's); `cargo run --release -- search <depth> [--stats] [FEN]` |
 | Bench (node count and speed) | `cargo run --release -- bench [depth [threads [hash]]]`; `bench`, `search` and `suite` search with the network that comes with the engine; with another network: `... bench [depth] --net FILE` or `--random-net HIDDEN` (a stand-in net, for timing); with the hand-crafted evaluation, as with `UseNNUE` off: `... bench [depth] --hand-crafted` (not with `--net` or `--random-net`) |
@@ -74,6 +76,7 @@ Layout:
 | Record an SPRT result | `python3 scripts/record_sprt.py RUN.notes.txt --change "TEXT" --dry-run` first (`python` on Windows); see `docs/TESTING.md` |
 | Build the website; look at it | `python3 website/build.py` (`python` on Windows; `--check` writes nothing); then `npx wrangler@4.177.0 dev` in `website/` |
 | Rate PGN files | Linux: `scripts/linux/rate.sh [options] FILE.pgn ...`, see `--help`; Windows: `scripts/windows/rate.ps1 [options] FILE.pgn ...`, see `-Help` |
+| Tune the search's numbers by self-play (ask the maintainer before a run) | `cargo build --release -p vyvrael-data --features tune --target-dir target/tune`, then `target/tune/release/vyvrael-data tune --out matches/FILE.txt [--pairs N] [--threads N] [--seed N] [--nodes N] [--hash MB] [--resume]`, `--dry-run` first; tests: `cargo test --release -p vyvrael-data --features tune --target-dir target/tune`; see `docs/TESTING.md`, "Tuning the search's numbers" |
 | Data tools; training | `cargo run --release -p vyvrael-data -- help` (milestone 8); check a PGN file: `zstd -dc FILE.pgn.zst \| cargo run --release -p vyvrael-data -- pgn-check - [--max-ply N] [--min-elo N] [--speed LIST] [--include-bots]`; build a Polyglot book: `zstd -dc FILE.pgn.zst \| cargo run --release -p vyvrael-data -- book - --out books/BOOK.bin` (see `docs/DATA.md`); look a position up in one: `... -- book-probe BOOK.bin [FEN]`; opening positions: `... -- openings - --ply N --out FILE.epd`; a puzzle suite: `zstd -dc lichess_db_puzzle.csv.zst \| cargo run --release -p vyvrael-data -- puzzles - --out FILE.epd [--min-rating N] [--max-rating N] [--themes LIST] [--limit N] [--repair]`; self-play training data (ask the maintainer before a run): `cargo run --release -p vyvrael-data -- datagen --out data/FILE.txt --positions N [--threads N] [--seed N] [--nodes N] [--hash MB] [--resume]` (see `docs/DATA.md`); its lines as the trainer's records, in a seeded order: `cargo run --release -p vyvrael-data -- records data/FILE.txt --out data/FILE.bin [--seed N] [--no-shuffle]`; train a network on a records file (ask the maintainer before a run; needs a build with `--features rocm` and AMD's HIP SDK): `cargo run --release -p vyvrael-train --features rocm -- train data/FILE.bin --out checkpoints [--id NAME] [--seed N] [--superbatches N] [--threads N]`, `--dry-run` first (works in any build; see `docs/NNUE.md`); the trainer's quantised network as a net file for `EvalFile`: `cargo run --release -p vyvrael-train -- export <quantised.bin> --out FILE.nnue` (see `docs/NNUE.md`) |
 
 Update this table in the same commit that adds or changes a command.

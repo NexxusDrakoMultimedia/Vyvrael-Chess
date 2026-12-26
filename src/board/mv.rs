@@ -94,6 +94,18 @@ impl Move {
         Move(from.index() as u16 | (to.index() as u16) << 6 | flags << 12)
     }
 
+    /// The sixteen bits of the move, for storing it. Never 0: that would be
+    /// a move from a1 to a1.
+    pub(crate) const fn bits(self) -> u16 {
+        self.0
+    }
+
+    /// The move whose [`bits`](Self::bits) these are, or `None` for 0. The
+    /// bits must come from there: any others may not be a move.
+    pub(crate) const fn from_bits(bits: u16) -> Option<Move> {
+        if bits == 0 { None } else { Some(Move(bits)) }
+    }
+
     /// The square the piece moves from.
     #[must_use]
     pub const fn from(self) -> Square {

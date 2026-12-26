@@ -27,7 +27,7 @@ them.
 | 8 | Open data tooling | `milestone/8-data` | done, merged into `main` on 2026-12-01 (see "Milestone 8: open data tooling"; KI-2 fixed). The October 2026 game file was downloaded and the Lichess bot's book built from it on 2026-12-01 (see DATA.md, "Artefacts in use", and "Opening book for the Lichess bot (step 11)"); the puzzle suite still waits for the maintainer |
 | 9 | Neural evaluation (NNUE) | `milestone/9-nnue` | done, merged into `main` on 2026-12-05 (see "Milestone 9: neural evaluation (NNUE)"): the first net, `vyvrael-40`, accepted by SPRT against 0.3.0 on 2026-12-05 (H1, 69 - 1 - 4 in 74 games) and embedded, `UseNNUE` on by default; 0.4.0, released on 2026-12-05, is the first release with it |
 | 10 | Endgame tablebases (optional, needs approval) | `milestone/10-tablebases` | done, merged into `main` on 2026-12-23: 3 to 5 pieces, off by default; SPRT [-5, 0] with the tables on against off: H1, +3.0 +/- 6.0 Elo in 7,315 games, no gain claimed; the speed on the Linux machine is still to be measured; see "Milestone 10: endgame tablebases (Syzygy)" |
-| 11 | Search, second pass | `milestone/11-search-second-pass` | planned and decided on 2026-12-23 (see "Milestone 11: search, second pass"); begins after `tooling/sprt-queue` |
+| 11 | Search, second pass | `milestone/11-search-second-pass` | done, merged into `main` on 2026-12-26 (see "Milestone 11: search, second pass"): the transposition table, items 1 to 4 and 6 to 8 and the tuned numbers accepted by SPRT, item 5 (history in the reductions) measured and dropped; H1 against 0.5.0 at 10+0.1 |
 | - | The website and the branding (requested 2026-12-23) | `tooling/website` | in progress (see "The website and the branding"); the maintainer reviews and merges this branch |
 | 12 | Time management | `milestone/12-time-management` | not started |
 | 13 | Parallel search | `milestone/13-parallel-search` | not started |
@@ -111,7 +111,7 @@ What follows 0.2.0 was confirmed by the maintainer on 2026-11-29:
     time management, parallel search, NNUE second generation, style,
     the road to 1.0.0. Proposed by the agent and accepted by the
     maintainer on 2026-12-04, who left the order to the agent; see
-    "Milestones 11 to 16".
+    "Milestones 11 to 16". Milestone 11 was done and merged on 2026-12-26.
 
 An in-engine book reader is not scheduled: only if the maintainer asks.
 KI-14 is part of milestone 16; KI-11, KI-13 and KI-15 on a small tooling branch if the maintainer
@@ -2345,11 +2345,12 @@ Measured on the Windows workstation:
 | --- | --- | --- |
 | 100,000 nodes a move, 14 games at once | about 225 games a minute | the trial run of 2026-11-30, before the network |
 | 10+0.1, 4 games at once | about 9 games a minute | run `d152567991f5`, 7,315 games in 14 hours |
+| 100,000 nodes a move, 14 games at once, with the network | about 110 games a minute | run `fd954759a54e`, 19,573 games in 3 hours, the computer in use beside it |
 
-So a test at 100,000 nodes takes at most about 2 hours 15 minutes, if the
-network has not changed the speed much; the first run measures it again.
+So a test at 100,000 nodes takes at most about 4 hours 30 minutes, twice
+what was planned from the figure of before the network.
 At 1,000,000 nodes ten times fewer games fit in the same time: 10,000 games
-are an estimated 7 to 8 hours, one night. A test at a fixed node count can
+are an estimated 15 hours. A test at a fixed node count can
 run beside other work on the computer: it takes longer, but its result is
 the same.
 
@@ -2421,8 +2422,10 @@ moves the constants towards the winner.
 - The tuned set is one commit with one SPRT, plus the scaling test.
 
 **What it does to `UCI_Elo`.** The weakened play uses the same search at a
-fixed depth, so every item that is kept moves its strength. The
-calibration is run again before the next release, not after every item.
+fixed depth, so an item that applies there moves its strength. As built,
+the new heuristics are off in weakened play, and only the tuned numbers
+change it. The calibration is run again before the next release, not after
+every item.
 
 ### Chunk checklist
 
@@ -2437,27 +2440,52 @@ calibration is run again before the next release, not after every item.
 
 **The milestone** (branch `milestone/11-search-second-pass`):
 
-- [ ] TESTING.md: the scaling rule as decided, and how to run it.
-- [ ] The table's entry packed into 64 bits. The bench is unchanged.
-- [ ] Buckets and ageing. Two SPRTs, `Hash` 1 and `Hash` 64.
-- [ ] Item 1, late move pruning. SPRT.
-- [ ] Item 2, futility pruning. SPRT.
-- [ ] Item 3, pruning by SEE. SPRT.
-- [ ] Item 4, the "improving" flag. SPRT, scaling.
-- [ ] Item 5, history in the reductions. SPRT, scaling.
-- [ ] Item 6, singular extensions. SPRT, scaling.
-- [ ] The pawn key in the board.
-- [ ] Item 7, correction history. SPRT.
-- [ ] Item 8, continuation history. SPRT.
-- [ ] The feature `tune`: the constants as values and options. The bench
-      is unchanged without it.
-- [ ] The `tune` command, with its tests, checkpoints and manifest.
-- [ ] The tuning run (the maintainer's), then the tuned set. SPRT,
-      scaling.
-- [ ] Independent review of the code, before the last measurement.
-- [ ] The confirmation: the finished build against `v0.5.0` at 10+0.1,
-      SPRT [0, 5], run by the maintainer.
-- [ ] Documentation pass, the merge, the report.
+- [x] TESTING.md: the scaling rule as decided, and how to run it.
+- [x] The table's entry packed into 64 bits. The bench is unchanged.
+- [x] Buckets and ageing. Two SPRTs, both H1 on 2026-12-23: `Hash` 1
+      [0, 5], +12.4 +/- 8.0 Elo in 4,394 games (run `f8d1172a9c46`);
+      `Hash` 64 [-5, 0], -0.2 +/- 3.8 in 19,573 (run `fd954759a54e`).
+- [x] Item 1, late move pruning. SPRT: H1 on 2026-12-23, +86.9 +/- 24.0
+      Elo in 559 games. Weakened play does without it.
+- [x] Item 2, futility pruning. SPRT: H1 on 2026-12-23, +53.0 +/- 18.3
+      Elo in 905 games. Weakened play does without it.
+- [x] Item 3, pruning by SEE. SPRT: H1 on 2026-12-23, +61.8 +/- 19.9
+      Elo in 750 games. Weakened play does without it.
+- [x] Item 4, the "improving" flag. Two SPRTs, both H1 on 2026-12-23:
+      100,000 nodes [0, 5], +8.5 +/- 6.2 Elo in 7,190 games; 1,000,000
+      nodes [-5, 0], +23.7 +/- 13.0 in 1,382. Weakened play does without
+      it.
+- [x] Item 5, history in the reductions: dropped. A late quiet move was
+      reduced a ply less or more for every 4,096 points of its history.
+      SPRT [0, 5] at 100,000 nodes on 2026-12-24: undecided at the cap,
+      +1.8 +/- 3.0 Elo in 30,000 games, LLR -1.55 (run `795690d76e3a`).
+      The code was never committed, and the scaling test was not run.
+- [x] Item 6, singular extensions. Two SPRTs, both H1 on 2026-12-24:
+      100,000 nodes [0, 5], +13.7 +/- 8.5 Elo in 3,823 games; 1,000,000
+      nodes [-5, 0], +24.7 +/- 13.3 in 1,211. Weakened play does without
+      it.
+- [x] The pawn key in the board. The bench is unchanged.
+- [x] Item 7, correction history. SPRT: H1 on 2026-12-24, +29.0 +/- 13.2
+      Elo in 1,619 games. Weakened play does without it.
+- [x] Item 8, continuation history. SPRT: H1 on 2026-12-24, +26.1 +/- 12.4
+      Elo in 1,865 games. Weakened play does without it.
+- [x] The feature `tune`: the constants as values and options. The bench
+      is unchanged without it. Seventeen numbers, in `src/search/tune.rs`.
+- [x] The `tune` command, with its tests, checkpoints and manifest.
+- [x] The tuning run (the maintainer's, 2026-12-25), then the tuned set.
+      Two SPRTs, both H1: 100,000 nodes [0, 5] on 2026-12-25, +25.7 +/- 12.3
+      Elo in 1,840 games; 1,000,000 nodes [-5, 0] on 2026-12-26, +4.1 +/- 6.5
+      in 5,476. Weakened play uses the numbers too. Record:
+      [`testing/tune-1.md`](testing/tune-1.md).
+- [x] Independent review of the code, before the last measurement
+      (2026-12-26). It found nothing that changes play: only comments and
+      documents that still described the search before the tuning.
+- [x] The confirmation: the finished build (`dd49b4f`) against 0.5.0 at
+      10+0.1. SPRT [0, 5]: H1 on 2026-12-26, 142 - 30 - 101 in 273 games,
+      +151.5 +/- 33.8 Elo (run `6ae26632729b`), no crash and no loss on
+      time. A test that stops as soon as it is sure tends to show more than
+      the true gain, so the figure is a rough one.
+- [x] Documentation pass, the merge, the report.
 
 An item that ends H0 or undecided is reverted, and its line here says so.
 
@@ -2827,9 +2855,7 @@ Not commitments; candidates to evaluate (each needs SPRT evidence):
   the small search items). Continuation history was tried in the small
   search items (item 16, 2026-11-30): +3.9 +/- 3.4 Elo at 100,000 nodes
   a move, undecided after 30,000 games, and 13 to 15% more bench time,
-  so it was reverted. Worth trying again once the evaluation costs more
-  a node (NNUE), which makes the table's cost smaller beside it, or with
-  a table that is not cleared at every search.
+  so it was reverted. The second try, in milestone 11, passed.
 - Lazy SMP for `Threads > 1`.
 - Time management tuned by self-play.
 - Chess960 (Fischer random) support.

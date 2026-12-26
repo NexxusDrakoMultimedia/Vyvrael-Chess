@@ -162,6 +162,12 @@ from `board`.
   initialise and to verify (`is_consistent()` compares the two). The hash
   covers placement, side to move, castling rights and the en passant file.
   The halfmove clock and fullmove number are not hashed.
+- **Pawn hash** (`position.rs`): beside its hash a position keeps the XOR of
+  the piece keys of its pawns alone, both colours, 0 without pawns
+  (`Position::pawn_hash()`). It needs no keys of its own. `place` and `lift`
+  keep it current, and since nothing but pieces is in it, taking a move back
+  restores it without a saved value. `is_consistent()` compares it with
+  `compute_pawn_hash()`. The search's correction history goes by it.
 - **En passant hashing rule:** the en passant file is hashed only when the
   side to move has a *legal* en passant capture. A double push that cannot be
   answered en passant then hashes the same as the identical position reached
@@ -564,7 +570,8 @@ check extensions. Each was added on its own and accepted by an SPRT.
     promotions, most valuable victim first and by the cheapest attacker
     among equals (`ordering.rs`, the order quiescence has used from the
     start); then the quiet moves, the two **killer moves** of the ply first
-    and the rest by their **history** (at the root in generation order);
+    and the rest by their **history** and **continuation history** (at the
+    root in generation order);
     and last come the captures and
     promotions that lose material by the static exchange evaluation, such as
     queen takes defended pawn. Below the root the moves are handed out in
@@ -574,10 +581,10 @@ check extensions. Each was added on its own and accepted by an SPRT.
     picker then generates and sorts only the captures and promotions
     (`noisy_moves`), tries the killers, each once `is_pseudo_legal` shows it
     is a quiet move of the position, and generates the quiet moves
-    (`quiet_moves`) only after both, sorting them by the history as it
-    stands then; a cutoff at any stage saves the later ones. The root
+    (`quiet_moves`) only after both, sorting them by their scores as they
+    stand then; a cutoff at any stage saves the later ones. The root
     generates and orders every move first. The order is the same either
-    way, for the same history (a test compares the picker with the full
+    way, for the same scores (a test compares the picker with the full
     sort). Ordering does not change the value alpha-beta returns, only
     how much of the tree it has to look at.
   - **Killer moves** (`Killers` in `ordering.rs`, since milestone 7): for
@@ -598,8 +605,8 @@ check extensions. Each was added on its own and accepted by an SPRT.
     deferred with its SPRT undecided, and brought back with the small
     search items) orders the quiet moves that are not killers. For each
     side, origin square and destination square the search keeps a number.
-    A quiet move that cuts off gains 16 times the square of the remaining
-    depth, at most 1,200; the quiet moves searched before it in that node
+    A quiet move that cuts off gains 19 times the square of the remaining
+    depth, at most 1,176; the quiet moves searched before it in that node
     lose as much. Each step is reduced by the share of the limit (16,384)
     the value has already reached, so no value passes the limit and old
     results fade as new ones arrive.
@@ -616,12 +623,31 @@ check extensions. Each was added on its own and accepted by an SPRT.
       moves stay as generated: an order that changed between iterations
       would change which of two equally good root moves is found first,
       and the root cuts off only when an aspiration window fails high.
+  - **Continuation history** (`ContinuationHistory` in `history.rs`, since
+    milestone 11; a first try in the small search items was undecided)
+    keeps the same kind of number for pairs of moves: how well a quiet move
+    has done after an earlier move, each known by the piece that made it
+    (colour and kind) and its destination square (`Continuation`). One
+    table of 768 by 768 numbers in 16 bits (1.2 MB) serves two earlier
+    moves: the opponent's last move and the side's own move before that.
+    - A quiet move's score is its history plus its continuation history
+      after each of the two (`QuietScores`). It stays within three times
+      the limit, far inside its band. There is no earlier move at the
+      root, nor for a null move.
+    - At a quiet cutoff the move gains after each of the two, as in the
+      history, and the quiet moves searched before it lose as much.
+    - It lasts for one search, and is emptied only if it was written to.
+    - Weakened play does without it: late moves are reduced there too, so
+      another order would change its strength. The check of a mate uses
+      it, since an order leaves nothing out.
+    - The bench counts 1,137,120 nodes with it, from 1,217,496, at about 8%
+      fewer nodes a second and in about 2% more time.
   - **Null-move pruning** (`null_move_cutoff` in `negamax.rs`, since
     milestone 7). Before a position's moves are searched, the search
     asks what would happen if the side to move passed
     (`Position::make_null_move`): the opponent gets the move and the
-    position is searched 2 plies shallower than a move would be, and
-    one more for every 4 plies of depth, with a window of one point at
+    position is searched `2.12 + 0.29 * depth` plies shallower than a
+    move would be, rounded down, with a window of one point at
     beta. If even that comes back at or above beta, the position is cut
     off there: a real move will nearly always do at least as well as
     passing. It is the first part of the search that is **not exact**:
@@ -678,7 +704,7 @@ check extensions. Each was added on its own and accepted by an SPRT.
     the rest of its subtree is saved. If it does, it is asked again at
     full depth, and then searched with the whole window as above, so a
     good late move costs time but is not missed.
-    - The reduction is `0.75 + ln(depth) * ln(moves before it) / 2.25`
+    - The reduction is `0.79 + ln(depth) * ln(moves before it) / 2.19`
       plies, rounded down, and at least one ply is always left: one ply
       for the first late moves at low depth, three for the eleventh move
       at depth 10 (ten moves before it). The logarithms come from a table of whole numbers
@@ -692,9 +718,147 @@ check extensions. Each was added on its own and accepted by an SPRT.
     When it was added, `bench 8` (on the seven positions that are now
     the quick bench) counted 689,789 nodes with it, from 3,030,504; a
     depth-10 search of the start position 210,921, from 1,450,092.
+  - **Late move pruning** (`may_prune_late` and `late_move_limit` in
+    `negamax.rs`, since milestone 11). Up to 6 plies from the horizon, the
+    quiet moves of a position are not searched at all once
+    `4.91 + 1.5 * depth^2` of its moves have been, rounded down: 6 at
+    depth 1, 18 at depth 3, 58 at depth 6.
+    - Never skipped: captures, promotions and moves that give check, any
+      move when the side to move is in check, the root's moves, and the
+      moves of a position that verifies a null move or whose score the
+      tablebases limit.
+    - Nothing is skipped while the best score so far, or alpha, is a mate
+      or tablebase score. While everything tried loses by force, the next
+      move may be the one that saves the game; so a skipped move never
+      makes a position look like mate, which a test checks on the
+      positions of random games.
+    - Whether a move gives check is worked out without making it
+      (`gives_check`), which is a little quicker than playing every
+      skipped move on a copy of the board.
+    - It makes a search of a few plies less exact: a quiet defence can be
+      missed until the search is deeper (see "Pinned search results" in
+      TESTING.md). Weakened play, which searches only a few plies, does
+      without it (`searching_every_move`), so the strengths of `UCI_Elo`
+      are unchanged by it. The checks of `Variety` use it, since they
+      compare a move with the score the search found.
+    - It halves the bench's nodes (2,000,080 from 4,249,489). The nodes
+      left out are the cheapest ones, so fewer are searched a second, by
+      about 28%, and the bench takes about 35% less time.
+  - **Futility pruning** (`may_prune_futile` and `futility_margin` in
+    `negamax.rs`, since milestone 11). Up to 6 plies from the horizon, a
+    quiet move is not searched when the static evaluation and a margin,
+    98 points and 67 more for every ply of depth left, do not come above
+    alpha: the position is so far behind that a quiet move is not expected
+    to make up for it.
+    - The conditions are those of late move pruning, and like it weakened
+      play does without it (`searching_every_move` switches both off).
+    - The evaluation and the margin count as a score of the position, since
+      the skipped move was not shown to be worse. That is never above
+      alpha, so it only makes the bound the table keeps more careful.
+    - The bench counts 1,755,572 nodes with it, from 2,000,080, at about 8%
+      fewer nodes a second and in about 4% less time.
+  - **Pruning by static exchange evaluation** (`may_prune_losing` and
+    `exchange_margin` in `negamax.rs`, `loses_more_than` in `ordering.rs`,
+    since milestone 11). Up to 6 plies from the horizon, a move that loses
+    more material on its destination square than a margin is not searched:
+    a capture or promotion may lose 105 points for every ply of depth
+    left, a quiet move 40.
+    - The conditions are those of late move pruning: not in check, no move
+      that gives check, nothing while the score is decided, and not in
+      weakened play.
+    - Most moves are settled without working the exchange out: a move
+      cannot lose more than the piece that moves is worth, less what it
+      takes. On the first and last rank it can, since a pawn that takes
+      back promotes as well, so there the exchange is always worked out.
+    - The bench counts 1,451,111 nodes with it, from 1,755,572, at about 5%
+      fewer nodes a second and in about 13% less time.
+  - **The "improving" flag** (`improving` and `eval_to_compare` in
+    `negamax.rs`, since milestone 11). Whether the side to move stands
+    better, by the static evaluation, than when it was last to move two
+    plies before, or four plies before if it was in check then. A side that
+    is improving needs 56 points less of a margin for reverse futility
+    pruning; for one that is not, late move pruning lets half as many moves
+    through and late moves are reduced a ply more, with a ply always left.
+    - In check, near the root and after two checks there is nothing to
+      compare; the flag is unknown and changes nothing.
+    - It needs the evaluation of every position not in check, which before
+      was worked out only when a pruning asked for it.
+    - Weakened play and the check of a mate do without it.
+    - The bench counts 1,141,634 nodes with it, from 1,451,111, at about 9%
+      fewer nodes a second and in about 14% less time.
+  - **Singular extensions** (`singular_move` and `singular_candidate` in
+    `negamax.rs`, since milestone 11). From depth 8 on, the table's move is
+    searched a ply deeper if every other move is clearly worse. To find
+    out, the position is searched without that move, about half as deep,
+    with a window of one point at the table's score less 2.15 points for
+    every ply of depth. If the others all stay below, the move is singular; the
+    only legal move always is.
+    - The table's result must be the value or a lower bound, found at most
+      3 plies shallower, and not a mate or tablebase score.
+    - The search without the move neither asks the table about the position
+      nor writes to it, and leaves out the null move, reverse futility
+      pruning and internal iterative reduction there.
+    - Not in check, nor for a move that gives check, which the check
+      extensions see to; not close to the fifty-move rule; and not from
+      twice the root's depth on, so that a line of forced moves ends.
+    - Weakened play and the check of a mate do without it.
+    - The bench counts 1,265,907 nodes with it, from 1,141,634, at about 1%
+      fewer nodes a second and in about 13% more time. It is kept for the
+      strength it gains at equal nodes, not for speed.
+  - **Correction history** (`correction.rs`, and `corrected` and
+    `learn_correction` in `negamax.rs`, since milestone 11). The evaluation
+    misjudges some pawn structures again and again. A table of 16,384
+    entries for each side to move, found by the pawn hash, keeps the running
+    average of how far the search's results were from the evaluation, and
+    adds it, at most 32 points either way, wherever the search asks for an
+    evaluation: the prunings, the "improving" flag and standing pat in
+    quiescence.
+    - A result moves the average by its depth plus one, at most 16, in 256
+      parts. It is measured against the evaluation without the correction.
+    - It learns only from results that contradict the evaluation, not in
+      check, not when the best move captures or promotes, and not from a mate
+      or a tablebase score.
+    - It lasts for one search, so the same search still gives the same
+      result, but the evaluation of a position now depends on what was
+      searched before it.
+    - Weakened play and the check of a mate do without it.
+    - On the bench's positions the error it learns from shrinks from about 48
+      points to 40. A limit of 64 or 128 left as much of it, and other
+      weights made no difference.
+    - The bench counts 1,217,496 nodes with it, from 1,265,907, at about 2%
+      fewer nodes a second and in about 2% less time.
+  - **The tuned numbers** (`Tunables` in `tune.rs`, since milestone
+    11): seventeen margins, reductions and steps of the heuristics here,
+    each with its value, range and step in one list.
+    - In a normal build they are constants: `Tunables` is empty, its
+      methods return the numbers, and nothing is stored or read.
+    - With the Cargo feature `tune` (off by default) each is a value of the
+      `Tunables` a search is given (`Search::with_tunables`), so searches
+      with different ones can run side by side in one program, as the tuner
+      needs. Each is then a UCI option too (see UCI.md, "Options of a
+      tuning build"). Until one is changed the build counts the same nodes.
+    - Build it in a folder of its own, or it takes the place of the normal
+      program: `cargo build --release --features tune --target-dir target/tune`.
+      Never use it for a release or a match of strength.
+    - Where a whole number would be too coarse a step, the number counts
+      hundredths, so that the search still uses whole numbers only.
+    - Not in the list: the depths from which or up to which a heuristic
+      works, which are too coarse to tune this way, and the numbers of
+      correction history, where the calibration found no difference.
+    - `Variety` and weakened play always use the numbers of a normal build.
+    - **Tuned on 2026-12-25** by `vyvrael-data tune` (30,000 pairs of games
+      at 50,000 nodes a move). The run and the seventeen numbers before and
+      after it are in [`testing/tune-1.md`](testing/tune-1.md). The formulas
+      in this section give today's numbers; the bench counts beside them are
+      those of the day each heuristic was added.
+    - Weakened play searches with them too, so they changed how it plays at
+      some values of `UCI_Elo`; the calibration is run again before the next
+      release.
+    - The bench counts 1,235,925 nodes with them, from 1,137,120, at about
+      5% more nodes a second and in about 3% more time.
   - **Reverse futility pruning** (`reverse_futility_cutoff` in
     `negamax.rs`, since milestone 7). Up to 6 plies from the horizon, a
-    position whose static evaluation is at least 100 points above beta
+    position whose static evaluation is at least 101 points above beta
     for every ply of depth left is cut off without being searched, with
     the evaluation less that margin as its score: the side to move is so
     well off that the few moves left are not expected to bring it below
@@ -841,10 +1005,10 @@ check extensions. Each was added on its own and accepted by an SPRT.
   - **Aspiration windows** (`search_aspirated` in `negamax.rs`, since
     the small search items). From depth 4 (`ASPIRATION_MIN_DEPTH`) an
     iteration expects a score close to the one before, so the root is
-    first searched with a window of 25 on each side of it
+    first searched with a window of 23 on each side of it
     (`ASPIRATION_WINDOW`); a narrower window cuts off more. If the score
     falls outside, the side it missed on is widened from the score
-    returned, by a step that doubles each time (50, 100, ...), and the
+    returned, by a step that doubles each time (46, 92, ...), and the
     root is searched again, until the score lands inside the window.
     - A step past 1,000 (`ASPIRATION_MAX_STEP`), or a mate score, opens
       that side completely. After a mate score the next iteration is
@@ -869,13 +1033,14 @@ check extensions. Each was added on its own and accepted by an SPRT.
   - **The check of a mate** (`check_mate` in `negamax.rs`, since the
     KI-16 fix). A mate within the depth is the shortest only if the
     search was full width, and the reductions and prunings are not:
-    internal iterative reduction, late move reductions, the null move and
-    reverse futility pruning can all search a shorter mate's line too
-    shallow to see it (from `8/3k4/8/3K4/8/8/8/7Q w - - 0 1` deepening
+    internal iterative reduction, late move reductions, the null move,
+    reverse futility pruning, late move pruning, futility pruning and
+    pruning by exchange can all search a shorter mate's line too shallow
+    to see it, or not at all (from `8/3k4/8/3K4/8/8/8/7Q w - - 0 1` deepening
     with a table found a mate in 4 at depth 7 and stopped, where there is
     a mate in 3; that was known issue KI-16). So before deepening stops
     the root is searched once more to the same depth, with the whole
-    window and all four switched off, and the table ordering moves but
+    window and all seven switched off, and the table ordering moves but
     settling none, since its entries come from the searches that pruned
     (a null move's cutoff is stored as a bound at the full depth). That
     search sees every line to the depth, and its value is exact there.
@@ -912,9 +1077,18 @@ check extensions. Each was added on its own and accepted by an SPRT.
     or a bound that already lies outside the window. The quiescence search does not ask, and the
     root asks only for its move, never for a result. After searching,
     the node stores what it found; the root stores its best move.
-  - It is a flat array of 16-byte slots indexed by the low bits of the
-    hash, each holding the whole hash. A newer result takes the slot
-    unless the slot holds the same position searched deeper.
+  - It is an array of buckets of four 16-byte slots (64 bytes, a cache
+    line), and the low bits of the hash choose the bucket. A slot holds the
+    whole hash and one 64-bit number with the move, score, depth, bound and
+    age, the form that several threads can share without `unsafe`
+    (milestone 13).
+  - A new result takes the slot its position already has, or an empty one,
+    or the one worth least: its depth less 8 for every search begun since
+    it was stored (`AGE_PENALTY`; a customary kind of rule, not among the
+    tuned numbers). The same position searched deeper is not
+    displaced; it only counts as this search's from then on. Before
+    milestone 11 there was one slot for a hash and no age, so a shallow
+    result took the place of a deep one of another position.
   - Mate scores count plies from the root, so they are stored as
     distances from the position and turned back for whoever asks.
   - A stored result ignores how the position was reached. So it is not
@@ -1019,7 +1193,7 @@ check extensions. Each was added on its own and accepted by an SPRT.
     back with the small search items). If the standing-pat score, the
     most the capture can win at once (the piece taken, and what a
     promotion adds, in the values of the static exchange evaluation,
-    `ordering::gain`) and a margin of 200 (`DELTA_MARGIN`) together do
+    `ordering::gain`) and a margin of 207 (`DELTA_MARGIN`) together do
     not exceed alpha, the capture is not searched, and the position is
     reported as worth no more than that sum, or than the largest score
     that is not a mate (`MATE_BOUND - 1`) if the sum passes it, which
@@ -1298,13 +1472,22 @@ and option is listed in [UCI.md](UCI.md).
   timing, of small random weights from stream `stream::BENCH_NET` of the
   default seed: the same on every run and machine, so the node count
   with it compares the integer arithmetic of two builds. `tests/bench.rs`
-  pins the quick bench's count with it at 16 hidden units (158,568).
+  pins the quick bench's count with it at 16 hidden units (50,703).
   - **The counts** since the first net was accepted (2026-12-05): the
-    bench counts 4,345,701 nodes with the embedded network and the
-    quick bench 16,317. With the hand-crafted evaluation they count
-    5,248,883 and 22,887, as they did before the net; `tests/bench.rs`
-    pins those too, so the search with `UseNNUE` off is still held to
-    its old node counts. The counts given under "Search" above are of
+    bench counted 4,345,701 nodes with the embedded network and the
+    quick bench 16,317; with the hand-crafted evaluation 5,248,883 and
+    22,887, as before the net. The table's buckets (milestone 11) made
+    the two larger ones 4,249,489 and 5,374,905, and late move pruning
+    all four 2,000,080, 7,930, 2,400,248 and 7,544. With futility pruning
+    they were 1,755,572, 7,576, 2,133,663 and 7,274, and with pruning by
+    exchange 1,451,111, 6,528, 1,874,664 and 6,222. With the "improving"
+    flag they were 1,141,634, 5,816, 1,296,110 and 5,711. Singular
+    extensions made the two larger ones 1,265,907 and 1,428,722, and left
+    the quick ones, too shallow for them. With correction history they were
+    1,217,496, 5,801, 1,504,086 and 5,719, with continuation history
+    1,137,120, 5,844, 1,503,535 and 5,717, and with the tuned numbers they
+    are 1,235,925, 6,361, 1,693,280 and 7,421; `tests/bench.rs` pins all
+    four. The counts given under "Search" above are of
     the hand-crafted search, as each was recorded.
   - **Speed** with the trained net, measured 2026-12-05 on the Windows
     workstation with the avx2 build of commit 6a0a6ae: about 3,332,438
@@ -1318,8 +1501,9 @@ binary on the engine crate. It reads game collections and builds what
 the engine and its tools use from them; nothing it writes is committed.
 Reading and building use no randomness: every selection is
 deterministic. The self-play games of milestone 9 (`datagen.rs`) draw
-their openings from streams of a fixed seed, and the trainer's records
-(`records.rs`) their order from another. Either way the same input and
+their openings from streams of a fixed seed, as the tuner of milestone 11
+does (`tune.rs`), and the trainer's records (`records.rs`) their order from
+another. Either way the same input and
 arguments give the same output.
 
 - **Command line** (`cli.rs`): `cli::run(args, input, out, err)` returns
@@ -1479,6 +1663,30 @@ arguments give the same output.
   A file that is there is not overwritten without `--resume`. The
   threads and the file's name are not in the manifest, since neither
   changes a byte of the file.
+- **The tuner** (`tune.rs`, `vyvrael-data tune`, milestone 11): SPSA over
+  the engine's `Tunables`, only in a build with the feature `tune`, which
+  turns the engine's on. It stays off by default because Cargo joins the
+  features of one build: a tool that always asked for it would put it into
+  the engine built beside it.
+  - For pair `n` of games every number is moved up or down at random by its
+    step times `(pairs / n)^(1/8)`; one side plays with the numbers so, the
+    other with the opposite moves; both games start from one opening, with
+    colours changed. Then each number goes towards the side that scored
+    more: at the end of a run by 0.002 steps a point (`RATE`), earlier by
+    more, with the exponent 5/8. Both exponents are close to the customary
+    0.602 and 0.101 and need square roots only, which every machine rounds
+    the same (`powf` need not be).
+  - A pair is played with the numbers as they were 64 pairs before (`LAG`).
+    So the threads seldom wait for one another, and still nothing depends on
+    their number or on which pair is finished first.
+  - Openings are datagen's random plies, drawn again until the first search
+    scores one within 200 of zero; games end as datagen's do; each side has
+    its own table; the evaluation is the one the engine comes with.
+  - The file of a run is the list of results alone. `--resume` goes through
+    it again to find the numbers (`replay`), so nothing half saved can be
+    wrong; a line cut short is played again. The manifest must agree in every
+    setting, in every parameter's default, range and step, and in the node
+    count of the bench, which tells another search or evaluation.
 - **Training records** (`records.rs`, `vyvrael-data records`): `convert`
   reads the data file's lines and `record` packs each into the 32 bytes
   the trainer reads (the layout of `bulletformat`'s `ChessBoard`; the
@@ -1613,6 +1821,7 @@ plays; such uses are non-deterministic by default (`Seed` 0), with a fixed
 | The bench's stand-in network (`bench::random_net`, used by `vyvrael bench --random-net` and `tests/bench.rs`) | implemented | No | `Rng::stream(DEFAULT_SEED, stream::BENCH_NET)`, stream 3 | It exists to time a network of any width and to compare builds by node count (it was made before a trained net existed), so it must be the same on every run and machine. It is never the engine's evaluation: only the `bench` command, asked for it by name, searches with it. |
 | Datagen openings (`vyvrael_data::datagen::opening`: eight random legal plies before each self-play game) | implemented | No | `Rng::stream(seed, 2^48 + game)`, one stream for each game; the seed is `DEFAULT_SEED` unless a run names another | The random moves only make the games differ; the engine then plays at full strength with `Variety` 0 and the hand-crafted evaluation, which `vyvrael-data datagen` names (not the default evaluator), so a new network does not change the data. One stream a game makes a game the same whichever thread plays it and in whatever order, so a data file can be made again exactly. |
 | Initial weights of a trained network (`vyvrael_train::config::TrainConfig::seed`, handed to the trainer's own generator) | implemented | No | `DEFAULT_SEED` unless `vyvrael-train train --seed` names another; printed with the run's values | The trainer fills the weights from its own seeded generator (`rand_xoshiro`, its dependency, not our `rng`), so the same seed gives the same initial network: a test pins that the same seed gives the same quantised file and another seed another. It decides which net comes out of training, not how the engine plays a given net; a net is accepted by SPRT only. A whole GPU run does not repeat bit for bit (two runs of one command differed, 2026-12-04; `docs/NNUE.md`, "Training"), so a net is identified by its checksums, not by its seed. |
+| The tuner's signs and openings (`vyvrael_data::tune`: which way each number is moved for a pair of games, and the pair's random opening plies) | implemented | No | `Rng::stream(seed, 2^49 + pair)`, one stream for each pair; the seed is `DEFAULT_SEED` unless `--seed` names another | They decide what a tuning run tries, not how the engine plays: the numbers it finds are constants, accepted by SPRT. A fixed seed makes a run repeatable. |
 | Training shuffle (`vyvrael_data::records::shuffle`: the order of the records in the trainer's file) | implemented | No | `Rng::stream(seed, 2^47)`; the seed is `DEFAULT_SEED` unless `--seed` names another | The trainer reads its file from front to back, so the order decides which positions share a batch. It changes no position, score or result, and a fixed stream makes the file, and so a training run's input, the same every time. A stream of its own keeps the order apart from the games' openings even with the same seed. |
 | Placements for the tablebase numbering test (`syzygy::index` tests) | implemented | No | `rng::test_stream(60)` | They only choose which positions of each table the test numbers. Tests must give the same result on every run. |
 | Damage to tables (`syzygy::reader_tests`) | implemented | No | `rng::test_stream(61)` | Test input only: which bytes of a sound table are changed or cut off. A fixed stream makes a failure reproducible. |
@@ -1632,7 +1841,9 @@ Self-play games take stream `2^48 + n` of the seed for game `n`
 (`vyvrael_data::datagen::GAME_STREAMS`), above the engine's indices here
 and its test fixtures' (from `2^32`), so a game shares its numbers with
 nothing. The order of the training records takes stream `2^47`
-(`vyvrael_data::records::SHUFFLE_STREAM`), between the two.
+(`vyvrael_data::records::SHUFFLE_STREAM`), between the two. The tuner's
+pairs of games take streams `2^49 + n` (`vyvrael_data::tune::PAIR_STREAMS`),
+above the games'.
 
 Planned uses: none at present (each gets a real row when it lands).
 

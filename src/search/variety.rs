@@ -338,7 +338,9 @@ mod tests {
                         varied.loss >= 0 && varied.loss <= variety as Score,
                         "{text}"
                     );
-                    assert_eq!(varied.loss, best.score - varied.score, "{text}");
+                    // The check can find a move better than the search did,
+                    // which skips late moves: that is a loss of 0.
+                    assert_eq!(varied.loss, (best.score - varied.score).max(0), "{text}");
                     assert!(varied.choices >= 1);
                     if Some(varied.best_move) != best.best_move {
                         assert_eq!(varied.score, checked_score(&pos, varied.best_move, 3));

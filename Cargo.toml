@@ -29,6 +29,10 @@ readme = "README.md"
 # RUSTFLAGS="-C target-cpu=x86-64-v3". Fast on Intel from Haswell and AMD
 # from Zen 3, slow on older AMD processors. See docs/ARCHITECTURE.md.
 pext = []
+# The search's margins, reductions and steps as values read while running,
+# each with a UCI option, for the tuner. Never for a release or a match of
+# strength: the numbers are constants without it. See docs/ARCHITECTURE.md.
+tune = []
 
 [profile.release]
 lto = true

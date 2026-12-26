@@ -761,11 +761,11 @@ network total for the side to move: +26
         let lines: Vec<&str> = added.lines().collect();
         assert_eq!(lines.len(), 6, "{added}");
         assert_eq!(lines[0], "stats depth 1 nodes 21");
-        assert_eq!(lines[1], "stats depth 2 nodes 116 ebf 5.52");
-        assert_eq!(lines[2], "stats depth 3 nodes 570 ebf 4.91");
+        assert_eq!(lines[1], "stats depth 2 nodes 47 ebf 2.23");
+        assert_eq!(lines[2], "stats depth 3 nodes 185 ebf 3.93");
         assert!(lines[3].starts_with("stats cutoffs "), "{added}");
         assert!(lines[4].starts_with("stats qnodes "), "{added}");
-        assert!(lines[4].contains(" of 707 ("), "{added}");
+        assert!(lines[4].contains(" of 253 ("), "{added}");
         assert!(lines[5].starts_with("stats table probes "), "{added}");
         // The same on every run, and wherever the flag stands.
         assert_eq!(run_args(&["search", "--stats", "3"]).1, out);
