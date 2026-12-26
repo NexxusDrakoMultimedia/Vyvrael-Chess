@@ -459,7 +459,10 @@ this means for a GUI:
   "Calibration of `UCI_Elo` against Ladder Baseline 4 (2026-12-08)". It
   holds with `UseNNUE` on; with it off the weakened search evaluates
   with the hand-crafted evaluation, which plays as in 0.3.0, so each
-  number plays well below itself (not measured for 0.4.0).
+  number plays well below itself (not measured for 0.4.0). It was made
+  for the search of 0.5.0 and earlier: since the search's numbers were
+  tuned (2026-12-26, unreleased) some settings play differently, and it is
+  to be run again before the next release.
 
 **What scale `UCI_Elo` is on.** Its numbers are ratings on the scale of the
 reference ladder, Ladder Baseline 4, since 2026-12-10 (Ladder Baseline 3

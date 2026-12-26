@@ -2421,8 +2421,10 @@ moves the constants towards the winner.
 - The tuned set is one commit with one SPRT, plus the scaling test.
 
 **What it does to `UCI_Elo`.** The weakened play uses the same search at a
-fixed depth, so every item that is kept moves its strength. The
-calibration is run again before the next release, not after every item.
+fixed depth, so an item that applies there moves its strength. As built,
+the new heuristics are off in weakened play, and only the tuned numbers
+change it. The calibration is run again before the next release, not after
+every item.
 
 ### Chunk checklist
 
