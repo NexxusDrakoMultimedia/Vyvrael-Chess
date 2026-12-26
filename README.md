@@ -74,7 +74,16 @@ known results. It is off by default, and the tables are a separate
 download. An SPRT at 10+0.1 found no loss of strength with them
 (2110 wins, 2046 losses and 3159 draws against the same build without
 them); I claim no gain from it. Without tables, full-strength play in
-0.5.0 is the same as in 0.4.0. See
+0.5.0 is the same as in 0.4.0.
+
+Milestone 11 (a second pass over the search) is done and will be in the
+next release. The search now skips more moves that cannot matter, looks
+deeper where only one move is good, learns from its own results as it
+goes, and uses numbers tuned by self-play. At 10+0.1 it won 142 games
+against 0.5.0, lost 30 and drew 101: again a comparison of two builds, not
+a rating
+([docs/testing/sprt-history.md](docs/testing/sprt-history.md), run
+`6ae26632729b`). See
 [docs/NNUE.md](docs/NNUE.md) for the network,
 [docs/ROADMAP.md](docs/ROADMAP.md) for the milestone plan
 and [CHANGELOG.md](CHANGELOG.md) for what has landed.

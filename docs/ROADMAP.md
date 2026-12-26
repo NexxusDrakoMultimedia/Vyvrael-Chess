@@ -27,7 +27,7 @@ them.
 | 8 | Open data tooling | `milestone/8-data` | done, merged into `main` on 2026-12-01 (see "Milestone 8: open data tooling"; KI-2 fixed). The October 2026 game file was downloaded and the Lichess bot's book built from it on 2026-12-01 (see DATA.md, "Artefacts in use", and "Opening book for the Lichess bot (step 11)"); the puzzle suite still waits for the maintainer |
 | 9 | Neural evaluation (NNUE) | `milestone/9-nnue` | done, merged into `main` on 2026-12-05 (see "Milestone 9: neural evaluation (NNUE)"): the first net, `vyvrael-40`, accepted by SPRT against 0.3.0 on 2026-12-05 (H1, 69 - 1 - 4 in 74 games) and embedded, `UseNNUE` on by default; 0.4.0, released on 2026-12-05, is the first release with it |
 | 10 | Endgame tablebases (optional, needs approval) | `milestone/10-tablebases` | done, merged into `main` on 2026-12-23: 3 to 5 pieces, off by default; SPRT [-5, 0] with the tables on against off: H1, +3.0 +/- 6.0 Elo in 7,315 games, no gain claimed; the speed on the Linux machine is still to be measured; see "Milestone 10: endgame tablebases (Syzygy)" |
-| 11 | Search, second pass | `milestone/11-search-second-pass` | in progress since 2026-12-23 (see "Milestone 11: search, second pass"); the transposition table and items 1 to 4 (late move pruning, futility pruning, pruning by SEE, the "improving" flag) are done, item 5 (history in the reductions) was measured and dropped, and items 6 to 8 (singular extensions, correction history, continuation history) and the tuning of the search's numbers are done |
+| 11 | Search, second pass | `milestone/11-search-second-pass` | done, merged into `main` on 2026-12-26 (see "Milestone 11: search, second pass"): the transposition table, items 1 to 4 and 6 to 8 and the tuned numbers accepted by SPRT, item 5 (history in the reductions) measured and dropped; H1 against 0.5.0 at 10+0.1 |
 | 12 | Time management | `milestone/12-time-management` | not started |
 | 13 | Parallel search | `milestone/13-parallel-search` | not started |
 | 14 | NNUE, second generation | `milestone/14-nnue-2` | not started |
@@ -110,7 +110,7 @@ What follows 0.2.0 was confirmed by the maintainer on 2026-11-29:
     time management, parallel search, NNUE second generation, style,
     the road to 1.0.0. Proposed by the agent and accepted by the
     maintainer on 2026-12-04, who left the order to the agent; see
-    "Milestones 11 to 16".
+    "Milestones 11 to 16". Milestone 11 was done and merged on 2026-12-26.
 
 An in-engine book reader is not scheduled: only if the maintainer asks.
 KI-14 is part of milestone 16; KI-11, KI-13 and KI-15 on a small tooling branch if the maintainer

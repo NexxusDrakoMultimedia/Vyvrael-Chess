@@ -827,7 +827,7 @@ check extensions. Each was added on its own and accepted by an SPRT.
       weights made no difference.
     - The bench counts 1,217,496 nodes with it, from 1,265,907, at about 2%
       fewer nodes a second and in about 2% less time.
-  - **The numbers to be tuned** (`Tunables` in `tune.rs`, since milestone
+  - **The tuned numbers** (`Tunables` in `tune.rs`, since milestone
     11): seventeen margins, reductions and steps of the heuristics here,
     each with its value, range and step in one list.
     - In a normal build they are constants: `Tunables` is empty, its
@@ -1084,8 +1084,8 @@ check extensions. Each was added on its own and accepted by an SPRT.
     (milestone 13).
   - A new result takes the slot its position already has, or an empty one,
     or the one worth least: its depth less 8 for every search begun since
-    it was stored (`AGE_PENALTY`; a customary kind of rule, to be tuned at
-    the end of milestone 11). The same position searched deeper is not
+    it was stored (`AGE_PENALTY`; a customary kind of rule, not among the
+    tuned numbers). The same position searched deeper is not
     displaced; it only counts as this search's from then on. Before
     milestone 11 there was one slot for a hash and no age, so a shallow
     result took the place of a deep one of another position.
