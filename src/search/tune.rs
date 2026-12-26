@@ -134,58 +134,58 @@ macro_rules! tunables {
 tunables! {
     /// Late move reductions: the plies every late quiet move is reduced by
     /// before its depth and place count, in hundredths.
-    LMR_BASE, lmr_base, "LmrBase": 75 in 0..=200, step 10;
+    LMR_BASE, lmr_base, "LmrBase": 79 in 0..=200, step 10;
     /// Late move reductions: what the product of the logarithms is divided
     /// by, in hundredths. A larger number reduces less.
-    LMR_DIVISOR, lmr_divisor, "LmrDivisor": 225 in 120..=450, step 15;
+    LMR_DIVISOR, lmr_divisor, "LmrDivisor": 219 in 120..=450, step 15;
     /// Late move pruning: the moves always searched, in hundredths.
-    LMP_BASE, lmp_base, "LmpBase": 300 in 100..=800, step 50;
+    LMP_BASE, lmp_base, "LmpBase": 491 in 100..=800, step 50;
     /// Late move pruning: the moves searched more for the square of the
     /// depth, in hundredths.
-    LMP_FACTOR, lmp_factor, "LmpFactor": 100 in 30..=250, step 12;
+    LMP_FACTOR, lmp_factor, "LmpFactor": 150 in 30..=250, step 12;
     /// Futility pruning of moves: the part of the margin that is the same
     /// at every depth, in centipawns.
-    FP_BASE, fp_base, "FpBase": 100 in 0..=300, step 15;
+    FP_BASE, fp_base, "FpBase": 98 in 0..=300, step 15;
     /// Futility pruning of moves: the margin for every ply of depth, in
     /// centipawns.
-    FP_MARGIN, fp_margin, "FpMargin": 100 in 30..=250, step 12;
+    FP_MARGIN, fp_margin, "FpMargin": 67 in 30..=250, step 12;
     /// Pruning by exchange: what a quiet move may lose for every ply of
     /// depth, in the values of the exchange evaluation.
-    SEE_QUIET, see_quiet, "SeeQuiet": 50 in 10..=150, step 8;
+    SEE_QUIET, see_quiet, "SeeQuiet": 40 in 10..=150, step 8;
     /// Pruning by exchange: what a capture or promotion may lose for every
     /// ply of depth.
-    SEE_NOISY, see_noisy, "SeeNoisy": 100 in 20..=250, step 12;
+    SEE_NOISY, see_noisy, "SeeNoisy": 105 in 20..=250, step 12;
     /// Reverse futility pruning: how far above beta the evaluation must be
     /// for every ply of depth, in centipawns. About a pawn for each move the
     /// opponent has to change things with.
-    RFP_MARGIN, rfp_margin, "RfpMargin": 100 in 30..=220, step 10;
+    RFP_MARGIN, rfp_margin, "RfpMargin": 101 in 30..=220, step 10;
     /// Reverse futility pruning: how much smaller the margin is when the
     /// side to move stands better than at its move before, in centipawns. A
     /// position on the way up is less likely to fall back below beta.
-    RFP_IMPROVING, rfp_improving, "RfpImproving": 50 in 0..=150, step 10;
+    RFP_IMPROVING, rfp_improving, "RfpImproving": 56 in 0..=150, step 10;
     /// Null-move pruning: how much shallower the search after passing is at
     /// every depth, in hundredths of a ply.
-    NULL_BASE, null_base, "NullBase": 200 in 100..=450, step 25;
+    NULL_BASE, null_base, "NullBase": 212 in 100..=450, step 25;
     /// Null-move pruning: how much shallower it is for every ply of depth,
     /// in hundredths of a ply.
-    NULL_SLOPE, null_slope, "NullSlope": 25 in 5..=60, step 4;
+    NULL_SLOPE, null_slope, "NullSlope": 29 in 5..=60, step 4;
     /// Singular extensions: how far below the table's score every other move
     /// must stay for every ply of depth, in hundredths of a centipawn.
-    SINGULAR_MARGIN, singular_margin, "SingularMargin": 200 in 25..=600, step 30;
+    SINGULAR_MARGIN, singular_margin, "SingularMargin": 215 in 25..=600, step 30;
     /// Aspiration windows: how far the first window of an iteration reaches
     /// on each side of the score before, in centipawns.
-    ASPIRATION_WINDOW, aspiration_window, "AspirationWindow": 25 in 5..=100, step 4;
+    ASPIRATION_WINDOW, aspiration_window, "AspirationWindow": 23 in 5..=100, step 4;
     /// Delta pruning in the quiescence search: how much more than the
     /// material it takes a capture is allowed to be worth, by what it does
     /// to the placing of the pieces, before it is given up as unable to
     /// reach alpha, in centipawns. Two pawns is the customary figure.
-    DELTA_MARGIN, delta_margin, "DeltaMargin": 200 in 50..=500, step 25;
+    DELTA_MARGIN, delta_margin, "DeltaMargin": 207 in 50..=500, step 25;
     /// The history heuristic: what a cutoff adds for the square of the
     /// depth.
-    BONUS_FACTOR, bonus_factor, "BonusFactor": 16 in 4..=64, step 3;
+    BONUS_FACTOR, bonus_factor, "BonusFactor": 19 in 4..=64, step 3;
     /// The history heuristic: the largest step a single cutoff makes. Far
     /// less than the largest value a move can have.
-    BONUS_MAX, bonus_max, "BonusMax": 1_200 in 300..=4_000, step 150;
+    BONUS_MAX, bonus_max, "BonusMax": 1_176 in 300..=4_000, step 150;
 }
 
 impl Default for Tunables {

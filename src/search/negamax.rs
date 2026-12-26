@@ -2407,10 +2407,11 @@ mod tests {
     #[test]
     fn every_tunable_number_changes_the_search() {
         let nodes = |tunables: Tunables| {
-            // A middlegame, and one deep enough for singular extensions.
+            // A middlegame, and an endgame deep enough for singular extensions
+            // and for the largest history step to matter.
             [
                 (KIWIPETE, 7),
-                ("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1", 11),
+                ("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1", 12),
             ]
             .map(|(text, depth)| {
                 let mut table = TranspositionTable::new(8).unwrap();
@@ -3407,7 +3408,7 @@ mod tests {
     }
 
     /// Delta pruning: a capture is not tried when even winning what it
-    /// takes for nothing, and two pawns more, would leave the score at or
+    /// takes for nothing, and the margin more, would leave the score at or
     /// below alpha. The rook can take a free pawn; whether it is tried
     /// depends on how much the window asks for.
     #[test]
@@ -3436,10 +3437,11 @@ mod tests {
         let mut searcher = Search::new(&HandCrafted);
         searcher.quiesce(&promotes, 1, stands + 800, stands + 900);
         assert!(searcher.nodes() > 1);
+        let hopeful = stands + 900 + DELTA_MARGIN;
         let mut searcher = Search::new(&HandCrafted);
-        let value = searcher.quiesce(&promotes, 1, stands + 1_100, stands + 1_200);
+        let value = searcher.quiesce(&promotes, 1, hopeful, hopeful + 100);
         assert_eq!(searcher.nodes(), 1);
-        assert_eq!(value, stands + 900 + DELTA_MARGIN);
+        assert_eq!(value, hopeful);
     }
 
     /// Delta pruning stops where a check is involved. A capture that gives
@@ -3884,8 +3886,8 @@ mod tests {
     fn the_null_move_reduction_grows_with_depth() {
         assert_eq!(null_reduction(3), 2);
         assert_eq!(null_reduction(4), 3);
-        assert_eq!(null_reduction(7), 3);
-        assert_eq!(null_reduction(8), 4);
+        assert_eq!(null_reduction(6), 3);
+        assert_eq!(null_reduction(7), 4);
         assert_eq!(null_reduction(16), 6);
     }
 
@@ -4417,7 +4419,7 @@ mod tests {
     #[test]
     fn more_moves_are_searched_the_deeper_before_late_ones_are_skipped() {
         let limits: Vec<u32> = (1..=LMP_MAX_DEPTH).map(late_move_limit).collect();
-        assert_eq!(limits, [4, 7, 12, 19, 28, 39]);
+        assert_eq!(limits, [6, 10, 18, 28, 42, 58]);
     }
 
     /// Each condition of late move pruning that holds for a whole position.
@@ -4617,7 +4619,7 @@ mod tests {
     #[test]
     fn a_quiet_move_is_hoped_to_gain_more_the_deeper_the_search() {
         let margins: Vec<Score> = (1..=FP_MAX_DEPTH).map(futility_margin).collect();
-        assert_eq!(margins, [200, 300, 400, 500, 600, 700]);
+        assert_eq!(margins, [165, 232, 299, 366, 433, 500]);
     }
 
     /// Each condition of futility pruning that holds for a whole position.
@@ -4726,8 +4728,8 @@ mod tests {
                 .map(|depth| exchange_margin(depth, quiet))
                 .collect()
         };
-        assert_eq!(margins(true), [50, 100, 150, 200, 250, 300]);
-        assert_eq!(margins(false), [100, 200, 300, 400, 500, 600]);
+        assert_eq!(margins(true), [40, 80, 120, 160, 200, 240]);
+        assert_eq!(margins(false), [105, 210, 315, 420, 525, 630]);
     }
 
     /// Each condition of pruning by exchange that holds for a whole
@@ -4842,8 +4844,8 @@ mod tests {
         assert_eq!(without.eval_to_compare(&quiet, 1), None);
     }
 
-    /// Reverse futility pruning asks for half a pawn less of a side that is
-    /// improving, and for the whole margin otherwise.
+    /// Reverse futility pruning asks for about half a pawn less of a side
+    /// that is improving, and for the whole margin otherwise.
     #[test]
     fn an_improving_side_needs_less_of_a_margin() {
         let ahead = fen("r3k3/8/8/8/8/8/8/R2QK3 w - - 0 1");
@@ -5511,11 +5513,13 @@ mod tests {
             .filter(|mv| ["e1e2", "d1a1"].contains(&mv.to_string().as_str()))
             .collect();
         assert_eq!(named.len(), 2);
-        // What each is worth by itself.
+        // What each is worth by itself, with a table of its own as in the
+        // search below: results the table keeps can move a score a little.
         let worth = |mv: Move| {
             let mut next = pos.clone();
             let _undo = next.make_move(mv);
-            let mut child = Search::new(&HandCrafted);
+            let mut table = TranspositionTable::new(1).unwrap();
+            let mut child = Search::new(&HandCrafted).with_table(&mut table);
             child.keys.push(pos.hash());
             -child.negamax(&next, 2, 1, -INFINITY, INFINITY)
         };

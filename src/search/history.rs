@@ -344,11 +344,11 @@ mod tests {
     #[test]
     fn the_bonus_grows_with_depth_up_to_its_limit() {
         assert_eq!(bonus(0), 0);
-        assert_eq!(bonus(1), 16);
-        assert_eq!(bonus(2), 64);
-        assert_eq!(bonus(5), 400);
-        assert_eq!(bonus(8), 1_024);
-        assert_eq!(bonus(9), BONUS_MAX);
+        assert_eq!(bonus(1), 19);
+        assert_eq!(bonus(2), 76);
+        assert_eq!(bonus(5), 475);
+        assert_eq!(bonus(7), 931);
+        assert_eq!(bonus(8), BONUS_MAX);
         assert_eq!(bonus(64), BONUS_MAX);
         assert_eq!(bonus(u32::MAX), BONUS_MAX);
     }

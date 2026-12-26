@@ -51,6 +51,10 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 - **Continuation history:** quiet moves are also ordered by how well they did
   after the two moves before them. In an SPRT at 100,000 nodes a move it
   gained 26.1 +/- 12.4 Elo. `UCI_Elo` plays as before.
+- **Tuned search:** seventeen margins and steps of the search were tuned by
+  60,000 games of self-play. In an SPRT at 100,000 nodes a move the new
+  numbers gained 25.7 +/- 12.3 Elo, and a second one at 1,000,000 nodes showed
+  no loss. They change how `UCI_Elo` plays at some of its values.
 - **Training data** from `vyvrael-data datagen` differs from that of 0.5.0,
   since the search has changed. 0.5.0 still makes the recorded data.
 

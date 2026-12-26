@@ -605,8 +605,8 @@ check extensions. Each was added on its own and accepted by an SPRT.
     deferred with its SPRT undecided, and brought back with the small
     search items) orders the quiet moves that are not killers. For each
     side, origin square and destination square the search keeps a number.
-    A quiet move that cuts off gains 16 times the square of the remaining
-    depth, at most 1,200; the quiet moves searched before it in that node
+    A quiet move that cuts off gains 19 times the square of the remaining
+    depth, at most 1,176; the quiet moves searched before it in that node
     lose as much. Each step is reduced by the share of the limit (16,384)
     the value has already reached, so no value passes the limit and old
     results fade as new ones arrive.
@@ -646,8 +646,8 @@ check extensions. Each was added on its own and accepted by an SPRT.
     milestone 7). Before a position's moves are searched, the search
     asks what would happen if the side to move passed
     (`Position::make_null_move`): the opponent gets the move and the
-    position is searched 2 plies shallower than a move would be, and
-    one more for every 4 plies of depth, with a window of one point at
+    position is searched `2.12 + 0.29 * depth` plies shallower than a
+    move would be, rounded down, with a window of one point at
     beta. If even that comes back at or above beta, the position is cut
     off there: a real move will nearly always do at least as well as
     passing. It is the first part of the search that is **not exact**:
@@ -704,7 +704,7 @@ check extensions. Each was added on its own and accepted by an SPRT.
     the rest of its subtree is saved. If it does, it is asked again at
     full depth, and then searched with the whole window as above, so a
     good late move costs time but is not missed.
-    - The reduction is `0.75 + ln(depth) * ln(moves before it) / 2.25`
+    - The reduction is `0.79 + ln(depth) * ln(moves before it) / 2.19`
       plies, rounded down, and at least one ply is always left: one ply
       for the first late moves at low depth, three for the eleventh move
       at depth 10 (ten moves before it). The logarithms come from a table of whole numbers
@@ -720,8 +720,9 @@ check extensions. Each was added on its own and accepted by an SPRT.
     depth-10 search of the start position 210,921, from 1,450,092.
   - **Late move pruning** (`may_prune_late` and `late_move_limit` in
     `negamax.rs`, since milestone 11). Up to 6 plies from the horizon, the
-    quiet moves of a position are not searched at all once `3 + depth^2`
-    of its moves have been: 4 at depth 1, 12 at depth 3, 39 at depth 6.
+    quiet moves of a position are not searched at all once
+    `4.91 + 1.5 * depth^2` of its moves have been, rounded down: 6 at
+    depth 1, 18 at depth 3, 58 at depth 6.
     - Never skipped: captures, promotions and moves that give check, any
       move when the side to move is in check, the root's moves, and the
       moves of a position that verifies a null move or whose score the
@@ -746,7 +747,7 @@ check extensions. Each was added on its own and accepted by an SPRT.
   - **Futility pruning** (`may_prune_futile` and `futility_margin` in
     `negamax.rs`, since milestone 11). Up to 6 plies from the horizon, a
     quiet move is not searched when the static evaluation and a margin,
-    100 points and 100 more for every ply of depth left, do not come above
+    98 points and 67 more for every ply of depth left, do not come above
     alpha: the position is so far behind that a quiet move is not expected
     to make up for it.
     - The conditions are those of late move pruning, and like it weakened
@@ -760,8 +761,8 @@ check extensions. Each was added on its own and accepted by an SPRT.
     `exchange_margin` in `negamax.rs`, `loses_more_than` in `ordering.rs`,
     since milestone 11). Up to 6 plies from the horizon, a move that loses
     more material on its destination square than a margin is not searched:
-    a capture or promotion may lose 100 points for every ply of depth
-    left, a quiet move 50.
+    a capture or promotion may lose 105 points for every ply of depth
+    left, a quiet move 40.
     - The conditions are those of late move pruning: not in check, no move
       that gives check, nothing while the score is decided, and not in
       weakened play.
@@ -775,7 +776,7 @@ check extensions. Each was added on its own and accepted by an SPRT.
     `negamax.rs`, since milestone 11). Whether the side to move stands
     better, by the static evaluation, than when it was last to move two
     plies before, or four plies before if it was in check then. A side that
-    is improving needs 50 points less of a margin for reverse futility
+    is improving needs 56 points less of a margin for reverse futility
     pruning; for one that is not, late move pruning lets half as many moves
     through and late moves are reduced a ply more, with a ply always left.
     - In check, near the root and after two checks there is nothing to
@@ -789,8 +790,8 @@ check extensions. Each was added on its own and accepted by an SPRT.
     `negamax.rs`, since milestone 11). From depth 8 on, the table's move is
     searched a ply deeper if every other move is clearly worse. To find
     out, the position is searched without that move, about half as deep,
-    with a window of one point at the table's score less 2 points for every
-    ply of depth. If the others all stay below, the move is singular; the
+    with a window of one point at the table's score less 2.15 points for
+    every ply of depth. If the others all stay below, the move is singular; the
     only legal move always is.
     - The table's result must be the value or a lower bound, found at most
       3 plies shallower, and not a mate or tablebase score.
@@ -845,9 +846,19 @@ check extensions. Each was added on its own and accepted by an SPRT.
       works, which are too coarse to tune this way, and the numbers of
       correction history, where the calibration found no difference.
     - `Variety` and weakened play always use the numbers of a normal build.
+    - **Tuned on 2026-12-25** by `vyvrael-data tune` (30,000 pairs of games
+      at 50,000 nodes a move). The run and the seventeen numbers before and
+      after it are in [`testing/tune-1.md`](testing/tune-1.md). The formulas
+      in this section give today's numbers; the bench counts beside them are
+      those of the day each heuristic was added.
+    - Weakened play searches with them too, so they changed how it plays at
+      some values of `UCI_Elo`; the calibration is run again before the next
+      release.
+    - The bench counts 1,235,925 nodes with them, from 1,137,120, at about
+      5% more nodes a second and in about 3% more time.
   - **Reverse futility pruning** (`reverse_futility_cutoff` in
     `negamax.rs`, since milestone 7). Up to 6 plies from the horizon, a
-    position whose static evaluation is at least 100 points above beta
+    position whose static evaluation is at least 101 points above beta
     for every ply of depth left is cut off without being searched, with
     the evaluation less that margin as its score: the side to move is so
     well off that the few moves left are not expected to bring it below
@@ -994,10 +1005,10 @@ check extensions. Each was added on its own and accepted by an SPRT.
   - **Aspiration windows** (`search_aspirated` in `negamax.rs`, since
     the small search items). From depth 4 (`ASPIRATION_MIN_DEPTH`) an
     iteration expects a score close to the one before, so the root is
-    first searched with a window of 25 on each side of it
+    first searched with a window of 23 on each side of it
     (`ASPIRATION_WINDOW`); a narrower window cuts off more. If the score
     falls outside, the side it missed on is widened from the score
-    returned, by a step that doubles each time (50, 100, ...), and the
+    returned, by a step that doubles each time (46, 92, ...), and the
     root is searched again, until the score lands inside the window.
     - A step past 1,000 (`ASPIRATION_MAX_STEP`), or a mate score, opens
       that side completely. After a mate score the next iteration is
@@ -1182,7 +1193,7 @@ check extensions. Each was added on its own and accepted by an SPRT.
     back with the small search items). If the standing-pat score, the
     most the capture can win at once (the piece taken, and what a
     promotion adds, in the values of the static exchange evaluation,
-    `ordering::gain`) and a margin of 200 (`DELTA_MARGIN`) together do
+    `ordering::gain`) and a margin of 207 (`DELTA_MARGIN`) together do
     not exceed alpha, the capture is not searched, and the position is
     reported as worth no more than that sum, or than the largest score
     that is not a mate (`MATE_BOUND - 1`) if the sum passes it, which
@@ -1461,7 +1472,7 @@ and option is listed in [UCI.md](UCI.md).
   timing, of small random weights from stream `stream::BENCH_NET` of the
   default seed: the same on every run and machine, so the node count
   with it compares the integer arithmetic of two builds. `tests/bench.rs`
-  pins the quick bench's count with it at 16 hidden units (41,326).
+  pins the quick bench's count with it at 16 hidden units (50,703).
   - **The counts** since the first net was accepted (2026-12-05): the
     bench counted 4,345,701 nodes with the embedded network and the
     quick bench 16,317; with the hand-crafted evaluation 5,248,883 and
@@ -1473,9 +1484,10 @@ and option is listed in [UCI.md](UCI.md).
     flag they were 1,141,634, 5,816, 1,296,110 and 5,711. Singular
     extensions made the two larger ones 1,265,907 and 1,428,722, and left
     the quick ones, too shallow for them. With correction history they were
-    1,217,496, 5,801, 1,504,086 and 5,719, and with continuation history
-    they are 1,137,120, 5,844, 1,503,535 and 5,717; `tests/bench.rs` pins
-    all four. The counts given under "Search" above are of
+    1,217,496, 5,801, 1,504,086 and 5,719, with continuation history
+    1,137,120, 5,844, 1,503,535 and 5,717, and with the tuned numbers they
+    are 1,235,925, 6,361, 1,693,280 and 7,421; `tests/bench.rs` pins all
+    four. The counts given under "Search" above are of
     the hand-crafted search, as each was recorded.
   - **Speed** with the trained net, measured 2026-12-05 on the Windows
     workstation with the avx2 build of commit 6a0a6ae: about 3,332,438

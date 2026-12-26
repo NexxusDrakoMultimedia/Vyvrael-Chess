@@ -1814,7 +1814,7 @@ mod tests {
         assert_eq!(lines.len(), 4, "{lines:?}");
         // The selective depths: at depth 3 quiescence goes deeper than the
         // search.
-        for (line, (depth, seldepth)) in lines.iter().zip([(1, 1), (2, 2), (3, 6)]) {
+        for (line, (depth, seldepth)) in lines.iter().zip([(1, 1), (2, 2), (3, 8)]) {
             assert!(
                 line.starts_with(&format!("info depth {depth} seldepth {seldepth} score cp ")),
                 "{line}"
@@ -1919,11 +1919,11 @@ mod tests {
         assert_eq!(shown.len(), plain.len() + 6, "{shown:?}");
         assert_eq!(shown[..3], plain[..3]);
         assert_eq!(shown[3], "info string stats depth 1 nodes 21");
-        assert_eq!(shown[4], "info string stats depth 2 nodes 47 ebf 2.23");
-        assert_eq!(shown[5], "info string stats depth 3 nodes 112 ebf 2.38");
+        assert_eq!(shown[4], "info string stats depth 2 nodes 49 ebf 2.33");
+        assert_eq!(shown[5], "info string stats depth 3 nodes 173 ebf 3.53");
         assert!(shown[6].starts_with("info string stats cutoffs "));
         assert!(shown[7].starts_with("info string stats qnodes "));
-        assert!(shown[7].contains(" of 180 ("));
+        assert!(shown[7].contains(" of 243 ("));
         assert!(shown[8].starts_with("info string stats table probes "));
         assert_eq!(shown[9], plain[3]);
         assert!(shown[9].starts_with("bestmove "));
@@ -2166,25 +2166,25 @@ mod tests {
             let played = last_best(&lines);
             if played != best {
                 varied += 1;
-                // An independent exact search of the move played puts it
-                // within 60 centipawns of the best move's score.
+                // An independent exact search of the move played puts it at
+                // most 60 centipawns below the best move's score. It may
+                // come out above it, since each check is a search of its
+                // own; that counts as no loss.
                 let mv = find_legal_move(&start, &played).unwrap();
                 let mut next = start.clone();
                 let _undo = next.make_move(mv);
                 let score = -Search::new(&HandCrafted)
                     .with_history(&[start.hash()])
                     .reply_value(&next, 2);
-                assert!(
-                    (0..=60).contains(&(best_score - score)),
-                    "seed {seed}: {played}"
-                );
+                let loss = (best_score - score).max(0);
+                assert!(loss <= 60, "seed {seed}: {played}");
                 // The last `info` line is for the move played.
                 // It keeps the selective depth of the search's last
-                // iteration (6, as the third line of the plain search says).
-                assert!(plain[2].starts_with("info depth 3 seldepth 6 "));
+                // iteration (8, as the third line of the plain search says).
+                assert!(plain[2].starts_with("info depth 3 seldepth 8 "));
                 let last_info = &lines[lines.len() - 2];
                 assert!(
-                    last_info.starts_with(&format!("info depth 3 seldepth 6 score cp {score} "))
+                    last_info.starts_with(&format!("info depth 3 seldepth 8 score cp {score} "))
                         && last_info.ends_with(&format!(" pv {played}")),
                     "{last_info}"
                 );
@@ -2194,7 +2194,7 @@ mod tests {
                     .unwrap();
                 assert!(
                     note.starts_with(&format!(
-                        "info string variety: {played} instead of {best}, "
+                        "info string variety: {played} instead of {best}, {loss} cp below it, "
                     )),
                     "{note}"
                 );

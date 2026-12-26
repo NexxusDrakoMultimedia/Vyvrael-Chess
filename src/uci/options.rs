@@ -389,7 +389,7 @@ mod tests {
     #[test]
     fn a_build_for_tuning_has_an_option_for_every_number() {
         let lines = Options::declarations();
-        assert!(lines.contains(&"option name LmrBase type spin default 75 min 0 max 200".into()));
+        assert!(lines.contains(&"option name LmrBase type spin default 79 min 0 max 200".into()));
         for parameter in Tunables::PARAMETERS {
             let mut options = Options::default();
             let value = parameter.max.to_string();

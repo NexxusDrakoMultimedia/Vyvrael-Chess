@@ -1805,18 +1805,18 @@ mod tests {
 ",
             "games: 1
 ",
-            "positions written: 84
+            "positions written: 62
 ",
-            "fnv1a64: 8df04925ee08b6e9
+            "fnv1a64: b48b6a529f08787a
 ",
         ] {
             assert!(out.contains(line), "{line}: {out}");
         }
         assert_eq!(
             data.lines().next().unwrap(),
-            "rnq1kb1r/ppp1pppp/3p3n/5P2/3P4/8/PPPB1PPP/RN1QKBNR w KQkq - 1 5 | 322 | 0.5"
+            "rnq1kb1r/ppp1pppp/3p3n/5P2/3P4/8/PPPB1PPP/RN1QKBNR w KQkq - 1 5 | 322 | 1.0"
         );
-        assert_eq!(data.lines().count(), 84);
+        assert_eq!(data.lines().count(), 62);
     }
 
     #[cfg(not(feature = "tune"))]
@@ -1872,7 +1872,7 @@ mod tests {
         // The plan is the manifest of the run before its first pair.
         let settings = |text: &str| text.split("pairs played").next().unwrap().to_owned();
         assert_eq!(settings(&plan), settings(&out));
-        assert!(plan.contains("value LmrBase: 75 (75.000)\n"), "{plan}");
+        assert!(plan.contains("value LmrBase: 79 (79.000)\n"), "{plan}");
 
         assert_eq!(run_with(&args, "").0, EXIT_FAILURE);
         assert!(with("--dry-run").2.contains("refused"));

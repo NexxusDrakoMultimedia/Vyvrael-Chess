@@ -950,7 +950,7 @@ mod tests {
         let good = std::fs::read_to_string(path_for(&path)).unwrap();
         for (was, is) in [
             ("engine bench nodes: ", "engine bench nodes: 1"),
-            ("parameter LmrBase: 75", "parameter LmrBase: 76"),
+            ("parameter LmrBase: 79", "parameter LmrBase: 80"),
         ] {
             assert!(good.contains(was));
             std::fs::write(path_for(&path), good.replacen(was, is, 1)).unwrap();
