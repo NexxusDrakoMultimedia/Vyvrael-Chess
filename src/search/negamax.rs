@@ -316,14 +316,14 @@ const LN_THOUSANDTHS: [u32; 63] = [
 
 /// How many plies less a late quiet move is searched: the move that is
 /// tried after `searched` others, at `depth`. It is
-/// `0.75 + ln(depth) * ln(searched) / 2.25`, rounded down: one ply for
+/// `base + ln(depth) * ln(searched) / divisor`, rounded down: one ply for
 /// the first late moves at low depth, more the later the move and the
 /// deeper the search, since both make it likelier that the move changes
 /// nothing. Always at least one ply is left to search.
 ///
-/// 0.75 and 2.25 are [`Tunables::lmr_base`] and [`Tunables::lmr_divisor`],
-/// in hundredths; both sides of the division are multiplied by what makes
-/// them whole numbers.
+/// The two numbers are [`Tunables::lmr_base`] and
+/// [`Tunables::lmr_divisor`], in hundredths; both sides of the division are
+/// multiplied by what makes them whole numbers.
 fn late_move_reduction(tunables: &Tunables, depth: u32, searched: u32) -> u32 {
     let ln = |n: u32| LN_THOUSANDTHS[n.clamp(1, 63) as usize - 1];
     let divisor = tunables.lmr_divisor().unsigned_abs();
@@ -337,10 +337,10 @@ fn late_move_reduction(tunables: &Tunables, depth: u32, searched: u32) -> u32 {
 const LMP_MAX_DEPTH: u32 = 6;
 
 /// How many moves of a position are searched at `depth` before the quiet
-/// moves still to come are skipped (late move pruning): three, and the
-/// square of the depth, a customary formula ([`Tunables::lmp_base`] and
-/// [`Tunables::lmp_factor`], in hundredths). The deeper the search, the more
-/// moves get their chance.
+/// moves still to come are skipped (late move pruning): a few at every
+/// depth ([`Tunables::lmp_base`]), and more with the square of the depth
+/// ([`Tunables::lmp_factor`]), both in hundredths. The deeper the search,
+/// the more moves get their chance.
 const fn late_move_limit(tunables: &Tunables, depth: u32) -> u32 {
     let (base, factor) = (tunables.lmp_base(), tunables.lmp_factor());
     (base.unsigned_abs() + factor.unsigned_abs() * depth * depth) / 100
@@ -351,9 +351,9 @@ const fn late_move_limit(tunables: &Tunables, depth: u32) -> u32 {
 const FP_MAX_DEPTH: u32 = 6;
 
 /// How much a quiet move is expected to improve on the static evaluation
-/// at most, with `depth` plies left (futility pruning): a pawn for each of
-/// them and one more, the customary size ([`Tunables::fp_margin`] and
-/// [`Tunables::fp_base`]).
+/// at most, with `depth` plies left (futility pruning): a part that is the
+/// same at every depth ([`Tunables::fp_base`]), and one for each ply
+/// ([`Tunables::fp_margin`]).
 const fn futility_margin(tunables: &Tunables, depth: u32) -> Score {
     tunables.fp_base() + tunables.fp_margin() * depth as Score
 }
@@ -365,10 +365,10 @@ const SEE_MAX_DEPTH: u32 = 6;
 /// How much material a move may lose on its destination square and still be
 /// searched, with `depth` plies left (pruning by static exchange
 /// evaluation): the deeper the search, the more room for a sacrifice to pay
-/// off. A capture or promotion may lose a pawn for every ply; a quiet move,
-/// which has won nothing, half of that. Customary sizes
-/// ([`Tunables::see_noisy`] and [`Tunables::see_quiet`]), in the values of
-/// the exchange evaluation.
+/// off. A capture or promotion may lose [`Tunables::see_noisy`] for every
+/// ply; a quiet move, which has won nothing, less:
+/// [`Tunables::see_quiet`]. Both are in the values of the exchange
+/// evaluation.
 const fn exchange_margin(tunables: &Tunables, depth: u32, quiet: bool) -> i32 {
     let a_ply = if quiet {
         tunables.see_quiet()
@@ -411,10 +411,10 @@ const ASPIRATION_MAX_STEP: Score = 1_000;
 const NULL_MIN_DEPTH: u32 = 3;
 
 /// How much shallower the search after a null move is than the search of
-/// a real move would be, at `depth`: two plies, and one more for every
-/// four plies of depth. The deeper the search, the more it can afford to
-/// take on trust. ([`Tunables::null_base`] and [`Tunables::null_slope`], in
-/// hundredths.)
+/// a real move would be, at `depth`: [`Tunables::null_base`] at every
+/// depth, and [`Tunables::null_slope`] more for every ply of it, both in
+/// hundredths of a ply and the sum rounded down. The deeper the search, the
+/// more it can afford to take on trust.
 const fn null_reduction(tunables: &Tunables, depth: u32) -> u32 {
     let (base, slope) = (tunables.null_base(), tunables.null_slope());
     (base.unsigned_abs() + slope.unsigned_abs() * depth) / 100

@@ -24,8 +24,8 @@ const ENTRIES: usize = 16_384;
 const GRAIN: i32 = 256;
 
 /// No correction is larger than this, in centipawns: it is a hint, not a
-/// second evaluation. The customary figure, to be tuned at the end of
-/// milestone 11.
+/// second evaluation. The customary figure; it is not one of the numbers in
+/// [`Tunables`](super::Tunables).
 pub(super) const CORRECTION_MAX: Score = 32;
 
 /// A result moves the average by its weight in [`WEIGHTS`] parts.
