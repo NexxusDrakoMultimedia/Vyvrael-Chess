@@ -69,6 +69,11 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
   60,000 games of self-play. In an SPRT at 100,000 nodes a move the new
   numbers gained 25.7 +/- 12.3 Elo, and a second one at 1,000,000 nodes showed
   no loss. They change how `UCI_Elo` plays at some of its values.
+- **`UCI_Elo` measured again** for the new search, against Ladder Baseline 4:
+  it now runs from 830 to 2070 (850 to 2030 before), with 1330 as the
+  default (1360 before), which plays exactly as the old default did. Every
+  number of 0.5.0 still works and plays close to what it did. Still
+  provisional.
 - **Training data** from `vyvrael-data datagen` differs from that of 0.5.0,
   since the search has changed. 0.5.0 still makes the recorded data.
 
