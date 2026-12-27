@@ -20,9 +20,9 @@ file the engine reads.
 
 ## Status
 
-**Version 0.5.0: milestones 1 to 10 (board representation, move
+**Version 0.6.0: milestones 1 to 11 (board representation, move
 generation, hand-crafted evaluation, search core, UCI, strength testing,
-search heuristics, open data tooling, the neural evaluation, endgame tablebases), queued tasks 1 and 2 (the options
+search heuristics, open data tooling, the neural evaluation, endgame tablebases, a second pass over the search), queued tasks 1 and 2 (the options
 `Seed` and `Variety`, `bench`, and a faster search), the small search
 items, pondering (`go ponder`, `ponderhit` and the option `Ponder`) and
 the opening book for the Lichess bot are complete and merged; known
@@ -64,8 +64,8 @@ four releases from 0.1.0 to 0.4.0 in it, 0.4.0 finished 20th, between
 Rodent IV and CT800 1.46: again an ordering, not a rating
 ([docs/testing/ladder-Baseline-4.md](docs/testing/ladder-Baseline-4.md)).
 I measured `UCI_Elo` against Ladder Baseline 4 too, and again for the
-stronger search that comes after 0.5.0: it now runs from 830 to 2070 on
-that ladder's scale, with 1330 as the default.
+stronger search of 0.6.0: it now runs from 830 to 2070 on that ladder's
+scale, with 1330 as the default.
 
 Milestone 10 (endgame tablebases) is done too, and 0.5.0 is the first
 release with it. Give the option `SyzygyPath` a folder of Syzygy
@@ -76,14 +76,14 @@ download. An SPRT at 10+0.1 found no loss of strength with them
 them); I claim no gain from it. Without tables, full-strength play in
 0.5.0 is the same as in 0.4.0.
 
-Milestone 11 (a second pass over the search) is done and will be in the
-next release. The search now skips more moves that cannot matter, looks
-deeper where only one move is good, learns from its own results as it
-goes, and uses numbers tuned by self-play. At 10+0.1 it won 142 games
-against 0.5.0, lost 30 and drew 101: again a comparison of two builds, not
-a rating
-([docs/testing/sprt-history.md](docs/testing/sprt-history.md), run
-`6ae26632729b`). See
+Milestone 11 (a second pass over the search) is done as well, and 0.6.0 is
+the first release with it. The search now skips more moves that cannot
+matter, looks deeper where only one move is good, learns from its own
+results as it goes, and uses numbers tuned by self-play. At 10+0.1 it won
+212 games against 0.5.0, lost 44 and drew 144: again a comparison of two
+builds, not a rating. Rated together with the games of Ladder Baseline 4 it
+came 17th of 47, between Inanis 1.6.0 and Wahoo 4.0.0
+([docs/testing/results-0.6.0.md](docs/testing/results-0.6.0.md)). See
 [docs/NNUE.md](docs/NNUE.md) for the network,
 [docs/ROADMAP.md](docs/ROADMAP.md) for the milestone plan
 and [CHANGELOG.md](CHANGELOG.md) for what has landed.

@@ -8,13 +8,20 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-27
+
+A stronger search. At 10+0.1 this release scored 71.0% against 0.5.0 over
+400 games, a comparison of two builds and not a rating. `UCI_Elo` was
+measured again for it and has slightly different numbers.
+Release notes: [docs/releases/0.6.0.md](docs/releases/0.6.0.md).
+
 ### Added
 
 - **A queue of SPRTs:** `scripts/sprt_queue.py` runs a list of tests one
   after another with the match script of the system. It stops at the first
   test that is not accepted, or on request between two tests, and goes on
   from there when it is started again.
-- **A website, ready to deploy:** `website/` holds the source of
+- **A website:** `website/` holds the source of
   <https://vyvrael.nexxusdrako.au/>, with a home page and a results page
   built from the result files in this repository. The build stops if a
   source is missing or has changed (`website/README.md`). Its security policy
@@ -34,9 +41,9 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 - **The avatar is now Lilith,** in a gold ring on maroon, in place of the
   render of Nexxus Drako.
 - **A stronger search (milestone 11):** the changes below, from the
-  transposition table to the tuned search, together beat 0.5.0 by 142 wins
-  to 30 with 101 draws at 10+0.1, a comparison of two builds and not a
-  rating.
+  transposition table to the tuned search, together beat 0.5.0 by 212 wins
+  to 44 with 144 draws at 10+0.1, a comparison of two builds and not a
+  rating ([results-0.6.0.md](docs/testing/results-0.6.0.md)).
 - **The transposition table** keeps four results where it kept one, and
   results of earlier moves give way first. `hashfull` now counts the
   results of the current search only.
@@ -1290,7 +1297,8 @@ shipped; they are kept as a record of what the reviews caught.
   back from every time limit for delays the engine cannot measure, such as
   the network between a Lichess game and the engine.
 
-[Unreleased]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess/compare/v0.2.0...v0.3.0

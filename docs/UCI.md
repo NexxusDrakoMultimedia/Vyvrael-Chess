@@ -15,7 +15,7 @@ network, the default, the scores, node counts and moves differ):
 ```text
 $ vyvrael
 uci
-id name Vyvræl 0.5.0
+id name Vyvræl 0.6.0
 id author Nexxus Drako Multimedia
 option name Hash type spin default 16 min 1 max 65536
 option name Threads type spin default 1 min 1 max 1
