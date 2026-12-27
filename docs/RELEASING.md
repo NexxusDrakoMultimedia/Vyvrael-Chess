@@ -97,8 +97,11 @@ On a branch `release/<version>` from `main`:
 
       ```sh
       git tag -a v<version> -m "Vyvræl <version>"
-      git push origin main v<version>
+      git push origin v<version>
       ```
+
+      Push `main` only after the release is published (step 6): that push
+      also publishes the website, which links to the release.
 
 ## 4. Build and publish (the workflow, then the maintainer)
 
@@ -131,11 +134,14 @@ On a branch `release/<version>` from `main`:
       notes, move `last_run` and `rows` to the last SPRT the release
       contains, and add any SPRT that was not accepted to `shown`.
 
-## 6. Deploy the website (the maintainer)
+## 6. Push `main`, which publishes the website
 
-- [ ] After the release is published, since the site links to it: build and
-      deploy as "Later deploys and going back" in
-      [`website/README.md`](../website/README.md) says.
-- [ ] Do the same after a new ladder baseline, or after a correction to a
-      result the site shows. The links go to files at the release's tag, so
-      results that are not in a release yet wait for the next one.
+- [ ] After the release is published, since the site links to it:
+      `python website/build.py --check`, then `git push origin main`.
+      Cloudflare builds and deploys the site from that push ("Workers
+      Builds" in [`website/README.md`](../website/README.md)).
+- [ ] Open the live site and check that it shows the new version and that
+      its download link works. "Later deploys and going back" in the same
+      file says what to do if it does not.
+- [ ] The site's links go to files at the release's tag, so results that
+      are not in a release yet wait for the next one.

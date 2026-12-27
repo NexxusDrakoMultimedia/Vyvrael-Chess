@@ -44,7 +44,7 @@ Layout:
   scripts (`linux/`, `windows/`), the SPRT queue and recorder, `syzygy_results.py` (writes the
   tablebase test list with python-chess), `local.env.example`, and their tests.
 - `website/`: the static site <https://vyvrael.nexxusdrako.au/>, built from the result files by
-  `build.py` (standard library only). Only the maintainer deploys it. See `website/README.md`.
+  `build.py` (standard library only). A push to `main` publishes it. See `website/README.md`.
 - `branding/`: brand assets and the brand guide, all rights reserved, not under the GPL.
 - `docs/`: architecture, UCI, testing, roadmap, releasing, dependencies,
   data, NNUE, Lichess and the bot's build history. `docs/prompts/` holds the
