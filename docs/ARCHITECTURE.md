@@ -1251,31 +1251,25 @@ happen: the engine may prefer the second-best quiet move, but it does not
 leave a queen hanging unless the noise is that large. Forced mates are
 judged exactly, for and against.
 
-`Weakening::for_elo(elo)` maps a rating from `ELO_MIN` (850) to
-`ELO_MAX` (2030) to a depth and a noise through a table of thirteen
-weakenings measured for 0.4.0 with the network on (`CALIBRATION` in
-`search/weaken.rs`). The points are grouped by depth: two plies 850 to
-1210, three 1350 to 1690, four 1700 to 1830, five 1880 to 1960, six 1980
-to 2030. A rating gets the depth of the deepest group whose range holds
+`Weakening::for_elo(elo)` maps a rating from `ELO_MIN` (830) to
+`ELO_MAX` (2070) to a depth and a noise through a table of thirteen
+weakenings measured for 0.6.0 with the network on (`CALIBRATION` in
+`search/weaken.rs`). The points are grouped by depth: two plies 830 to
+1210, three 1320 to 1710, four 1690 to 1810, five 1920 to 1990, six 2000
+to 2070. A rating gets the depth of the deepest group whose range holds
 it and a noise interpolated in a straight line between the two points of
 that group around it, rounded towards more noise. The deepest-group rule
-matters only when ranges overlap, as they did in earlier calibrations (a
-deeper search with much noise rating below a shallower one with little);
-in this one they do not. Between the ranges (1211 to 1349, 1691 to 1699,
-1831 to 1879, 1961 to 1979) no group's range holds the rating, and it
-gets the weakening of the point below. A higher rating never gets a
-shallower depth, nor more noise at the same depth, and nothing is
-extrapolated. `ELO_MIN` and `ELO_MAX` are read from the table;
-`ELO_DEFAULT` is 1360 (three plies, 147 centipawns). The ratings are on
-the scale of Ladder Baseline 4, the reference ladder (see
+matters where ranges overlap: 1690 to 1710 play four plies, not three.
+Between the ranges (1211 to 1319, 1811 to 1919, 1991 to 1999) no group's
+range holds the rating, and it gets the weakening of the point below. A
+higher rating never gets a shallower depth, nor more noise at the same
+depth, and nothing is extrapolated. `ELO_MIN` and `ELO_MAX` are read from
+the table; `ELO_DEFAULT` is 1330 (three plies, 147 centipawns). The
+ratings are on the scale of Ladder Baseline 4, the reference ladder (see
 [UCI.md](UCI.md), "Limited strength"). **The calibration is
-provisional:** the points were chosen for the search of 0.4.0 with the
-network `vyvrael-40`, and measured with the released 0.4.0 file against
-Baseline 4 (TESTING.md, "Calibration of `UCI_Elo` against Ladder
-Baseline 4 (2026-12-08)").
-Weakened play searches with the evaluation in use, as the full-strength
-search does, so with `UseNNUE` off it uses the hand-crafted evaluation
-and plays well below the table's numbers (not measured for 0.4.0).
+provisional:** the points were chosen for the search of 0.4.0 and
+measured again for that of 0.6.0, with the network `vyvrael-40`
+(TESTING.md, "Calibration of `UCI_Elo` for 0.6.0 (2026-12-27)").
 
 The generator is handed in by the caller, and one error is drawn from it
 per root move before any searching, so the errors are a function of the position and the

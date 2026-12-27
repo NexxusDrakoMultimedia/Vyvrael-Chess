@@ -63,9 +63,9 @@ In Ladder Baseline 4, my new reference ladder of 46 engines with the
 four releases from 0.1.0 to 0.4.0 in it, 0.4.0 finished 20th, between
 Rodent IV and CT800 1.46: again an ordering, not a rating
 ([docs/testing/ladder-Baseline-4.md](docs/testing/ladder-Baseline-4.md)).
-I measured `UCI_Elo` again with the network on, and then once more
-against Ladder Baseline 4: it now runs from 850 to 2030 on that
-ladder's scale, with 1360 as the default.
+I measured `UCI_Elo` against Ladder Baseline 4 too, and again for the
+stronger search that comes after 0.5.0: it now runs from 830 to 2070 on
+that ladder's scale, with 1330 as the default.
 
 Milestone 10 (endgame tablebases) is done too, and 0.5.0 is the first
 release with it. Give the option `SyzygyPath` a folder of Syzygy
