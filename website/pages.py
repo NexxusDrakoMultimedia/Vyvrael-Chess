@@ -28,20 +28,19 @@ def measured(site: Site) -> LadderRow:
 
 
 def home(site: Site) -> str:
-    row = measured(site)
-    above, below = site.ladder[row.place - 2], site.ladder[row.place]
     match = site.matches[0]
     main = fill(
         site.templates["home"], version=site.version, released=site.released,
         tagline=site.facts["tagline"], release_url=site.release_url,
         repository=site.repository, avatar=site.assets["avatar"],
         avx2=site.facts["avx2_processors"], pext=site.facts["pext_processors"],
-        measured=row.player.split()[1], place=ordinal(row.place),
-        engines=len(site.ladder), rating=minus(row.rating), error=row.error,
-        above=display(above.player), below=display(below.player),
+        engines=len(site.ladder), place=site.facts["rated_place"],
+        rating=minus(site.facts["rated_value"]), above=site.facts["rated_above"],
+        below=site.facts["rated_below"], rated_games=site.facts["rated_games"],
+        rated_opponents=site.facts["rated_opponents"],
         base=match.base, percent=match.percent, games=match.games,
         guis=" and".join(site.facts["guis"].rsplit(",", 1)),
-        gui_tried=site.facts["gui_tried"], unchanged=site.facts["unchanged_from"],
+        gui_tried=site.facts["gui_tried"],
         bot=site.facts["bot_account"], bot_version=site.facts["bot_version"],
         uci=site.tagged("docs/UCI.md"), changelog=site.tagged("CHANGELOG.md"),
         licence=site.tagged("LICENSE.md"), lichess=site.tagged("docs/LICHESS.md"),
@@ -150,8 +149,13 @@ def results(site: Site) -> str:
              for name in ("H1 accepted", "H0 accepted", "undecided")}
     main = fill(
         site.templates["results"], version=site.version,
-        measured=row.player.split()[1], unchanged=site.facts["unchanged_from"],
-        nodes=site.facts["bench_nodes"], engines=len(site.ladder),
+        measured=row.player.split()[1], engines=len(site.ladder),
+        base=site.matches[0].base, rated_place=site.facts["rated_place"],
+        rated_value=minus(site.facts["rated_value"]),
+        rated_above=site.facts["rated_above"], rated_below=site.facts["rated_below"],
+        rated_games=site.facts["rated_games"],
+        rated_opponents=site.facts["rated_opponents"],
+        rated_url=site.tagged(site.config["matches"][0]["source"]),
         played=ladder["played"], place=ordinal(row.place),
         chart=chart(site), ladder=ladder_rows(site), matches=match_rows(site),
         sprts=sprt_rows(site), sprt_total=len(site.sprts),

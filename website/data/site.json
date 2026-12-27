@@ -1,10 +1,10 @@
 {
   "url": "https://vyvrael.nexxusdrako.au",
   "repository": "https://github.com/NexxusDrakoMultimedia/Vyvrael-Chess",
-  "written_for_release": "0.5.0",
+  "written_for_release": "0.6.0",
   "updated": {
-    "home": "2026-12-23",
-    "results": "2026-12-23"
+    "home": "2026-12-27",
+    "results": "2026-12-27"
   },
   "ladder": {
     "source": "docs/testing/ladder-Baseline-4-ratings.csv",
@@ -15,14 +15,27 @@
     "newest_measured": "0.4.0"
   },
   "matches": [
+    { "test": "0.6.0", "base": "0.5.0", "source": "docs/testing/results-0.6.0.md" },
     { "test": "0.4.0", "base": "0.3.0", "source": "docs/testing/results-0.4.0.md" },
     { "test": "0.3.0", "base": "0.2.0", "source": "docs/testing/results-0.3.0.md" }
   ],
   "sprts": {
     "source": "docs/testing/sprt-history.md",
-    "last_run": "d152567991f5",
-    "rows": 22,
+    "last_run": "6ae26632729b",
+    "rows": 37,
     "shown": [
+      {
+        "run": "6ae26632729b",
+        "quote": "Confirmation of milestone 11",
+        "label": "The new search of 0.6.0, all of it together, against 0.5.0",
+        "note": "Kept. Each change had already passed a test of its own."
+      },
+      {
+        "run": "795690d76e3a",
+        "quote": "History in the reductions (milestone 11, item 5); dropped",
+        "label": "History in the reductions",
+        "note": "Undecided isn't a pass, so I left it out."
+      },
       {
         "run": "63e0b41589cb",
         "quote": "The first net, vyvrael-40",
@@ -50,8 +63,8 @@
       {
         "run": "f20f15927a60",
         "quote": "reverted in `b4f5102`",
-        "label": "Continuation history",
-        "note": "Undecided isn't a pass, so I took it out."
+        "label": "Continuation history, first try",
+        "note": "Undecided isn't a pass, so I took it out. A second version passed its own test on 2026-12-24."
       }
     ]
   },
@@ -73,27 +86,47 @@
     },
     "gui_not_checked": {
       "value": "a chess GUI with this release",
-      "source": "docs/releases/0.5.0.md",
+      "source": "docs/releases/0.6.0.md",
       "quote": "**Not checked:** a chess GUI with this release"
     },
-    "unchanged_from": {
-      "value": "0.4.0",
-      "source": "docs/releases/0.5.0.md",
-      "quote": "without tables full-strength play is the same as in 0.4.0"
+    "rated_place": {
+      "value": "17th of 47",
+      "source": "docs/testing/results-0.6.0.md",
+      "quote": "**0.6.0 is 17th of 47 with -753.9 ± 99.3,**"
     },
-    "bench_nodes": {
-      "value": "4,345,701",
-      "source": "docs/releases/0.5.0.md",
-      "quote": "the bench counts the same 4,345,701 nodes as 0.4.0"
+    "rated_value": {
+      "value": "-753.9 ± 99.3",
+      "source": "docs/testing/results-0.6.0.md",
+      "quote": "**0.6.0 is 17th of 47 with -753.9 ± 99.3,**"
+    },
+    "rated_above": {
+      "value": "Inanis 1.6.0",
+      "source": "docs/releases/0.6.0.md",
+      "quote": "between Inanis 1.6.0 and Wahoo 4.0.0"
+    },
+    "rated_below": {
+      "value": "Wahoo 4.0.0",
+      "source": "docs/releases/0.6.0.md",
+      "quote": "between Inanis 1.6.0 and Wahoo 4.0.0"
+    },
+    "rated_games": {
+      "value": "720",
+      "source": "docs/testing/results-0.6.0.md",
+      "quote": "Ordo over Baseline 4's 6,210 games and the 720 new ones (6,930 games)"
+    },
+    "rated_opponents": {
+      "value": "eight",
+      "source": "docs/testing/results-0.6.0.md",
+      "quote": "It met eight engines near its own strength and one earlier build"
     },
     "avx2_processors": {
       "value": "Intel from Haswell, 2013; AMD from Excavator and Zen",
-      "source": "docs/releases/0.5.0.md",
+      "source": "docs/releases/0.6.0.md",
       "quote": "the primary build, for any processor with AVX2 and BMI2 (Intel from Haswell, 2013; AMD from Excavator and Zen)"
     },
     "pext_processors": {
       "value": "Intel from Haswell, AMD from Zen 3",
-      "source": "docs/releases/0.5.0.md",
+      "source": "docs/releases/0.6.0.md",
       "quote": "PEXT is fast (Intel from Haswell, AMD from Zen 3); they play the same moves, but do not take them on AMD before Zen 3"
     },
     "bot_account": {

@@ -13,9 +13,9 @@ adds two scripts to them, see "Cloudflare's two scripts" below.
 | --- | --- | --- |
 | Version and date | the newest dated section of `CHANGELOG.md` | parsed |
 | Ladder table and chart | `docs/testing/ladder-Baseline-4-ratings.csv` | parsed, and its totals checked |
-| Release against release | `docs/testing/results-0.4.0.md`, `results-0.3.0.md` | parsed, and the score checked |
+| Release against release | `docs/testing/results-0.6.0.md`, `results-0.4.0.md`, `results-0.3.0.md` | parsed, and the score checked |
 | SPRTs | `docs/testing/sprt-history.md`, up to the run `last_run` in `data/site.json` | parsed, and the score checked |
-| Conditions, GUIs, processors, the bot's version | `data/site.json` | each value names its source and quotes it, and the quote must still be there |
+| The newest release's place, conditions, GUIs, processors, the bot's version | `data/site.json` | each value names its source and quotes it, and the quote must still be there |
 | The three statements | `data/statements.json` | tested against `README.md` |
 
 A missing file, a changed column, a wrong row count, a value that does not
@@ -51,7 +51,9 @@ python -m unittest discover -s scripts/tests -p "test_website*.py"
 
 ## First deploy (the maintainer)
 
-Agents never log in to Cloudflare, deploy or change DNS.
+Done on 2026-12-23; kept for a new start. Since then a push to `main`
+deploys the site, see "Workers Builds" below. Agents never log in to
+Cloudflare, run a deploy by hand or change DNS.
 
 1. In the Cloudflare dashboard, open `nexxusdrako.au`, then **DNS**, then
    **Records**, and look for a record named `vyvrael`. If there is one, stop
@@ -103,8 +105,10 @@ the policy further.
 
 ## Later deploys and going back
 
-When to deploy again is in [`docs/RELEASING.md`](../docs/RELEASING.md). The
-steps are 2, 3 and 5 above. To go back to the version before, in `website/`:
+Every push to `main` deploys the site, see "Workers Builds" below; when to
+push for a release is in [`docs/RELEASING.md`](../docs/RELEASING.md). By hand,
+the steps are 2, 3 and 5 above. To go back to the version before, in
+`website/`:
 
 ```powershell
 npx wrangler@4.177.0 rollback
@@ -124,8 +128,9 @@ shows what is there.
 
 ## Workers Builds
 
-Cloudflare can build and deploy on every push to `main`. The maintainer sets
-it up in the dashboard, with these settings:
+Cloudflare builds and deploys the site on every push to `main` (the
+maintainer, 2026-12-27). It is set up in the dashboard; these are the
+settings planned for it:
 
 | Setting | Value |
 | --- | --- |
@@ -136,8 +141,9 @@ it up in the dashboard, with these settings:
 | Deploy command | `npx wrangler@4.177.0 deploy` |
 | Watch paths, include | `website/*`, `branding/*`, `docs/*`, `CHANGELOG.md`, `README.md` |
 
-The catch: a push to `main` then publishes the site, so look at the pages
-under `wrangler dev` before pushing.
+The catch: a push to `main` publishes the site, so run
+`python website/build.py --check` and look at the pages under `wrangler dev`
+before pushing.
 
 ## Licences
 

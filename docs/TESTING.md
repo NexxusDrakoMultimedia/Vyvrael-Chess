@@ -1133,6 +1133,35 @@ milestone 6 measurement of 0.1.0-alpha.2, against Ladder Baseline 2, is in
   repository: `*.pgn` is git-ignored. The SHA-256 in each baseline file is
   of the maintainer's local copy.
 
+**Result for 0.6.0**, run by the maintainer on 2026-12-27 (17:57 to
+18:15 local time) on the Windows workstation, three games at a time, with
+the same three runs as for 0.5.0 and the build of the release check above
+(`vyvrael-0.6.0-avx2-2317f00.exe`), Hash 64.
+
+| Run | Games | Mate | Draw by rule | Adjudicated | Illegal moves, crashes, stalls, time losses |
+| --- | --- | --- | --- | --- | --- |
+| Self-play at 10+0.1, both pondering | 100 | 2 | 41 | 57 | 0 |
+| Self-play at 1+0.01, both pondering | 100 | 14 | 28 | 58 | 0 |
+| Self-play at 1+0.01, both pondering, with tablebases | 100 | 14 | 33 | 53 | 0 |
+
+| Run | `go ponder` | `ponderhit` (hits) | `stop` after `go ponder` (misses) | Plain `go` | `bestmove` lines | Naming a reply | Stray `ponderhit` | Other unknown commands |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 10+0.1 | 10,682 | 7,284 (68.2%) | 3,398 | 4,925 | 15,607 | 13,413 (85.9%) | 0 | 0 |
+| 1+0.01 | 9,682 | 6,078 (62.8%) | 3,604 | 4,967 | 14,649 | 12,612 (86.1%) | 0 | 0 |
+| 1+0.01, tablebases | 9,869 | 6,294 (63.8%) | 3,575 | 5,057 | 14,926 | 12,703 (85.1%) | 0 | 0 |
+
+All pass: `setoption name Ponder value true` 200 times in each run, as many
+`bestmove` lines as `go` commands, hits and misses adding up to the `go
+ponder` count, and `debug on` the only unknown command. At the fast clock
+fewer guesses came true than for 0.5.0 (62.8% and 63.8% against 69.9% and
+68.5%); why has not been looked into. In the third run each of the six
+processes opened all 290 files, and 26,022 `info` lines gave a `tbhits`
+above 0. SHA-256 of the PGNs (not committed): 10+0.1
+`6c41c088dc64a37e0c72907447bd7b08d4277d59320455ffb82a24badf8f88f8`,
+1+0.01 `18c2b617450bb31c5fdf18a54e1fc738eae2410e15bb7e0650b9250589269a91`,
+with tablebases
+`66f49ad4701669afb24bd1da64fae62fdc3417f72aca7f646c5a7dea8b8f9123`.
+
 ## Complete games in cutechess-cli (release check)
 
 Before a release the engine must play complete games in `cutechess-cli`
@@ -1395,6 +1424,41 @@ strength
 `b47ec5804bb696cf091aea131c3d67937b08ae5012a46778150fee1121a4fbe0`, 2030
 `24e6ed51fc569167c5385c7dc7fd45ba9faff3c342aca5223ef6810fa36dd4d4`, 1360
 `1d20ef159e4a3cc30cd729c95147b7f4cbb1f5cecc6b38e4c6705479904a03df`.
+
+**Result for 0.6.0**, run by the maintainer on 2026-12-27 (17:40 to
+17:57 local time) on the Windows workstation, six games at a time, with
+`cutechess-cli` 1.5.1 and an `avx2` build of the release's engine source,
+built by hand from the clean commit `2317f00`
+(`vyvrael-0.6.0-avx2-2317f00.exe`, SHA-256
+`532edbc643e0c5e43601e41b8ecaec80e7f711229822ec59762acb5119ae4b55`, bench
+1,235,925 nodes), named `Vyvrael 0.6.0-rc` in the games. It was built
+before the version was changed; no commit after `2317f00` touches the
+engine's source. The runs and seeds are those of 0.5.0's check, at 10+0.1
+with `-Deterministic` and no tablebases, with full-strength opponents
+around where 0.6.0 plays and `UCI_Elo`'s new numbers.
+
+| Run | Games | Mate | Draw by rule | Adjudicated | Illegal moves, crashes, stalls, time losses |
+| --- | --: | --: | --: | --: | --: |
+| Self-play, the build under two names (`-Seed 20261201`) | 40 | 1 | 18 | 21 | 0 |
+| Full strength against Weiss 2.0, Mantissa 3.7.2, Inanis 1.6.0, Orion 1.1 and Rodent IV (`-Seed 20261202`) | 100 | 1 | 23 | 76 | 0 |
+| `UCI_Elo` 2070, the top setting (six plies), against Stockfish 19-2200, Tantabus 1.0.2 and MinimalChess 0.6 (`-Seed 20261203`) | 60 | 4 | 6 | 50 | 0 |
+| `UCI_Elo` 1330, the default (three plies), against Stockfish 19-1320, Stockfish 19-1500 and Rodent IV-2000 (`-Seed 20261204`) | 60 | 6 | 4 | 50 | 0 |
+| Total | 260 | 12 | 51 | 197 | 0 |
+
+No engine lost on time, made an illegal move or disconnected, and
+`cutechess-cli` ended no process by force. The limited settings never
+searched deeper than the table says: at 1330 every move (2,294) was
+searched to three plies; at 2070, 1,754 of 2,635 moves (66.6%) reached six
+plies and the rest five (779), four (101) or three (1). A check that games
+complete, not a measurement: that is
+[results-0.6.0.md](testing/results-0.6.0.md), whose 720 games had no
+failure either. SHA-256 of the PGNs (`2026-12-27-...-relcheck.pgn`, not
+committed): self-play
+`9a44b8e1b687f4161cc68430cb2e3d3333205c63a97b3b457b031a5188fbdab9`, full
+strength
+`dda7ef6ed2c43e63dfa38aff938fccbe80ba22c047d9f46ebb81064a3ac5ef16`, 2070
+`e20904ba9bcce1dcb96fb33b3c710bdedd0c2127ec398b67db72cd9ce47f6bd7`, 1330
+`ee5089b7bd58e0aa7940861aef41951995bb170fcc1ab103f87bd8224f49b9fb`.
 
 **The alpha checks are checks that games complete, not measurements of
 strength.** Forty or forty-eight games against five or six opponents say
@@ -3476,7 +3540,8 @@ rounds, seeds and time control, against Ladder Baseline 4.
 - **Settings and opponents:** as above (10+0.1, `-Deterministic`, 20 rounds
   of two games, concurrency 6).
 - **Games:** 30 matches, 4,880 games. No illegal move, crash, disconnect,
-  stall or loss on time.
+  stall or loss on time. In a few logs `cutechess-cli` ended an engine's
+  process that was slow to quit after its game; no game was affected.
 - **Ordo:** `scripts/windows/rate.ps1` over Baseline 4's PGN and the 30 new
   ones, Stockfish 19 = 0. Output `rel060-calibration-2026-12-27-1203-ratings.csv`
   (SHA-256
@@ -3514,7 +3579,8 @@ The number is the Ordo rating plus 3,500, rounded to tens:
   with the new table, as before it.
 - **The two Stockfish rungs:** Stockfish 19-1320 is at -2,432.7 and
   Stockfish 19-1500 at -2,146.4.
-- **Not measured:** full strength on the ladder, and `UseNNUE` off.
+- **Not measured:** `UseNNUE` off. Full strength was measured the same day
+  ([results-0.6.0.md](testing/results-0.6.0.md)).
 - **SHA-256 of the PGNs** (not committed; kept locally with their notes):
 
   | File (`2026-12-27-...`) | Games | SHA-256 |
