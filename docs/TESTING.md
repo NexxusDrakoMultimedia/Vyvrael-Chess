@@ -3453,6 +3453,93 @@ differences.
   | `h2h-Vyvrael-0.4.0-D5N5-calb4` (against D6N30) | 40 | `44b51d301f413c3aa8b8771026e1140e4485d576570a8bf414af08979b2974fc` |
   | `h2h-Vyvrael-0.4.0-D6N30-calb4` (against D6N5) | 40 | `abd19c45a82a3d5d25d0609448bcfb5b34910d669a50e0570b328dc146a04d72` |
 
+### Calibration of `UCI_Elo` for 0.6.0 (2026-12-27)
+
+The search's numbers were tuned in milestone 11, which changes how some
+settings of `UCI_Elo` play. So the thirteen weakenings were played again,
+with the design of the calibration above: the same weakenings, opponents,
+rounds, seeds and time control, against Ladder Baseline 4.
+
+- **Build:** an `avx2` build of `dev-dd49b4f`, whose engine source is that
+  of `main` at `6997b09` (SHA-256
+  `8d632122ed640b0d8f89d7b91226ebcd9f99492006ae9a90a6e69431b8ea0597`). Its
+  table is still 0.5.0's, so each point was selected by its old number.
+- **Date / host:** 2026-12-27, the Windows workstation, about 2 hours 50
+  minutes; `scripts/windows/match.ps1` through a local run script that
+  checked the SHA-256 of the build and of Baseline 4's PGN first. Another
+  program used a little over one of the 16 processor threads when the run
+  began.
+- **Settings and opponents:** as above (10+0.1, `-Deterministic`, 20 rounds
+  of two games, concurrency 6).
+- **Games:** 30 matches, 4,880 games. No illegal move, crash, disconnect,
+  stall or loss on time.
+- **Ordo:** `scripts/windows/rate.ps1` over Baseline 4's PGN and the 30 new
+  ones, Stockfish 19 = 0. Output `rel060-calibration-2026-12-27-1203-ratings.csv`
+  (SHA-256
+  `a8acd8119dc03214c4d91e9a36519317db5cee1238c674e428c69f5ab01f4fbf`), kept
+  locally.
+
+The number is the Ordo rating plus 3,500, rounded to tens:
+
+| Point | Plies / cp | Ordo | Error | Points / games | Number | In 0.5.0 |
+| --- | --- | --: | --: | --- | --: | --: |
+| D2N300 | 2 / 300 | -2,671.7 | 118.3 | 27.0 / 200 | 830 | 850 |
+| D2N230 | 2 / 230 | -2,511.6 | 112.2 | 74.5 / 240 | 990 | 980 |
+| D2N171 | 2 / 171 | -2,401.1 | 111.3 | 88.5 / 240 | 1100 | 1080 |
+| D2N112 | 2 / 112 | -2,286.0 | 110.5 | 110.0 / 240 | 1210 | 1210 |
+| D3N151 | 3 / 151 | -2,176.8 | 108.3 | 129.5 / 240 | 1320 | 1350 |
+| D3N90 | 3 / 90 | -2,039.5 | 104.2 | 232.0 / 560 | 1460 | 1480 |
+| D3N20 | 3 / 20 | -1,792.9 | 103.5 | 361.0 / 560 | 1710 | 1690 |
+| D4N60 | 4 / 60 | -1,807.3 | 103.7 | 190.5 / 400 | 1690 | 1700 |
+| D4N10 | 4 / 10 | -1,690.5 | 102.8 | 242.0 / 400 | 1810 | 1830 |
+| D5N40 | 5 / 40 | -1,580.3 | 102.2 | 282.0 / 400 | 1920 | 1880 |
+| D5N5 | 5 / 5 | -1,515.0 | 101.8 | 410.5 / 640 | 1990 | 1960 |
+| D6N30 | 6 / 30 | -1,495.7 | 102.5 | 416.5 / 640 | 2000 | 1980 |
+| D6N5 | 6 / 5 | -1,429.9 | 103.1 | 438.5 / 600 | 2070 | 2030 |
+
+- **Every number is within 40 of 0.5.0's,** well inside the errors.
+- **Three and four plies now overlap.** D3N20 rates 14.4 points above D4N60,
+  where it was 4.9 below. The errors are over 100, and D4N60 won their
+  match by 18 to 16 with 6 draws, so the two are level and their order is
+  not known. Within each depth the ratings rise as before.
+- **The two Stockfish rungs:** Stockfish 19-1320 is at -2,432.7 and
+  Stockfish 19-1500 at -2,146.4.
+- **Not measured:** full strength on the ladder, and `UseNNUE` off.
+- **SHA-256 of the PGNs** (not committed; kept locally with their notes):
+
+  | File (`2026-12-27-...`) | Games | SHA-256 |
+  | --- | --: | --- |
+  | `gauntlet-Vyvrael-0.6.0-D2N300-calb6low` | 160 | `76adef25a9becca3d6c47e39c647a2e3751b704346f5f4d66e8308cb42f58a2c` |
+  | `gauntlet-Vyvrael-0.6.0-D2N230-calb6low` | 160 | `f6ac51e1822e60f413f87c8c4b2f224c0df1a01525a9eb5c65c3f786807c1d8e` |
+  | `gauntlet-Vyvrael-0.6.0-D2N171-calb6low` | 160 | `d997ad88a6fd083384a20d24ba40997d41a030773f0037e3ced604cd0978aad5` |
+  | `gauntlet-Vyvrael-0.6.0-D2N112-calb6low` | 160 | `7b21c49016e8b992ee58a11696169cf7e1d655644505f189eb54fda8dccc45b2` |
+  | `gauntlet-Vyvrael-0.6.0-D3N151-calb6low` | 160 | `14ee1a2519a033578da8d81eb131a2d5cd017ccedb7c8e807d7942e1b69190ab` |
+  | `gauntlet-Vyvrael-0.6.0-D3N90-calb6low` | 160 | `607950d7359e8ccdca090356bf501aaf076f853cdd3496a71a3f9c2a9e34d72a` |
+  | `gauntlet-Vyvrael-0.6.0-D3N90-calb6high` | 320 | `a9bf36b9358f7d15e84f41be4b2eb9f020a2cddf5ccd0d1b26691a07d9d1b013` |
+  | `gauntlet-Vyvrael-0.6.0-D3N20-calb6low` | 160 | `3e21b1385c944ffc479266ca0d5dd30064e96061736dc8f7b4d0dcb24ac82bf0` |
+  | `gauntlet-Vyvrael-0.6.0-D3N20-calb6high` | 320 | `57fa35313eb80ce362526855dcf1f9103a6eeb34a866e8ffcede199b4e74cd6c` |
+  | `gauntlet-Vyvrael-0.6.0-D4N60-calb6high` | 320 | `78013cd634c29f817df2ff063c19300099afdb5dcd63dd7bd50d03bf9dec684b` |
+  | `gauntlet-Vyvrael-0.6.0-D4N10-calb6high` | 320 | `93ee5d96a2cd3785f77796b3c133d7bce9af77bceb16429be1155b63fe6f2e66` |
+  | `gauntlet-Vyvrael-0.6.0-D5N40-calb6high` | 320 | `c254c73c2b03a94b18c63d49c81f7808a43a307a00ef0fc7fd4ac956290bd07c` |
+  | `gauntlet-Vyvrael-0.6.0-D5N5-calb6high` | 320 | `73e41a358f4dc0380acb6eebb76a8673430b418522af4d25b9f5c7f64321e6e3` |
+  | `gauntlet-Vyvrael-0.6.0-D5N5-calb6top` | 240 | `b261169f8953314c71f24d4f35b0bf48c1d45fc5dd6ad2d9cc0c1ad1f4c4b514` |
+  | `gauntlet-Vyvrael-0.6.0-D6N30-calb6high` | 320 | `b34edcc434ed7544f8b2606a98286c1105d74eb6ba96e0fed89610c0a4cee235` |
+  | `gauntlet-Vyvrael-0.6.0-D6N30-calb6top` | 240 | `140b4e94ab6d5470a1e9598ebd87afd0125700a85ea1b324488eed2e5a3d9a3b` |
+  | `gauntlet-Vyvrael-0.6.0-D6N5-calb6high` | 320 | `9f931a982207565843466e38668466f2874ad51eaad458f2a480fe18e5d86d82` |
+  | `gauntlet-Vyvrael-0.6.0-D6N5-calb6top` | 240 | `8706b0603865a5336ae690ac7060cc90aaf291e7e85259df90ee4e1b078235c0` |
+  | `h2h-Vyvrael-0.6.0-D2N300-calb6` (against D2N230) | 40 | `65b9ac5432c42620c638f6cf17f8583268cd9ed53adf06f2afc2cf08b662b600` |
+  | `h2h-Vyvrael-0.6.0-D2N230-calb6` (against D2N171) | 40 | `21504c5f739c703f83404de4671eaadd6a0801a81d1361a4fdd59354d1bcd1e9` |
+  | `h2h-Vyvrael-0.6.0-D2N171-calb6` (against D2N112) | 40 | `e23cd194b84188cfa4100d975991ada6892e9dd93ecc8bc4dac7fb115f32e698` |
+  | `h2h-Vyvrael-0.6.0-D2N112-calb6` (against D3N151) | 40 | `7c69854daa19d1ba4c3b2d4f3f60afc9436775a4faf51aae5f45df904132adc3` |
+  | `h2h-Vyvrael-0.6.0-D3N151-calb6` (against D3N90) | 40 | `d82967e57a7fdcb02585ac80ebb9a393afcd23a5d40766d4456894eab769796c` |
+  | `h2h-Vyvrael-0.6.0-D3N90-calb6` (against D3N20) | 40 | `d4fbb65cfc9cd567fc7648600d55940b2de9dc6bbf747482522bb35ebdac9a54` |
+  | `h2h-Vyvrael-0.6.0-D3N20-calb6` (against D4N60) | 40 | `9fda0cec74b753a3e24fdad45fcbdad6c35e2fb46ad6271359125125ac55601c` |
+  | `h2h-Vyvrael-0.6.0-D4N60-calb6` (against D4N10) | 40 | `7ff430a2a472806a809c0039ade1709d8d21ce098a24b39a2bdf12358ada2b89` |
+  | `h2h-Vyvrael-0.6.0-D4N10-calb6` (against D5N40) | 40 | `b53f2e52b3f4927513806b9035bbc4e2a3b7a2b19cd8e5e7401a8988d50df838` |
+  | `h2h-Vyvrael-0.6.0-D5N40-calb6` (against D5N5) | 40 | `7e79ab7f911e2ba63958825d82b942693ed17171d1d59d09d6e4e4b6f772f368` |
+  | `h2h-Vyvrael-0.6.0-D5N5-calb6` (against D6N30) | 40 | `5516c4bd0a45f3af7ef3c688efb161893abf64a86d91585caeef63b327e19a5e` |
+  | `h2h-Vyvrael-0.6.0-D6N30-calb6` (against D6N5) | 40 | `12fd46fae2a93485e3e7a42960387da11f247ec7caeb553903f715a884c6e088` |
+
 ### `UCI_Elo` checked after queued task 2 (Windows workstation, 2026-11-29)
 
 Queued task 2 made the search about 55% faster without changing a node
