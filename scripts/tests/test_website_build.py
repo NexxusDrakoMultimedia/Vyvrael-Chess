@@ -217,6 +217,11 @@ class SiteTests(unittest.TestCase):
                 nodes = {node["@type"]: node for node in graph}
                 self.assertEqual(len(nodes), len(graph))
                 self.assertEqual(nodes["Person"]["@id"], "https://nexxusdrako.au/#person")
+                studio = nodes["Organization"]
+                for key in ("name", "url", "logo", "description", "email", "sameAs"):
+                    self.assertTrue(studio.get(key), key)
+                for profile in studio["sameAs"]:
+                    self.assertTrue(profile.startswith("https://"), profile)
                 self.assertEqual(nodes["WebPage"]["url"], URL + path)
                 self.assertNotRegex("".join(page.data), "(?i)aggregateRating|review")
                 known = {node["@id"] for node in graph}
