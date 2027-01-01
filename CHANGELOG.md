@@ -8,6 +8,12 @@ and the project follows [Semantic Versioning](https://semver.org/). Before
 
 ## [Unreleased]
 
+### Fixed
+
+- **The website's structured data** describes Nexxus Drako Multimedia in
+  full, as nexxusdrako.au does: its description, e-mail address and profiles
+  were missing.
+
 ## [0.6.0] - 2026-12-27
 
 A stronger search. At 10+0.1 this release scored 71.0% against 0.5.0 over

@@ -2,8 +2,9 @@
 # Copyright (C) 2026 Nexxus Drako Multimedia
 """Structured data, the crawlers' files and the HTTP headers.
 
-The structured data states only what the pages show. There is no rating or
-review markup: a ladder place is a measurement, not somebody's review.
+The structured data states only what the pages show, or for the studio what
+nexxusdrako.au states. There is no rating or review markup: a ladder place is
+a measurement, not somebody's review.
 """
 from __future__ import annotations
 
@@ -34,7 +35,19 @@ def shared_nodes(site: Site) -> list[dict]:
                 "url": f"{NDM}assets/brand/ndm-horizontal-gold.webp",
                 "width": 900, "height": 300,
             },
+            "email": "nexxus@nexxusdrako.au",
+            "description": (
+                "Nexxus Drako Multimedia is the brand and creative studio of Pyra Drake in "
+                "Brisbane, Australia: games and mods, music as Itavrnai Protocol, board game "
+                "designs and design work."),
             "founder": PERSON,
+            "sameAs": [
+                "https://github.com/NexxusDrakoMultimedia",
+                "https://twitch.tv/nexxus_drako",
+                "https://youtube.com/@nexxusdrako",
+                "https://bsky.app/profile/nexxusdrako.au",
+                "https://www.linkedin.com/company/nexxus-drako-multimedia",
+            ],
         },
         {
             "@type": "WebSite", "@id": f"{site.url}/#website", "url": f"{site.url}/",
